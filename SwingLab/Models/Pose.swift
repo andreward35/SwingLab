@@ -1,0 +1,128 @@
+import Foundation
+import CoreGraphics
+
+/// The body joints we keep from Vision's body-pose model.
+enum Joint: String, CaseIterable, Codable, Sendable {
+    case nose, neck
+    case leftShoulder, rightShoulder
+    case leftElbow, rightElbow
+    case leftWrist, rightWrist
+    case leftHip, rightHip, root
+    case leftKnee, rightKnee
+    case leftAnkle, rightAnkle
+}
+
+/// A joint position, normalised 0...1 with the origin at the TOP-LEFT of the upright video.
+struct JointPoint: Codable, Sendable {
+    var x: Double
+    var y: Double
+    var c: Double   // confidence 0...1
+}
+
+struct PoseFrame: Codable, Sendable {
+    var t: Double                       // seconds from the start of the video
+    var joints: [String: JointPoint]    // keyed by Joint.rawValue
+
+    func point(_ joint: Joint, minConfidence: Double = 0.15) -> CGPoint? {
+        guard let p = joints[joint.rawValue], p.c >= minConfidence else { return nil }
+        return CGPoint(x: p.x, y: p.y)
+    }
+}
+
+struct PoseTrack: Codable, Sendable {
+    var aspect: Double          // video width / height (upright)
+    var frames: [PoseFrame]
+
+    func index(nearest time: Double) -> Int? {
+        guard !frames.isEmpty else { return nil }
+        var lo = 0
+        var hi = frames.count - 1
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if frames[mid].t < time { lo = mid + 1 } else { hi = mid }
+        }
+        if lo > 0, abs(frames[lo - 1].t - time) < abs(frames[lo].t - time) { return lo - 1 }
+        return lo
+    }
+
+    func frame(nearest time: Double) -> PoseFrame? {
+        guard let i = index(nearest: time) else { return nil }
+        return frames[i]
+    }
+}
+
+// MARK: - Club and ball tracking (experimental)
+
+/// The club shaft in one frame: where the hands are, which way the shaft points, how long it looks.
+struct ClubFrame: Codable, Sendable {
+    var t: Double
+    var hx: Double          // hands, normalised, top-left origin
+    var hy: Double
+    var angle: Double       // degrees, 0 = pointing right on screen, 90 = pointing down
+    var length: Double      // in units of video height
+    var conf: Double        // 0...1
+}
+
+struct ClubTrack: Codable, Sendable {
+    var aspect: Double
+    var frames: [ClubFrame]
+
+    func frame(nearest time: Double) -> ClubFrame? {
+        frames.min { abs($0.t - time) < abs($1.t - time) }
+    }
+
+    /// Clubhead position (normalised) for a frame.
+    func tip(_ f: ClubFrame) -> CGPoint {
+        let r = f.angle * .pi / 180
+        return CGPoint(x: f.hx + cos(r) * f.length / aspect, y: f.hy + sin(r) * f.length)
+    }
+}
+
+struct BallPoint: Codable, Sendable {
+    var t: Double
+    var x: Double
+    var y: Double
+}
+
+struct BallTrack: Codable, Sendable {
+    var points: [BallPoint]
+}
+
+// MARK: - 3D body pose
+
+struct Pose3DFrame: Codable, Sendable {
+    var t: Double
+    var joints: [String: [Float]]       // metres, relative to the hips; y is up
+}
+
+struct Pose3DTrack: Codable, Sendable {
+    var frames: [Pose3DFrame]
+
+    /// Compass heading of the line from joint `a` to joint `b`, seen from above, in degrees.
+    func heading(_ a: String, _ b: String, at i: Int) -> Double? {
+        guard let p = frames[i].joints[a], let q = frames[i].joints[b], p.count == 3, q.count == 3 else { return nil }
+        return Double(atan2(q[2] - p[2], q[0] - p[0])) * 180 / .pi
+    }
+
+    /// Rotation of that line since the first frame (address), unwrapped so it never jumps by 360.
+    func turns(_ a: String, _ b: String) -> [Double?] {
+        var out: [Double?] = []
+        var base: Double?
+        var previous = 0.0
+        for i in frames.indices {
+            guard let h = heading(a, b, at: i) else { out.append(nil); continue }
+            if base == nil { base = h }
+            var d = h - (base ?? h)
+            while d - previous > 180 { d -= 360 }
+            while d - previous < -180 { d += 360 }
+            previous = d
+            out.append(d)
+        }
+        return out
+    }
+
+    func index(nearest time: Double) -> Int? {
+        guard !frames.isEmpty else { return nil }
+        return frames.indices.min { abs(frames[$0].t - time) < abs(frames[$1].t - time) }
+    }
+}

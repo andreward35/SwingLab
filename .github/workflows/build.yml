@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Build for the iOS simulator (no signing)
+        run: |
+          status=0
+          xcodebuild -project SwingLab.xcodeproj -target SwingLab \
+            -sdk iphonesimulator -configuration Debug \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            build > build.log 2>&1 || status=$?
+          echo "===== ERRORS ====="
+          grep -E "error:" build.log | sort -u | head -300 || true
+          echo "===== LAST LINES ====="
+          tail -40 build.log
+          exit $status
+
+      - name: Upload full build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log

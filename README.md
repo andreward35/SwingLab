@@ -1,0 +1,113 @@
+# SwingLab
+
+A native iPhone app for analyzing your golf swing from down-the-line video.
+Everything runs on the phone: no account, no upload.
+
+## What's in it
+
+- **Swings** – import a clip from Photos or record one, grouped by range session.
+- **Swing review** – slow motion (1×, ½×, ¼×, ⅛×), frame-by-frame stepping, jump to
+  address / top / impact, draw lines and measure angles on the video.
+- **Body tracking** – Apple's Vision body-pose model draws a skeleton and measures tempo,
+  spine angle, posture change, hip movement toward the ball (early extension), head movement
+  and trail-knee flex. Dashed yellow guides freeze your address position for comparison.
+- **Compare** – two swings side by side, lined up at address, top or impact.
+- **Trends** – each metric over time, plus average ± spread over your last 10 swings.
+
+## Added in version 2
+
+- **Range mode** – prop the phone up and hit balls. The app records continuously (up to 240 fps),
+  spots each full swing, trims it to a short clip, measures it and loops a slow-motion replay.
+  Idle footage is discarded. Full swings only: chips and half swings aren't picked up, and a
+  full-speed practice swing counts as a swing. If recording fails at 240 fps on your phone,
+  pick 120 or 60 from the fps menu.
+- **Hand path** – blue trace going back, orange coming down.
+- **Swing plane line** – choose Plane, jump to address, drag along the shaft. The app extends
+  it and adds a line from the clubhead through your shoulders. Two hand-position numbers
+  appear under Numbers. These describe your hands, not the club, so they aren't graded.
+- **Swing sequence** – share menu > Swing sequence image: six key positions in one picture.
+- **Ghost overlay** – in Compare, lay one swing semi-transparent over the other.
+- **Drills** – each flagged fault comes with one thing to try.
+- **Voice-over** – share menu > Record voice-over captures the screen and your microphone
+  while you scrub, draw and talk, then gives you a video to send. iOS asks permission each time.
+
+## Added in version 3
+
+- **Face-on analysis** – set Camera angle to Face-on before importing (or change it on a swing).
+  Measures sway, hip shift toward the target, head movement, side tilt at impact, lead-arm
+  bend at the top and stance width, with feedback and drills.
+- **3D body view** – ⋯ menu > 3D body view. Builds a rotatable 3D stick figure (front, side,
+  top) with hip turn, shoulder turn and the difference between them. Takes a little while the
+  first time, then it's saved. Uses Apple's built-in 3D pose model; the numbers are estimates
+  from one camera, best used to compare your own swings.
+- **Club tracking (experimental)** – runs automatically on down-the-line imports and from
+  ⋯ > Track club. No trained model: it looks for motion along straight lines out from your
+  hands (`Analysis/ClubTracker.swift` explains how). Shows the shaft in yellow and the
+  clubhead path in white, and compares shaft steepness going back and coming down. The
+  "Club found in" number tells you how much to trust it; under 50% the app gives no verdict.
+- **Ball tracer (experimental)** – choose Ball, jump to address, tap the ball. The app tries
+  to follow it after impact and draws a red trace. It draws a path only; it does not measure
+  speed, carry or spin. Expect it to lose the ball against bright sky or at distance.
+
+Club tracking and the ball tracer are the least proven parts of the app. If they misbehave,
+the tunable numbers are at the top of the scoring functions in their files.
+
+## How accurate is it (simulation results)
+
+The swing-detection maths was ported to Python and run on simulated swings with known
+timings (`Tools/simulation/`, not part of the app). These are invented motions, not real
+video, so they show whether the logic is sound, not how it performs on your swing.
+
+- Takeaway, top and impact were found in every simulated clip: 30, 60 and 120 fps, with a
+  waggle, with a practice swing first, in 8× slow motion, and with 30% of wrist detections missing.
+- **Tempo reads about 5–10% low at 60 fps (about 15% low at 30 fps)** and varies by roughly
+  ±5% from tracking jitter alone. A true 3.0 shows as about 2.7–2.8. The offset is consistent,
+  so comparing your own swings works; differences smaller than about 0.2 are noise.
+- Three bugs were found and fixed this way: takeaway detection broke under tracking jitter
+  (tempo could read double), a practice swing before the real one corrupted the timing, and
+  club tracking locked on to any steady background motion as strong as the club.
+
+Not covered by simulation: the camera code, video decoding, the ball tracer and the 3D view.
+
+## Build it
+
+Needs a Mac with **Xcode 16 or newer** and an iPhone on **iOS 17 or newer**.
+
+1. Open `SwingLab.xcodeproj`.
+2. Click the SwingLab project > target **SwingLab** > **Signing & Capabilities**,
+   pick your Team (a free Apple ID works) and change the bundle identifier to something unique.
+3. Plug in your iPhone, select it as the run destination, press Run.
+
+Use a real phone: the simulator has no camera and body tracking is unreliable there.
+
+**If the project file won't open:** create a new iOS App project in Xcode named SwingLab
+(SwiftUI, Swift), delete the two Swift files it generates, drag the four folders inside
+`SwingLab/` into the project, and add `NSCameraUsageDescription` and
+`NSMicrophoneUsageDescription` under target > Info.
+
+## Filming
+
+- Down the line: camera behind you on your hand line, pointing at the target, about hand height.
+- Tripod or propped phone. A moving camera ruins the hip and head numbers.
+- Phone upright, whole body in frame.
+- One swing per clip; start a second or two before takeaway. If a clip has several swings,
+  the app measures the one with the fastest downswing.
+- Set left-handed before importing if that's you (it can be changed per swing later).
+
+## How the measurements work
+
+`Analysis/SwingAnalyzer.swift` finds the swing from the path of your hands: still at address,
+up to shoulder height, back down through the address position (impact). Then:
+
+| Metric | Definition |
+| --- | --- |
+| Tempo | backswing time ÷ downswing time |
+| Spine angle | tilt of the hips-to-shoulders line from vertical |
+| Posture change | spine angle at impact minus at address |
+| Hips toward ball | sideways hip travel address→impact, % of torso length |
+| Head movement | head travel from address, % of torso length |
+
+Limits worth knowing: this is a 2D estimate from one camera, the thresholds in `findings(for:)`
+are rules of thumb you can edit, and it tracks your body, not the club or ball. Slow-motion
+clips stretch the seconds shown but leave the tempo ratio intact, as long as the whole swing
+is inside the slowed section.

@@ -1,0 +1,674 @@
+import Foundation
+import CoreGraphics
+
+/// Turns raw body tracking from a DOWN-THE-LINE video into swing phases, measurements and feedback.
+///
+/// Everything here is a 2D estimate from one camera. The thresholds are rules of thumb,
+/// so treat findings as prompts to look at the video, not as verdicts.
+struct SwingAnalyzer {
+    let track: PoseTrack
+    let leftHanded: Bool
+    /// Optional line the golfer drew along the club shaft at address (normalised video coordinates).
+    var planeLine: [CGPoint]? = nil
+    /// True when the clip was filmed facing the golfer rather than down the line.
+    var faceOn: Bool = false
+    /// Optional club tracking for this clip.
+    var club: ClubTrack? = nil
+
+    /// +1 when the ball is to the right of the golfer on screen (right-hander filmed from behind).
+    private var ballDir: Double { leftHanded ? -1 : 1 }
+
+    // MARK: Joint helpers (x is scaled by the aspect ratio so distances and angles are true)
+
+    private func p(_ i: Int, _ joint: Joint) -> CGPoint? {
+        guard let q = track.frames[i].point(joint) else { return nil }
+        return CGPoint(x: q.x * track.aspect, y: q.y)
+    }
+
+    private func mid(_ a: CGPoint?, _ b: CGPoint?) -> CGPoint? {
+        if let a, let b { return CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+        return a ?? b
+    }
+
+    private func shoulders(_ i: Int) -> CGPoint? { mid(p(i, .leftShoulder), p(i, .rightShoulder)) ?? p(i, .neck) }
+    private func hips(_ i: Int) -> CGPoint? { mid(p(i, .leftHip), p(i, .rightHip)) ?? p(i, .root) }
+    private func hands(_ i: Int) -> CGPoint? { mid(p(i, .leftWrist), p(i, .rightWrist)) }
+
+    private func dist(_ a: CGPoint, _ b: CGPoint) -> Double {
+        Double(hypot(a.x - b.x, a.y - b.y))
+    }
+
+    /// Average of a joint over a few frames around `i`, to steady out tracking jitter.
+    private func avg(_ f: (Int) -> CGPoint?, at i: Int, radius: Int = 2) -> CGPoint? {
+        var sx = 0.0, sy = 0.0, n = 0.0
+        for k in max(0, i - radius)...min(track.frames.count - 1, i + radius) {
+            if let q = f(k) { sx += Double(q.x); sy += Double(q.y); n += 1 }
+        }
+        return n == 0 ? nil : CGPoint(x: sx / n, y: sy / n)
+    }
+
+    private func interpolate(_ raw: [CGPoint?]) -> [CGPoint?] {
+        var out = raw
+        var last: Int?
+        for i in raw.indices {
+            guard let cur = raw[i] else { continue }
+            if let l = last, i - l > 1, let prev = raw[l] {
+                for k in (l + 1)..<i {
+                    let f = CGFloat(k - l) / CGFloat(i - l)
+                    out[k] = CGPoint(x: prev.x + (cur.x - prev.x) * f, y: prev.y + (cur.y - prev.y) * f)
+                }
+            }
+            last = i
+        }
+        return out
+    }
+
+    private func smooth(_ s: [CGPoint?], radius: Int = 2) -> [CGPoint?] {
+        s.indices.map { i in
+            guard s[i] != nil else { return nil }
+            var sx: CGFloat = 0, sy: CGFloat = 0, n: CGFloat = 0
+            for k in max(0, i - radius)...min(s.count - 1, i + radius) {
+                if let q = s[k] { sx += q.x; sy += q.y; n += 1 }
+            }
+            return CGPoint(x: sx / n, y: sy / n)
+        }
+    }
+
+    // MARK: Phase detection
+
+    private struct Phases {
+        var takeaway: Int
+        var top: Int
+        var impact: Int
+        var takeawayTime: Double    // refined to a fraction of a frame
+        var topTime: Double
+        var impactTime: Double
+        var hands: [CGPoint?]       // smoothed hand path for the whole clip
+    }
+
+    /// Where the lowest point falls between three equally spaced samples (-0.5...0.5 of a step).
+    private func parabolaOffset(_ a: Double, _ b: Double, _ c: Double) -> Double {
+        let d = a - 2 * b + c
+        guard abs(d) > 1e-12 else { return 0 }
+        return max(-0.5, min(0.5, 0.5 * (a - c) / d))
+    }
+
+    /// Finds takeaway, top and impact from the path of the hands:
+    /// low at address -> up to about shoulder height -> back down through the address position.
+    /// If the clip contains several swings (or practice swings), the fastest downswing wins.
+    ///
+    /// This logic was checked against simulated swings (see README, "How accurate is it").
+    /// Takeaway uses distance from the resting spot rather than speed, because a speed
+    /// threshold gets fooled by tracking jitter.
+    private func detectPhases(torso L: Double) -> Phases? {
+        let n = track.frames.count
+        let rawHands = interpolate((0..<n).map { hands($0) })
+        let hd = smooth(rawHands)
+        let fine = smooth(rawHands, radius: 1)      // less smoothing = less timing bias
+        let sh = smooth(interpolate((0..<n).map { shoulders($0) }))
+        let hp = smooth(interpolate((0..<n).map { hips($0) }))
+        let T = track.frames.map { $0.t }
+
+        func isLow(_ i: Int) -> Bool {
+            guard let h = hd[i], let q = hp[i] else { return false }
+            return Double(h.y) > Double(q.y) - 0.15 * L
+        }
+        func isHigh(_ i: Int) -> Bool {
+            guard let h = hd[i], let s = sh[i] else { return false }
+            return Double(h.y) < Double(s.y) + 0.3 * L
+        }
+
+        var speed = [Double](repeating: 0, count: n)
+        for i in 1..<n {
+            let dt = T[i] - T[i - 1]
+            if let a = hd[i - 1], let b = hd[i], dt > 0 { speed[i] = dist(a, b) / dt }
+        }
+
+        var best: Phases?
+        var bestScore = 0.0
+        var lastLow: Int?
+        var i = 0
+
+        while i < n {
+            if isLow(i) { lastLow = i; i += 1; continue }
+            guard let lowExit = lastLow, isHigh(i), let first = hd[i] else { i += 1; continue }
+
+            // The stretch of "hands low" frames leading up to this backswing.
+            var runStart = lowExit
+            while runStart > 0, isLow(runStart - 1) { runStart -= 1 }
+
+            // Climb to the top of the backswing, then follow the hands back down.
+            var j = i
+            var top = i
+            var topY = first.y
+            while j < n, !isLow(j) {
+                if let h = hd[j], h.y < topY { topY = h.y; top = j }
+                j += 1
+            }
+            guard j < n else { break }      // clip ended before the hands came back down
+            let topPoint = hd[top] ?? first
+
+            // Resting spot: the cluster of hand positions farthest from the top of the swing.
+            var far = 0.0
+            for k in runStart...lowExit {
+                if let h = hd[k] { far = max(far, dist(h, topPoint)) }
+            }
+            var sx = 0.0, sy = 0.0, count = 0.0
+            for k in runStart...lowExit {
+                if let h = hd[k], dist(h, topPoint) >= far - 0.1 * L {
+                    sx += Double(h.x); sy += Double(h.y); count += 1
+                }
+            }
+            guard count > 0 else { lastLow = nil; i = j; continue }
+            let rest = CGPoint(x: sx / count, y: sy / count)
+
+            /// The last moment before the top when the hands were still within `r` of the resting spot.
+            func leaveTime(_ r: Double) -> (Double, Int) {
+                var k = top
+                while k > runStart {
+                    if let h = hd[k], dist(h, rest) <= r { break }
+                    k -= 1
+                }
+                guard k < top, let a = hd[k], let b = hd[k + 1] else { return (T[k], k) }
+                let da = dist(a, rest)
+                let db = dist(b, rest)
+                let f = db > da ? max(0, min(1, (r - da) / (db - da))) : 0
+                return (T[k] + f * (T[k + 1] - T[k]), k)
+            }
+
+            // Hands accelerate away from rest, so distance grows roughly with time squared.
+            // Timing two distances (r and 4r) lets us step back to when the motion began.
+            let r0 = 0.06 * L
+            let (t1, k1) = leaveTime(r0)
+            let (t2, _) = leaveTime(4 * r0)
+            let takeawayTime = max(T[runStart], t1 - (t2 - t1))
+            var takeaway = k1
+            while takeaway > runStart, T[takeaway] > takeawayTime { takeaway -= 1 }
+
+            // Impact: the moment the hands pass closest to the resting spot.
+            var e = j
+            var impact = j
+            var bestDist = Double.infinity
+            while e < n, isLow(e) {
+                if let h = hd[e] {
+                    let d = dist(h, rest)
+                    if d < bestDist { bestDist = d; impact = e }
+                }
+                e += 1
+            }
+
+            let downPeak = speed[top...j].max() ?? 0
+            if takeaway < top, top < impact, downPeak > bestScore {
+                bestScore = downPeak
+
+                // Refine top and impact to a fraction of a frame on the lightly smoothed path.
+                var topTime = T[top]
+                var fineTop = top
+                for k in max(1, top - 3)...min(n - 2, top + 3) {
+                    if let a = fine[k], let b = fine[fineTop], a.y < b.y { fineTop = k }
+                }
+                if fineTop > 0, fineTop < n - 1,
+                   let a = fine[fineTop - 1], let b = fine[fineTop], let c = fine[fineTop + 1] {
+                    let o = parabolaOffset(Double(a.y), Double(b.y), Double(c.y))
+                    let step = o >= 0 ? T[fineTop + 1] - T[fineTop] : T[fineTop] - T[fineTop - 1]
+                    topTime = T[fineTop] + o * step
+                }
+
+                var impactTime = T[impact]
+                var fineImpact = impact
+                var fineDist = Double.infinity
+                for k in max(1, impact - 3)...min(n - 2, impact + 3) {
+                    if let h = fine[k] {
+                        let d = dist(h, rest)
+                        if d < fineDist { fineDist = d; fineImpact = k }
+                    }
+                }
+                if fineImpact > 0, fineImpact < n - 1,
+                   let a = fine[fineImpact - 1], let b = fine[fineImpact], let c = fine[fineImpact + 1] {
+                    let o = parabolaOffset(dist(a, rest), dist(b, rest), dist(c, rest))
+                    let step = o >= 0 ? T[fineImpact + 1] - T[fineImpact] : T[fineImpact] - T[fineImpact - 1]
+                    impactTime = T[fineImpact] + o * step
+                }
+
+                if !(takeawayTime < topTime && topTime < impactTime) {
+                    topTime = T[top]
+                    impactTime = T[impact]
+                }
+                best = Phases(takeaway: takeaway, top: top, impact: impact,
+                              takeawayTime: min(takeawayTime, T[top]), topTime: topTime, impactTime: impactTime,
+                              hands: hd)
+            }
+            lastLow = e - 1
+            i = e
+        }
+        return best
+    }
+
+    // MARK: Measurements
+
+    /// Forward bend of the torso from vertical, in degrees (positive = tilted toward the ball).
+    static func spineAngle(shoulders s: CGPoint, hips h: CGPoint, leftHanded: Bool) -> Double {
+        let dx = Double(s.x - h.x) * (leftHanded ? -1 : 1)
+        let dy = Double(h.y - s.y)
+        return atan2(dx, dy) * 180 / .pi
+    }
+
+    /// Live spine angle for one frame (used by the on-video readout).
+    static func spineAngle(frame: PoseFrame, aspect: Double, leftHanded: Bool) -> Double? {
+        func pt(_ j: Joint) -> CGPoint? {
+            guard let q = frame.point(j) else { return nil }
+            return CGPoint(x: q.x * aspect, y: q.y)
+        }
+        func mid(_ a: CGPoint?, _ b: CGPoint?) -> CGPoint? {
+            if let a, let b { return CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+            return a ?? b
+        }
+        guard let s = mid(pt(.leftShoulder), pt(.rightShoulder)) ?? pt(.neck),
+              let h = mid(pt(.leftHip), pt(.rightHip)) ?? pt(.root) else { return nil }
+        return spineAngle(shoulders: s, hips: h, leftHanded: leftHanded)
+    }
+
+    private func spine(at i: Int) -> Double? {
+        guard let s = avg(shoulders, at: i), let h = avg(hips, at: i) else { return nil }
+        return Self.spineAngle(shoulders: s, hips: h, leftHanded: leftHanded)
+    }
+
+    /// Head position at two frames using the SAME joint for both, so a switch between
+    /// nose and neck can't masquerade as movement.
+    private func headPair(_ a: Int, _ b: Int) -> (CGPoint, CGPoint)? {
+        for joint in [Joint.nose, Joint.neck] {
+            if let pa = avg({ self.p($0, joint) }, at: a), let pb = avg({ self.p($0, joint) }, at: b) {
+                return (pa, pb)
+            }
+        }
+        return nil
+    }
+
+    private func kneeFlex(at i: Int) -> Double? {
+        let sides: [(Joint, Joint, Joint)] = leftHanded
+            ? [(.leftHip, .leftKnee, .leftAnkle), (.rightHip, .rightKnee, .rightAnkle)]
+            : [(.rightHip, .rightKnee, .rightAnkle), (.leftHip, .leftKnee, .leftAnkle)]
+        for (hj, kj, aj) in sides {
+            guard let h = avg({ self.p($0, hj) }, at: i),
+                  let k = avg({ self.p($0, kj) }, at: i),
+                  let a = avg({ self.p($0, aj) }, at: i) else { continue }
+            let v1 = CGPoint(x: h.x - k.x, y: h.y - k.y)
+            let v2 = CGPoint(x: a.x - k.x, y: a.y - k.y)
+            let cosv = Double(v1.x * v2.x + v1.y * v2.y) / max(1e-9, Double(hypot(v1.x, v1.y) * hypot(v2.x, v2.y)))
+            return 180 - acos(max(-1, min(1, cosv))) * 180 / .pi
+        }
+        return nil
+    }
+
+    // MARK: Analyze
+
+    func analyze() -> SwingMetrics {
+        var m = SwingMetrics()
+        m.version = SwingMetrics.currentVersion
+        let n = track.frames.count
+
+        let torso = (0..<n).compactMap { i -> Double? in
+            guard let s = shoulders(i), let h = hips(i) else { return nil }
+            return dist(s, h)
+        }.sorted()
+
+        guard n >= 20, torso.count >= 10, torso[torso.count / 2] > 0.01 else {
+            m.findings = [Finding(title: "Couldn't track your body",
+                                  detail: "Make sure your whole body is in frame, the camera is steady, and the light is decent. Then re-import the clip.",
+                                  severity: .watch)]
+            return m
+        }
+        let L = torso[torso.count / 2]
+
+        guard let ph = detectPhases(torso: L) else {
+            m.findings = [Finding(title: "Couldn't find a full swing",
+                                  detail: "The clip needs to show you at address, the top of the backswing and impact. Keep your hands in frame and start recording a second or two before you take the club back.",
+                                  severity: .watch)]
+            return m
+        }
+
+        m.addressTime = ph.takeawayTime
+        m.topTime = ph.topTime
+        m.impactTime = ph.impactTime
+
+        let back = ph.topTime - ph.takeawayTime
+        let down = ph.impactTime - ph.topTime
+        m.backswingDuration = back
+        m.downswingDuration = down
+        if down > 0 { m.tempoRatio = back / down }
+
+        if faceOn {
+            faceOnMetrics(&m, ph, torso: L)
+        } else {
+            m.spineAngleAddress = spine(at: ph.takeaway)
+            m.spineAngleTop = spine(at: ph.top)
+            m.spineAngleImpact = spine(at: ph.impact)
+            if let a = m.spineAngleAddress, let i = m.spineAngleImpact { m.postureChange = i - a }
+
+            if let a = avg(hips, at: ph.takeaway), let i = avg(hips, at: ph.impact) {
+                m.hipDriftPct = Double(i.x - a.x) * ballDir / L * 100
+            }
+            if let (a, t) = headPair(ph.takeaway, ph.top) {
+                m.headMoveTopPct = dist(a, t) / L * 100
+            }
+            if let (a, i) = headPair(ph.takeaway, ph.impact) {
+                m.headMoveImpactPct = dist(a, i) / L * 100
+                m.headRisePct = Double(a.y - i.y) / L * 100
+            }
+            m.trailKneeFlexAddress = kneeFlex(at: ph.takeaway)
+
+            m.handPathShiftPct = handPathShift(ph, torso: L)
+            if let line = planeLine, line.count == 2 {
+                planeMetrics(&m, ph, line: line, torso: L)
+            }
+            clubMetrics(&m, ph)
+        }
+
+        m.findings = findings(for: m)
+        return m
+    }
+
+    // MARK: Hand path and plane
+
+    /// How far the hands travel outside (+) or inside (-) their backswing path on the way down,
+    /// averaged over the middle of the swing, as % of torso length.
+    private func handPathShift(_ ph: Phases, torso L: Double) -> Double? {
+        guard let a = ph.hands[ph.takeaway], let t = ph.hands[ph.top] else { return nil }
+
+        func crossing(from lo: Int, to hi: Int, y: CGFloat) -> CGFloat? {
+            guard lo < hi else { return nil }
+            for k in lo..<hi {
+                guard let p = ph.hands[k], let q = ph.hands[k + 1], p.y != q.y else { continue }
+                if (p.y - y) * (q.y - y) <= 0 {
+                    let f = (y - p.y) / (q.y - p.y)
+                    return p.x + (q.x - p.x) * f
+                }
+            }
+            return nil
+        }
+
+        var diffs: [Double] = []
+        for f in [0.3, 0.4, 0.5, 0.6, 0.7] {
+            let y = a.y + (t.y - a.y) * CGFloat(f)
+            if let back = crossing(from: ph.takeaway, to: ph.top, y: y),
+               let down = crossing(from: ph.top, to: ph.impact, y: y) {
+                diffs.append(Double(down - back) * ballDir)
+            }
+        }
+        guard diffs.count >= 3 else { return nil }
+        return diffs.reduce(0, +) / Double(diffs.count) / L * 100
+    }
+
+    /// Signed distance of `p` above the line through `a` and `b` (positive = higher on screen).
+    private func height(of p: CGPoint, aboveLineFrom a: CGPoint, to b: CGPoint) -> Double {
+        var nx = Double(b.y - a.y)
+        var ny = -Double(b.x - a.x)
+        let len = max(1e-9, hypot(nx, ny))
+        nx /= len
+        ny /= len
+        if ny > 0 { nx = -nx; ny = -ny }
+        return Double(p.x - a.x) * nx + Double(p.y - a.y) * ny
+    }
+
+    private func planeMetrics(_ m: inout SwingMetrics, _ ph: Phases, line: [CGPoint], torso L: Double) {
+        let a = CGPoint(x: line[0].x * track.aspect, y: line[0].y)
+        let b = CGPoint(x: line[1].x * track.aspect, y: line[1].y)
+
+        if let hands = ph.hands[ph.impact] {
+            m.handsAbovePlaneImpactPct = height(of: hands, aboveLineFrom: a, to: b) / L * 100
+        }
+        // The "shoulder line" runs from the clubhead end of the shaft line through the shoulders at address.
+        let clubhead = a.y > b.y ? a : b
+        if let shoulders = avg(shoulders, at: ph.takeaway), let hands = ph.hands[ph.top] {
+            m.handsVsShoulderPlaneTopPct = height(of: hands, aboveLineFrom: clubhead, to: shoulders) / L * 100
+        }
+    }
+
+    // MARK: Feedback
+
+    private func findings(for m: SwingMetrics) -> [Finding] {
+        var out: [Finding] = []
+        func f(_ v: Double, _ digits: Int = 0) -> String { String(format: "%.\(digits)f", v) }
+
+        if let r = m.tempoRatio {
+            let countDrill = "Count it out: say \"one, two, three\" evenly on the way back and \"one\" on the way down. Hit ten balls at 70% speed keeping the count."
+            if r < 2.4 {
+                out.append(Finding(title: "Tempo \(f(r, 1)):1 — quick backswing",
+                                   detail: "Your backswing is short in time relative to your downswing. Many good players sit near 3:1. Try a smoother, fuller takeaway.",
+                                   severity: .watch, drill: countDrill))
+            } else if r > 3.6 {
+                out.append(Finding(title: "Tempo \(f(r, 1)):1 — slow backswing",
+                                   detail: "Your backswing takes a long time relative to your downswing. Many good players sit near 3:1. A slightly brisker takeaway can help rhythm.",
+                                   severity: .watch, drill: countDrill))
+            } else {
+                out.append(Finding(title: "Tempo \(f(r, 1)):1",
+                                   detail: "Close to the roughly 3:1 backswing-to-downswing rhythm many good players show.",
+                                   severity: .good))
+            }
+        }
+
+        if let a = m.spineAngleAddress {
+            let hingeDrill = "Hip-hinge check: hold a club along your spine touching your head, upper back and tailbone. Bow from the hips until the club tilts 30–45°, keeping all three contact points, then take your grip."
+            if a < 25 {
+                out.append(Finding(title: "Upright at address (\(f(a))°)",
+                                   detail: "Your torso is fairly upright. Most players bend forward from the hips somewhere around 30–45°.",
+                                   severity: .watch, drill: hingeDrill))
+            } else if a > 50 {
+                out.append(Finding(title: "Bent over at address (\(f(a))°)",
+                                   detail: "That's a lot of forward bend. Most players are somewhere around 30–45°.",
+                                   severity: .watch, drill: hingeDrill))
+            } else {
+                out.append(Finding(title: "Address posture \(f(a))°",
+                                   detail: "Forward bend is within the commonly taught range.",
+                                   severity: .good))
+            }
+        }
+
+        if let d = m.postureChange {
+            let postureDrill = "Slow-motion rehearsals: make five swings at quarter speed feeling your chest stay over the ball until after impact, then hit one ball at 60%. Check the Spine readout at impact against address."
+            if d < -10 {
+                out.append(Finding(title: "Standing up through impact (\(f(d))°)",
+                                   detail: "You lose about \(f(-d))° of forward bend between address and impact. This often goes with early extension and inconsistent contact.",
+                                   severity: .fault, drill: postureDrill))
+            } else if d < -5 {
+                out.append(Finding(title: "Slight loss of posture (\(f(d))°)",
+                                   detail: "You come up a little through impact. Keep an eye on it across several swings.",
+                                   severity: .watch, drill: postureDrill))
+            } else {
+                out.append(Finding(title: "Posture held through impact",
+                                   detail: "Your forward bend at impact is close to where it was at address.",
+                                   severity: .good))
+            }
+        }
+
+        if let h = m.hipDriftPct {
+            let chairDrill = "Chair drill: set up with your backside just touching a chair back or your golf bag. Make slow swings keeping contact through impact — trail cheek going back, lead cheek replacing it coming down."
+            if h > 12 {
+                out.append(Finding(title: "Early extension",
+                                   detail: "Your hips move toward the ball by about \(f(h))% of your torso length before impact. Turn the guides on and watch your hips against the dashed vertical line.",
+                                   severity: .fault, drill: chairDrill))
+            } else if h > 6 {
+                out.append(Finding(title: "Hips creeping toward the ball",
+                                   detail: "About \(f(h))% of torso length by impact. Mild, but worth watching.",
+                                   severity: .watch, drill: chairDrill))
+            } else {
+                out.append(Finding(title: "Hips stay back",
+                                   detail: "Your hips don't move toward the ball before impact.",
+                                   severity: .good))
+            }
+        }
+
+        if let h = m.headMoveImpactPct {
+            let headDrill = "Feet-together swings: hit short shots with your feet touching. Any big head movement throws you off balance, so the drill trains a quieter head. Then compare against the dashed circle."
+            if h > 25 {
+                out.append(Finding(title: "Head moves a lot by impact",
+                                   detail: "Your head travels about \(f(h))% of your torso length from address to impact. Compare it with the dashed circle.",
+                                   severity: .fault, drill: headDrill))
+            } else if h > 15 {
+                out.append(Finding(title: "Some head movement",
+                                   detail: "About \(f(h))% of torso length from address to impact.",
+                                   severity: .watch, drill: headDrill))
+            } else {
+                out.append(Finding(title: "Steady head",
+                                   detail: "Your head stays close to its address position through impact.",
+                                   severity: .good))
+            }
+        }
+
+        // Face-on findings
+
+        if let sway = m.swayPct {
+            let swayDrill = "Stand your bag or an alignment stick just outside your trail hip. Make backswings turning inside it without bumping it."
+            if sway > 18 {
+                out.append(Finding(title: "Sway off the ball",
+                                   detail: "Your hips slide away from the target by about \(f(sway))% of your torso length in the backswing instead of turning in place.",
+                                   severity: .fault, drill: swayDrill))
+            } else if sway > 10 {
+                out.append(Finding(title: "Some sway in the backswing",
+                                   detail: "Your hips drift about \(f(sway))% of torso length away from the target going back.",
+                                   severity: .watch, drill: swayDrill))
+            } else {
+                out.append(Finding(title: "Centred backswing",
+                                   detail: "Your hips turn without sliding away from the target.",
+                                   severity: .good))
+            }
+        }
+
+        if let shift = m.hipShiftImpactPct {
+            if shift < 2 {
+                out.append(Finding(title: "Hanging back at impact",
+                                   detail: "Your hips are no closer to the target at impact than at address. Good ball-strikers usually have them shifted toward the target.",
+                                   severity: .watch,
+                                   drill: "Step-through drill: hit half shots and let your trail foot step toward the target right after contact, like walking after the ball."))
+            } else {
+                out.append(Finding(title: "Weight moving forward",
+                                   detail: "Your hips are about \(f(shift))% of torso length closer to the target at impact than at address.",
+                                   severity: .good))
+            }
+        }
+
+        if let head = m.headShiftImpactPct, head > 12 {
+            out.append(Finding(title: "Head sliding toward the target",
+                               detail: "Your head is about \(f(head))% of torso length ahead of where it started by impact.",
+                               severity: .watch,
+                               drill: "Slow half swings feeling your lead ear stay behind the ball until after contact."))
+        }
+
+        if let arm = m.leadArmAngleTop, arm < 140 {
+            out.append(Finding(title: "Lead arm folds at the top (\(f(arm))°)",
+                               detail: "Some bend is normal, but a big fold shortens your swing arc and makes the club harder to return consistently.",
+                               severity: .watch,
+                               drill: "Make backswings that stop the moment your lead arm starts to bend. That's your real top position for now."))
+        }
+
+        // Club tracking finding (down the line only, and only when the tracking held up)
+
+        if let steep = m.shaftSteepeningDeg {
+            if steep > 8 {
+                out.append(Finding(title: "Club steepens coming down (experimental)",
+                                   detail: "With your hands at the same height, the shaft is about \(f(steep))° more upright on the downswing than on the backswing. That's the over-the-top pattern. Turn on Club and check the yellow line before trusting this.",
+                                   severity: .watch,
+                                   drill: "Pump drill: from the top, rehearse dropping your hands with your trail elbow moving toward your hip, twice, before swinging through on the third."))
+            } else if steep < -3 {
+                out.append(Finding(title: "Club shallows coming down (experimental)",
+                                   detail: "The shaft is about \(f(-steep))° flatter on the downswing than on the backswing at the same hand height.",
+                                   severity: .good))
+            } else {
+                out.append(Finding(title: "Club returns on a similar plane (experimental)",
+                                   detail: "The shaft angle on the way down is within a few degrees of the backswing at the same hand height.",
+                                   severity: .good))
+            }
+        }
+
+        return out
+    }
+
+    // MARK: Face-on measurements
+
+    /// +1 when the target is to the right on screen (right-hander filmed face-on).
+    private var targetDir: Double { leftHanded ? -1 : 1 }
+
+    private func jointAngle(_ a: CGPoint, _ vertex: CGPoint, _ c: CGPoint) -> Double {
+        let v1 = CGPoint(x: a.x - vertex.x, y: a.y - vertex.y)
+        let v2 = CGPoint(x: c.x - vertex.x, y: c.y - vertex.y)
+        let cosv = Double(v1.x * v2.x + v1.y * v2.y) / max(1e-9, Double(hypot(v1.x, v1.y) * hypot(v2.x, v2.y)))
+        return acos(max(-1, min(1, cosv))) * 180 / .pi
+    }
+
+    private func faceOnMetrics(_ m: inout SwingMetrics, _ ph: Phases, torso L: Double) {
+        if let a = avg(hips, at: ph.takeaway), let t = avg(hips, at: ph.top) {
+            m.swayPct = -Double(t.x - a.x) * targetDir / L * 100
+        }
+        if let a = avg(hips, at: ph.takeaway), let i = avg(hips, at: ph.impact) {
+            m.hipShiftImpactPct = Double(i.x - a.x) * targetDir / L * 100
+        }
+        if let (a, t) = headPair(ph.takeaway, ph.top) {
+            m.headSwayTopPct = -Double(t.x - a.x) * targetDir / L * 100
+            m.headMoveTopPct = dist(a, t) / L * 100
+        }
+        if let (a, i) = headPair(ph.takeaway, ph.impact) {
+            m.headShiftImpactPct = Double(i.x - a.x) * targetDir / L * 100
+            m.headMoveImpactPct = dist(a, i) / L * 100
+            m.headRisePct = Double(a.y - i.y) / L * 100
+        }
+        if let s = avg(shoulders, at: ph.impact), let h = avg(hips, at: ph.impact) {
+            m.sideTiltImpact = atan2(-Double(s.x - h.x) * targetDir, Double(h.y - s.y)) * 180 / .pi
+        }
+
+        let lead: (Joint, Joint, Joint) = leftHanded
+            ? (.rightShoulder, .rightElbow, .rightWrist)
+            : (.leftShoulder, .leftElbow, .leftWrist)
+        if let s = avg({ self.p($0, lead.0) }, at: ph.top),
+           let e = avg({ self.p($0, lead.1) }, at: ph.top),
+           let w = avg({ self.p($0, lead.2) }, at: ph.top) {
+            m.leadArmAngleTop = jointAngle(s, e, w)
+        }
+
+        if let la = avg({ self.p($0, .leftAnkle) }, at: ph.takeaway),
+           let ra = avg({ self.p($0, .rightAnkle) }, at: ph.takeaway),
+           let ls = avg({ self.p($0, .leftShoulder) }, at: ph.takeaway),
+           let rs = avg({ self.p($0, .rightShoulder) }, at: ph.takeaway) {
+            let shoulderWidth = dist(ls, rs)
+            if shoulderWidth > 0.01 { m.stanceWidthRatio = dist(la, ra) / shoulderWidth }
+        }
+    }
+
+    // MARK: Club measurements (experimental)
+
+    /// Compares how upright the shaft is going back and coming down, with the hands at the same height.
+    private func clubMetrics(_ m: inout SwingMetrics, _ ph: Phases) {
+        guard let club else { return }
+        let frames = track.frames
+        let start = frames[ph.takeaway].t
+        let end = frames[ph.impact].t
+        let inSwing = club.frames.filter { $0.t >= start && $0.t <= end }
+        guard inSwing.count >= 8 else { return }
+        let quality = Double(inSwing.filter { $0.conf >= 0.3 }.count) / Double(inSwing.count)
+        m.clubTrackQuality = quality
+        guard quality >= 0.5, let a = ph.hands[ph.takeaway], let t = ph.hands[ph.top] else { return }
+
+        let level = a.y + (t.y - a.y) * 0.55
+        func crossingTime(from lo: Int, to hi: Int) -> Double? {
+            guard lo < hi else { return nil }
+            for k in lo..<hi {
+                guard let p = ph.hands[k], let q = ph.hands[k + 1] else { continue }
+                if (p.y - level) * (q.y - level) <= 0 { return frames[k].t }
+            }
+            return nil
+        }
+        func steepness(near time: Double) -> Double? {
+            let window = (end - start) * 0.06
+            let close = inSwing.filter { $0.conf >= 0.3 && abs($0.t - time) <= window }
+                .sorted { abs($0.t - time) < abs($1.t - time) }
+                .prefix(3)
+            guard !close.isEmpty else { return nil }
+            let values = close.map { asin(abs(sin($0.angle * .pi / 180))) * 180 / .pi }
+            return values.reduce(0, +) / Double(values.count)
+        }
+        guard let backTime = crossingTime(from: ph.takeaway, to: ph.top),
+              let downTime = crossingTime(from: ph.top, to: ph.impact),
+              let back = steepness(near: backTime),
+              let down = steepness(near: downTime) else { return }
+        m.shaftSteepeningDeg = down - back
+    }
+}
