@@ -124,6 +124,20 @@ struct SwingAnalyzer {
             if let a = hd[i - 1], let b = hd[i], dt > 0 { speed[i] = dist(a, b) / dt }
         }
 
+        /// When the hands first pass below `level` (y grows downward), walking from `start`
+        /// one frame at a time in direction `step` and giving up at `limit`.
+        func crossing(_ level: CGFloat, from start: Int, step: Int, limit: Int) -> Double? {
+            var k = start
+            while k != limit, k + step >= 0, k + step < n {
+                if let a = hd[k], let b = hd[k + step], a.y <= level, level < b.y {
+                    let f = Double((level - a.y) / (b.y - a.y))
+                    return T[k] + f * (T[k + step] - T[k])
+                }
+                k += step
+            }
+            return nil
+        }
+
         var best: Phases?
         var bestScore = 0.0
         var lastLow: Int?
@@ -202,16 +216,33 @@ struct SwingAnalyzer {
                 bestScore = downPeak
 
                 // Refine top and impact to a fraction of a frame on the lightly smoothed path.
+                // Top of the backswing. The hands barely move near the top, so "highest frame" is
+                // decided by tracking jitter and lands early. Instead, time when the hands pass two
+                // heights just below the top on the way up and on the way down, and step back to
+                // where each motion started (distance grows with time squared). In simulation this
+                // cut the tempo error at 60 fps from about -8% to about -1%.
                 var topTime = T[top]
-                var fineTop = top
-                for k in max(1, top - 3)...min(n - 2, top + 3) {
-                    if let a = fine[k], let b = fine[fineTop], a.y < b.y { fineTop = k }
+                let delta = CGFloat(0.1 * L)
+                var estimates: [Double] = []
+                for (step, limit) in [(-1, takeaway), (1, impact)] {
+                    if let t1 = crossing(topY + delta, from: top, step: step, limit: limit),
+                       let t4 = crossing(topY + 4 * delta, from: top, step: step, limit: limit) {
+                        estimates.append(2 * t1 - t4)
+                    }
                 }
-                if fineTop > 0, fineTop < n - 1,
-                   let a = fine[fineTop - 1], let b = fine[fineTop], let c = fine[fineTop + 1] {
-                    let o = parabolaOffset(Double(a.y), Double(b.y), Double(c.y))
-                    let step = o >= 0 ? T[fineTop + 1] - T[fineTop] : T[fineTop] - T[fineTop - 1]
-                    topTime = T[fineTop] + o * step
+                if estimates.count == 2 {
+                    topTime = (estimates[0] + estimates[1]) / 2
+                } else {
+                    var fineTop = top
+                    for k in max(1, top - 3)...min(n - 2, top + 3) {
+                        if let a = fine[k], let b = fine[fineTop], a.y < b.y { fineTop = k }
+                    }
+                    if fineTop > 0, fineTop < n - 1,
+                       let a = fine[fineTop - 1], let b = fine[fineTop], let c = fine[fineTop + 1] {
+                        let o = parabolaOffset(Double(a.y), Double(b.y), Double(c.y))
+                        let step = o >= 0 ? T[fineTop + 1] - T[fineTop] : T[fineTop] - T[fineTop - 1]
+                        topTime = T[fineTop] + o * step
+                    }
                 }
 
                 var impactTime = T[impact]

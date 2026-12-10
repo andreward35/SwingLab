@@ -43,6 +43,7 @@ jobs:
           exit $status
 
       - name: Launch in an iPhone simulator and take screenshots
+        if: always()
         run: |
           APP=build/Debug-iphonesimulator/SwingLab.app
           BUNDLE=com.example.SwingLab

@@ -43,7 +43,7 @@ for fps in [30.0, 60.0, 120.0] {
               + "\(fmt(mean(topErrors), 0))".padding(toLength: 8, withPad: " ", startingAt: 0)
               + fmt(mean(impactErrors), 0))
         check(found == 20, "\(Int(fps)) fps, jitter \(noise): only \(found)/20 swings detected")
-        check(abs(mean(tempoErrors)) < 22, "\(Int(fps)) fps, jitter \(noise): mean tempo error \(fmt(mean(tempoErrors), 1))%")
+        check(abs(mean(tempoErrors)) < (fps < 60 ? 12 : 6), "\(Int(fps)) fps, jitter \(noise): mean tempo error \(fmt(mean(tempoErrors), 1))%")
         check(abs(worst) < 45, "\(Int(fps)) fps, jitter \(noise): worst tempo error \(fmt(worst, 1))%")
     }
 }
@@ -68,7 +68,7 @@ run("Quick 2:1 swing", { $0.back = 0.6; $0.down = 0.3 }) { m, _ in
     check(m.findings.contains { $0.title.contains("quick backswing") }, "2:1 swing should be flagged quick")
 }
 run("Slow 4:1 swing", { $0.back = 1.2; $0.down = 0.3 }) { m, _ in
-    check((m.tempoRatio ?? 0) > 3.4, "4:1 swing should read above 3.4")
+    check((m.tempoRatio ?? 0) > 3.6, "4:1 swing should read above 3.6")
 }
 run("Early extension 20% + standing up", { $0.earlyExtension = 0.2; $0.standUp = 0.3 }) { m, _ in
     check(abs((m.hipDriftPct ?? 0) - 20) < 5, "hip drift should be about 20%, got \(m.hipDriftPct ?? -99)")
