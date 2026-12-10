@@ -2,19 +2,32 @@ name: Build
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
       - name: Xcode version
         run: xcodebuild -version
 
+      - name: Swing math tests (the app's real analysis code on simulated swings)
+        run: |
+          xcrun swiftc -O -o /tmp/swingtests \
+            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
+            SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
+            Tools/swifttest/main.swift
+          /tmp/swingtests
+
       - name: Build for the iOS simulator (no signing)
+        if: always()
         run: |
           status=0
           xcodebuild -project SwingLab.xcodeproj -target SwingLab \
@@ -23,18 +36,59 @@ jobs:
             build > build.log 2>&1 || status=$?
           echo "===== ERRORS ====="
           grep -E "error:" build.log | sort -u | head -300 || true
-          echo "===== SWIFT FILES COMPILED ====="
-          grep -oE "[A-Za-z0-9]+\.swift" build.log | sort -u | tr '\n' ' '
-          echo
           echo "===== WARNINGS ====="
           grep -E "\.swift:[0-9]+:[0-9]+: warning:" build.log | sed 's#.*/SwingLab/##' | sort -u | cut -c1-260 | head -150 || true
           echo "===== RESULT ====="
           grep -E "BUILD (SUCCEEDED|FAILED)" build.log || true
           exit $status
 
-      - name: Upload full build log
+      - name: Launch in an iPhone simulator and take screenshots
+        run: |
+          APP=build/Debug-iphonesimulator/SwingLab.app
+          BUNDLE=com.example.SwingLab
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          phones = [d for runtime, group in devices.items() if 'iOS' in runtime for d in group if d['name'].startswith('iPhone')]
+          preferred = [d for d in phones if d['name'].startswith('iPhone 16')] or phones
+          print(preferred[0]['udid'])")
+          xcrun simctl list devices available | grep "$UDID" || true
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+          fail=0
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$UDID" $BUNDLE >/dev/null 2>&1 || true
+            xcrun simctl launch "$UDID" $BUNDLE "$@"
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "shots/$name.png"
+            if xcrun simctl spawn "$UDID" launchctl list | grep -q $BUNDLE; then
+              echo "LAUNCH $name: still running"
+            else
+              echo "LAUNCH $name: NOT RUNNING (crashed?)"; fail=1
+            fi
+          }
+          shot 01-first-launch -startTab 0
+          shot 02-swings-with-demo-data -demoSwings YES -startTab 0
+          shot 03-swing-detail -openFirst YES
+          shot 04-compare -startTab 1
+          shot 05-trends -startTab 2
+          echo "===== CRASH REPORTS ====="
+          ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
+          for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done
+          exit $fail
+
+      - name: Publish screenshots to the ci-screenshots branch
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build.log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d shots ] || exit 0
+          cd shots
+          git init -q
+          git checkout -q -b ci-screenshots
+          git add -A
+          git -c user.name="SwingLab CI" -c user.email="ci@users.noreply.github.com" commit -qm "Screenshots from build $GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots

@@ -88,6 +88,7 @@ struct LibraryView: View {
     @State private var showPicker = false
     @State private var showCamera = false
     @State private var showRange = false
+    @State private var path: [Swing] = []
 
     @AppStorage("leftHanded") private var leftHanded = false
     @AppStorage("defaultClub") private var defaultClub = "7 Iron"
@@ -99,7 +100,7 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section("Next swing") {
                     Picker("Club", selection: $defaultClub) {
@@ -185,6 +186,12 @@ struct LibraryView: View {
                     }
                 }
                 .ignoresSafeArea()
+            }
+            .onChange(of: swings.count, initial: true) { _, _ in
+                // Launch argument used by the automated screenshot run: -openFirst YES.
+                if UserDefaults.standard.bool(forKey: "openFirst"), path.isEmpty, let first = swings.first {
+                    path = [first]
+                }
             }
             .fullScreenCover(isPresented: $showRange) {
                 RangeModeView()
