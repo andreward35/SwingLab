@@ -211,7 +211,7 @@ struct ComparePane: View {
 
     var body: some View {
         VideoStage(controller: controller, track: track, metrics: swing.metrics,
-                   leftHanded: swing.isLeftHanded,
+                   leftHanded: swing.metrics?.detectedLeftHanded ?? swing.isLeftHanded,
                    showSkeleton: showSkeleton, showReference: showSkeleton,
                    drawings: .constant(swing.drawings), tool: .none)
             .task {

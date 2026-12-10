@@ -19,6 +19,8 @@ struct SyntheticSwing {
     var faceOn = false
     var sway = 0.0              // face-on only: hips away from target at the top, torso lengths
     var timeScale = 1.0         // 8 = eight-times slow motion
+    var mirrored = false        // flip left-right: a left-handed golfer
+    var cameraDrift = 0.0       // whole picture slides sideways by this much over the clip
     var seed: UInt64 = 1
 
     struct Truth {
@@ -122,7 +124,9 @@ struct SyntheticSwing {
             ]
             var joints: [String: JointPoint] = [:]
             for (joint, x, y) in raw {
-                joints[joint.rawValue] = JointPoint(x: x + gauss() * noise, y: y + gauss() * noise, c: 0.9)
+                let drift = cameraDrift * Double(index) / Double(max(1, timeline.count - 1))
+                let shown = (mirrored ? 1 - x : x) + drift
+                joints[joint.rawValue] = JointPoint(x: shown + gauss() * noise, y: y + gauss() * noise, c: 0.9)
             }
             frames.append(PoseFrame(t: time(index), joints: joints))
         }

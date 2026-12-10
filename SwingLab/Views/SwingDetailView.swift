@@ -29,7 +29,7 @@ struct SwingDetailView: View {
             VStack(spacing: 0) {
                 if let controller {
                     VideoStage(controller: controller, track: track, metrics: metrics,
-                               leftHanded: swing.isLeftHanded,
+                               leftHanded: metrics?.detectedLeftHanded ?? swing.isLeftHanded,
                                showSkeleton: showSkeleton, showReference: showReference,
                                showHandPath: showHandPath,
                                club: club, ball: ball, showClub: showClub, faceOn: swing.isFaceOn,
@@ -206,7 +206,7 @@ struct SwingDetailView: View {
         let url = swing.videoURL
         let pose = track
         let faceOn = swing.isFaceOn
-        let leftHanded = swing.isLeftHanded
+        let leftHanded = swing.metrics?.detectedLeftHanded ?? swing.isLeftHanded
         Task {
             let result = try? await Task.detached(priority: .userInitiated) {
                 try await BallTracer.trace(url: url, start: start, impactTime: impact, pose: pose,
@@ -295,6 +295,8 @@ struct SwingDetailView: View {
             .onChange(of: swing.cameraAngle) { _, _ in swing.reanalyze() }
             Toggle("Left-handed", isOn: $swing.isLeftHanded)
                 .onChange(of: swing.isLeftHanded) { _, _ in swing.reanalyze() }
+            Text("Normally detected from your backswing; the switch is a fallback.")
+                .font(.caption).foregroundStyle(.secondary)
             TextField("Notes (feel, ball flight, what you were working on)", text: $swing.notes, axis: .vertical)
                 .lineLimit(3...8)
                 .textFieldStyle(.roundedBorder)
@@ -357,6 +359,9 @@ struct MetricsGrid: View {
             if let value { out.append((name, String(format: format, value) + unit)) }
         }
         add("Tempo", metrics.tempoRatio, "%.1f", " : 1")
+        if let frames = metrics.tempoFrames {
+            out.append(("Tempo in 30 fps frames", "\(frames.back)/\(frames.down)"))
+        }
         add("Backswing", metrics.backswingDuration, "%.2f", " s")
         add("Downswing", metrics.downswingDuration, "%.2f", " s")
         add("Spine at address", metrics.spineAngleAddress, "%.0f", "°")
@@ -366,6 +371,7 @@ struct MetricsGrid: View {
         add("Head move to top", metrics.headMoveTopPct, "%.0f", "%")
         add("Head move to impact", metrics.headMoveImpactPct, "%.0f", "%")
         add("Head rise at impact", metrics.headRisePct, "%+.0f", "%")
+        add("Hip lift at impact", metrics.hipLiftPct, "%+.0f", "%")
         add("Trail knee flex", metrics.trailKneeFlexAddress, "%.0f", "°")
         add("Downswing hand path", metrics.handPathShiftPct, "%+.0f", "%")
         add("Hands over shaft line, impact", metrics.handsAbovePlaneImpactPct, "%+.0f", "%")

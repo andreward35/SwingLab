@@ -72,6 +72,7 @@ struct TrendsView: View {
     @Query(sort: \Swing.date) private var swings: [Swing]
     @State private var metric: TrendMetric = .tempo
     @State private var club = "All clubs"
+    @State private var showTrainer = false
 
     private struct Point: Identifiable {
         let id: Int
@@ -149,6 +150,16 @@ struct TrendsView: View {
                 }
             }
             .navigationTitle("Trends")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showTrainer = true } label: {
+                        Label("Tempo trainer", systemImage: "metronome")
+                    }
+                }
+            }
+            .sheet(isPresented: $showTrainer) {
+                TempoTrainerSheet()
+            }
         }
     }
 }

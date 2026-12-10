@@ -19,7 +19,7 @@ struct Finding: Codable, Identifiable, Sendable {
 /// Everything measured from one swing. Angles are degrees; "pct" values are % of torso length.
 struct SwingMetrics: Codable, Sendable {
     /// Bumped whenever the analysis changes, so older swings get re-measured when opened.
-    static let currentVersion = 4
+    static let currentVersion = 5
     var version: Int?
 
     var addressTime: Double?
@@ -40,6 +40,15 @@ struct SwingMetrics: Codable, Sendable {
     var headMoveImpactPct: Double?      // head travel, address -> impact
     var headRisePct: Double?            // positive = head higher at impact than address
     var trailKneeFlexAddress: Double?
+    var hipLiftPct: Double?             // positive = hips higher at impact than address
+
+    /// Which way the golfer faces, worked out from the backswing direction.
+    var detectedLeftHanded: Bool?
+
+    // Extra checkpoints from the eight-position swing sequence used in research (GolfDB).
+    var midBackswingTime: Double?       // lead arm level with the ground, going back
+    var midDownswingTime: Double?       // lead arm level with the ground, coming down
+    var finishTime: Double?
 
     // Face-on clips
     var swayPct: Double?                    // hips moving away from the target by the top
@@ -66,4 +75,34 @@ struct Drawing: Codable, Identifiable, Equatable {
     var id = UUID()
     var kind: Kind
     var points: [CGPoint]       // normalised to the video frame, top-left origin
+}
+
+// MARK: - Tempo the way Tour Tempo and TPI describe it
+
+extension SwingMetrics {
+    /// Baked-in slow motion stretches the clock, so real-time comparisons don't apply.
+    var looksSlowMotion: Bool {
+        guard let b = backswingDuration, let d = downswingDuration else { return false }
+        return b + d > 2.0
+    }
+
+    /// Backswing/downswing counted in frames of 30 fps video (for example 24/8).
+    var tempoFrames: (back: Int, down: Int)? {
+        guard let b = backswingDuration, let d = downswingDuration, !looksSlowMotion else { return nil }
+        return (Int((b * 30).rounded()), Int((d * 30).rounded()))
+    }
+
+    static let tourPatterns: [(back: Int, down: Int)] = [(18, 6), (21, 7), (24, 8), (27, 9), (30, 10)]
+
+    var tempoDescription: String? {
+        guard let b = backswingDuration, let d = downswingDuration else { return nil }
+        if looksSlowMotion {
+            return "This clip looks like slow motion, so its seconds aren't real time. The ratio still holds."
+        }
+        guard let frames = tempoFrames else { return nil }
+        let total = frames.back + frames.down
+        let nearest = Self.tourPatterns.min { abs($0.back + $0.down - total) < abs($1.back + $1.down - total) } ?? (24, 8)
+        return String(format: "In 30 fps video frames that's %d/%d; the closest tour pattern in overall speed is %d/%d. Takeaway to impact took %.2f s (tour players: roughly 0.93–1.20 s, with downswings around 0.23–0.30 s).",
+                      frames.back, frames.down, nearest.back, nearest.down, b + d)
+    }
 }

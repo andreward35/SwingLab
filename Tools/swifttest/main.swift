@@ -81,8 +81,27 @@ run("Clean swing, no faults", { _ in }) { m, _ in
     check((m.spineAngleAddress ?? 0) > 30 && (m.spineAngleAddress ?? 0) < 50, "address spine angle should be about 40°")
     check(!m.findings.contains { $0.severity == .fault }, "clean swing should have no faults")
 }
-run("Left-handed flag on a right-handed clip (hips move away from 'ball')", { $0.earlyExtension = 0.2 }, leftHanded: true) { m, _ in
-    check((m.hipDriftPct ?? 0) < -10, "direction should flip for left-handers")
+run("Wrong handedness switch on a right-handed clip (app should detect and ignore it)", { $0.earlyExtension = 0.2 }, leftHanded: true) { m, _ in
+    check(m.detectedLeftHanded == false, "should detect a right-handed swing")
+    check(abs((m.hipDriftPct ?? 0) - 20) < 5, "hip drift should still read about +20%, got \(m.hipDriftPct ?? -99)")
+    check((m.spineAngleAddress ?? 0) > 30, "spine angle sign should be right despite the switch")
+}
+run("Mirrored clip (left-handed golfer), switch left off", { $0.earlyExtension = 0.2; $0.mirrored = true }) { m, _ in
+    check(m.detectedLeftHanded == true, "should detect a left-handed swing")
+    check(abs((m.hipDriftPct ?? 0) - 20) < 5, "left-hander hip drift should read about +20%, got \(m.hipDriftPct ?? -99)")
+    check(m.findings.contains { $0.title == "Early extension" }, "left-hander early extension finding missing")
+}
+run("Camera sliding sideways 15% during a clean swing", { $0.cameraDrift = 0.15 }) { m, _ in
+    check(abs(m.hipDriftPct ?? 99) < 5, "camera drift should not look like early extension, got \(m.hipDriftPct ?? -99)")
+    check((m.headMoveImpactPct ?? 99) < 15, "camera drift should not look like head movement, got \(m.headMoveImpactPct ?? -99)")
+}
+run("Checkpoints and tempo wording", { _ in }) { m, truth in
+    check(m.midBackswingTime != nil && m.midDownswingTime != nil && m.finishTime != nil, "mid-backswing, mid-downswing or finish missing")
+    if let a = m.addressTime, let mb = m.midBackswingTime, let t = m.topTime, let md = m.midDownswingTime, let i = m.impactTime, let f = m.finishTime {
+        check(a < mb && mb < t && t < md && md < i && i < f, "checkpoints out of order")
+    }
+    check(m.tempoFrames?.back == 27 && m.tempoFrames?.down == 9, "0.9 s / 0.3 s should read 27/9, got \(String(describing: m.tempoFrames))")
+    print("  tempo note: \(m.tempoDescription ?? "none")")
 }
 run("Face-on with 25% sway", { $0.faceOn = true; $0.sway = 0.25 }) { m, _ in
     check(abs((m.swayPct ?? 0) - 25) < 6, "sway should be about 25%, got \(m.swayPct ?? -99)")
@@ -108,6 +127,66 @@ do {
     print("Golfer standing still: tempo \(m.tempoRatio.map { fmt($0) } ?? "none"), findings: \(m.findings.map { $0.title }.joined(separator: " | "))")
     check(m.tempoRatio == nil, "no swing should mean no tempo")
 }
+
+
+print("\n== 3D turn and kinematic sequence (simulated 3D skeleton) ==")
+func logistic(_ u: Double, centre: Double, width: Double = 0.15) -> Double {
+    func sig(_ x: Double) -> Double { 1 / (1 + exp(-x)) }
+    return (sig((u - centre) / width) - sig(-centre / width)) / (sig((1 - centre) / width) - sig(-centre / width))
+}
+func make3D(pelvisPeak: Double, chestPeak: Double, handsPeak: Double, flip: Double = 1) -> Pose3DTrack {
+    var frames: [Pose3DFrame] = []
+    let fps = 120.0, back = 0.9, down = 0.3
+    let n = Int((back + down * 1.3) * fps)
+    for k in 0...n {
+        let t = Double(k) / fps
+        var pelvis: Double, chest: Double, hand: Double
+        if t <= back {
+            let e = 0.5 - 0.5 * cos(.pi * t / back)
+            pelvis = 45 * e; chest = 90 * e; hand = 0
+        } else {
+            let u = (t - back) / down
+            pelvis = 45 - 85 * logistic(u, centre: pelvisPeak)
+            chest = 90 - 120 * logistic(u, centre: chestPeak)
+            hand = 2.6 * logistic(u, centre: handsPeak)
+        }
+        let p = flip * pelvis * .pi / 180, c = flip * chest * .pi / 180
+        let bend = 35.0 * .pi / 180
+        let cs: [Double] = [0, 0.5 * cos(bend), 0.5 * sin(bend)]
+        func f(_ v: [Double]) -> [Float] { v.map { Float($0) } }
+        let wrist: [Double] = [0.6 * cos(hand), 0.1, 0.6 * sin(hand)]
+        frames.append(Pose3DFrame(t: t, joints: [
+            "root": f([0, 0, 0]), "centerShoulder": f(cs),
+            "leftHip": f([-0.15 * cos(p), 0, -0.15 * sin(p)]), "rightHip": f([0.15 * cos(p), 0, 0.15 * sin(p)]),
+            "leftShoulder": f([cs[0] - 0.2 * cos(c), cs[1], cs[2] - 0.2 * sin(c)]),
+            "rightShoulder": f([cs[0] + 0.2 * cos(c), cs[1], cs[2] + 0.2 * sin(c)]),
+            "leftWrist": f(wrist), "rightWrist": f(wrist)
+        ]))
+    }
+    return Pose3DTrack(frames: frames)
+}
+for flip in [1.0, -1.0] {
+    let track = make3D(pelvisPeak: 0.4, chestPeak: 0.6, handsPeak: 0.85, flip: flip)
+    let topIndex = track.index(nearest: 0.9)
+    let sign = Kinematics.turnSign(track, topIndex: topIndex)
+    let top = Kinematics.angles(track, at: topIndex ?? 0, sign: sign)
+    let address = Kinematics.angles(track, at: 0, sign: sign)
+    print("turn direction \(flip > 0 ? "A" : "B"): pelvis \(fmt(top.pelvisTurn ?? -1, 0))°, chest \(fmt(top.chestTurn ?? -1, 0))°, difference \(fmt(top.xFactor ?? -1, 0))°, forward bend at address \(fmt(address.chestBend ?? -1, 0))°")
+    check(abs((top.pelvisTurn ?? 0) - 45) < 3, "pelvis turn at top should be 45")
+    check(abs((top.chestTurn ?? 0) - 90) < 3, "chest turn at top should be 90")
+    check(abs((top.xFactor ?? 0) - 45) < 4, "chest minus pelvis should be 45")
+    check(abs((address.chestBend ?? 0) - 35) < 2, "forward bend should be 35")
+    if let s = Kinematics.sequence(track, topTime: 0.9, impactTime: 1.2) {
+        print("  good sequence: \(s.order.joined(separator: " > ")), peaks pelvis \(fmt(s.pelvisPeak, 0))°/s chest \(fmt(s.chestPeak, 0))°/s hands \(fmt(s.handsPeak, 1)) m/s")
+        check(s.isProximalToDistal, "pelvis > chest > hands sequence should be recognised")
+        check(abs(s.pelvisPeakTime - (0.9 + 0.4 * 0.3)) < 0.02, "pelvis peak time off")
+        check(abs(s.handsPeakTime - (0.9 + 0.85 * 0.3)) < 0.02, "hands peak time off")
+    } else { check(false, "no kinematic sequence produced") }
+}
+if let s = Kinematics.sequence(make3D(pelvisPeak: 0.8, chestPeak: 0.6, handsPeak: 0.4), topTime: 0.9, impactTime: 1.2) {
+    print("  arms-first sequence: \(s.order.joined(separator: " > "))")
+    check(!s.isProximalToDistal && s.order.first == "Hands", "arms-first swing should be flagged")
+} else { check(false, "no kinematic sequence for arms-first case") }
 
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -1,0 +1,138 @@
+import Foundation
+
+/// Body angles at one moment, in degrees. Turn is measured from address; positive = turned
+/// away from the target (backswing direction), negative = open toward the target.
+struct BodyAngles {
+    var pelvisTurn: Double?
+    var chestTurn: Double?
+    var xFactor: Double?        // chest turn minus pelvis turn
+    var chestBend: Double?      // forward bend of the spine
+    var sideBend: Double?       // sideways tilt of the spine (positive = toward the golfer's right)
+}
+
+/// The order in which pelvis, chest and hands reach top speed in the downswing.
+/// Motion-capture studies of good players find pelvis first, then chest, then arms and club.
+struct KinematicSequence {
+    struct Sample: Identifiable {
+        var id: Int
+        var t: Double
+        var pelvis: Double      // each as a percentage of its own peak
+        var chest: Double
+        var hands: Double
+    }
+    var pelvisPeakTime: Double
+    var chestPeakTime: Double
+    var handsPeakTime: Double
+    var pelvisPeak: Double      // degrees per second
+    var chestPeak: Double       // degrees per second
+    var handsPeak: Double       // metres per second, relative to the hips
+    var samples: [Sample]
+
+    var order: [String] {
+        [("Pelvis", pelvisPeakTime), ("Chest", chestPeakTime), ("Hands", handsPeakTime)]
+            .sorted { $0.1 < $1.1 }
+            .map { $0.0 }
+    }
+    var isProximalToDistal: Bool { pelvisPeakTime <= chestPeakTime && chestPeakTime <= handsPeakTime }
+}
+
+enum Kinematics {
+
+    /// +1 or -1 so that turning away from the target comes out positive whichever way the golfer faces.
+    static func turnSign(_ track: Pose3DTrack, topIndex: Int?) -> Double {
+        let chest = track.turns("leftShoulder", "rightShoulder")
+        if let k = topIndex, k < chest.count, let value = chest[k], value < 0 { return -1 }
+        return 1
+    }
+
+    static func angles(_ track: Pose3DTrack, at i: Int, sign: Double) -> BodyAngles {
+        var out = BodyAngles()
+        guard i >= 0, i < track.frames.count else { return out }
+        out.pelvisTurn = track.turns("leftHip", "rightHip")[i].map { $0 * sign }
+        out.chestTurn = track.turns("leftShoulder", "rightShoulder")[i].map { $0 * sign }
+        if let p = out.pelvisTurn, let c = out.chestTurn { out.xFactor = c - p }
+
+        // Fixed sideways and forward directions, taken from the hip line at address.
+        guard let first = track.frames.first,
+              let l0 = first.joints["leftHip"], let r0 = first.joints["rightHip"],
+              let root0 = first.joints["root"], let chest0 = first.joints["centerShoulder"],
+              let root = track.frames[i].joints["root"], let chest = track.frames[i].joints["centerShoulder"],
+              l0.count == 3, r0.count == 3, root0.count == 3, chest0.count == 3, root.count == 3, chest.count == 3
+        else { return out }
+        var ux = Double(r0[0] - l0[0]), uz = Double(r0[2] - l0[2])
+        let length = max(1e-9, (ux * ux + uz * uz).squareRoot())
+        ux /= length
+        uz /= length
+        var fx = -uz, fz = ux
+        // "Forward" is whichever way the spine leans at address.
+        let lean0 = Double(chest0[0] - root0[0]) * fx + Double(chest0[2] - root0[2]) * fz
+        if lean0 < 0 { fx = -fx; fz = -fz }
+
+        let sx = Double(chest[0] - root[0]), sy = Double(chest[1] - root[1]), sz = Double(chest[2] - root[2])
+        out.chestBend = atan2(sx * fx + sz * fz, sy) * 180 / .pi
+        out.sideBend = atan2(sx * ux + sz * uz, sy) * 180 / .pi
+        return out
+    }
+
+    static func sequence(_ track: Pose3DTrack, topTime: Double, impactTime: Double) -> KinematicSequence? {
+        guard impactTime > topTime else { return nil }
+        let pelvisTurns = track.turns("leftHip", "rightHip")
+        let chestTurns = track.turns("leftShoulder", "rightShoulder")
+        let topIndex = track.index(nearest: topTime)
+        let sign = turnSign(track, topIndex: topIndex)
+
+        // Keep only frames where everything needed was seen.
+        struct Row { var t: Double; var pelvis: Double; var chest: Double; var hand: [Double] }
+        var rows: [Row] = []
+        for (i, frame) in track.frames.enumerated() {
+            guard let p = pelvisTurns[i], let c = chestTurns[i] else { continue }
+            let wrists = [frame.joints["leftWrist"], frame.joints["rightWrist"]].compactMap { $0 }.filter { $0.count == 3 }
+            guard !wrists.isEmpty else { continue }
+            let n = Double(wrists.count)
+            let hand = (0..<3).map { axis in wrists.reduce(0.0) { $0 + Double($1[axis]) } / n }
+            rows.append(Row(t: frame.t, pelvis: p, chest: c, hand: hand))
+        }
+        guard rows.count >= 7 else { return nil }
+
+        // Speeds by central difference. Downswing rotation runs opposite to the backswing, hence the minus.
+        var times: [Double] = [], pelvis: [Double] = [], chest: [Double] = [], hands: [Double] = []
+        for j in 1..<(rows.count - 1) {
+            let dt = rows[j + 1].t - rows[j - 1].t
+            guard dt > 0 else { continue }
+            times.append(rows[j].t)
+            pelvis.append(-sign * (rows[j + 1].pelvis - rows[j - 1].pelvis) / dt)
+            chest.append(-sign * (rows[j + 1].chest - rows[j - 1].chest) / dt)
+            let d = (0..<3).map { rows[j + 1].hand[$0] - rows[j - 1].hand[$0] }
+            hands.append((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).squareRoot() / dt)
+        }
+
+        let span = impactTime - topTime
+        let window = times.indices.filter { times[$0] >= topTime - 0.05 * span && times[$0] <= impactTime + 0.15 * span }
+        guard window.count >= 5 else { return nil }
+
+        /// Peak value and its time, refined between samples with a parabola.
+        func peak(_ v: [Double]) -> (time: Double, value: Double)? {
+            guard let k = window.max(by: { v[$0] < v[$1] }), v[k] > 0 else { return nil }
+            var time = times[k]
+            if k > 0, k < v.count - 1 {
+                let a = v[k - 1], b = v[k], c = v[k + 1]
+                let denominator = a - 2 * b + c
+                if abs(denominator) > 1e-12 {
+                    let offset = max(-0.5, min(0.5, 0.5 * (a - c) / denominator))
+                    time += offset * (offset >= 0 ? times[k + 1] - times[k] : times[k] - times[k - 1])
+                }
+            }
+            return (time, v[k])
+        }
+        guard let pp = peak(pelvis), let cp = peak(chest), let hp = peak(hands) else { return nil }
+
+        let samples = window.enumerated().map { n, k in
+            KinematicSequence.Sample(id: n, t: times[k],
+                                     pelvis: max(0, pelvis[k]) / pp.value * 100,
+                                     chest: max(0, chest[k]) / cp.value * 100,
+                                     hands: hands[k] / hp.value * 100)
+        }
+        return KinematicSequence(pelvisPeakTime: pp.time, chestPeakTime: cp.time, handsPeakTime: hp.time,
+                                 pelvisPeak: pp.value, chestPeak: cp.value, handsPeak: hp.value, samples: samples)
+    }
+}

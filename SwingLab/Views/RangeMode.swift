@@ -156,6 +156,11 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let frameDuration = CMTime(value: 1, timescale: CMTimeScale(bestFPS.rounded()))
             device.activeVideoMinFrameDuration = frameDuration
             device.activeVideoMaxFrameDuration = frameDuration
+            // Keep each frame sharp: cap the shutter at 1/1000 s, as swing-timing guides recommend.
+            // The phone raises ISO to compensate, so dim light gets grainier rather than blurrier.
+            let cap = CMTime(value: 1, timescale: 1000)
+            device.activeMaxExposureDuration = CMTimeCompare(cap, best.minExposureDuration) < 0
+                ? best.minExposureDuration : cap
             device.unlockForConfiguration()
         }
 

@@ -45,7 +45,7 @@ final class SwingImporter {
             status = "Tracking your body…"
             let url = swing.videoURL
             let track = try await Task.detached(priority: .userInitiated) {
-                try await PoseExtractor.extract(url: url) { p in
+                try await PoseExtractor.extract(url: url, targetFPS: 120) { p in
                     Task { @MainActor in self.progress = p }
                 }
             }.value

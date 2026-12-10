@@ -28,17 +28,28 @@ enum Pose3DExtractor {
         ("rightHip", "rightKnee"), ("rightKnee", "rightAnkle")
     ]
 
-    static func extract(url: URL, from start: Double, to end: Double, count: Int = 72,
+    /// Sample times for the 3D model: sparse through the backswing, dense through the downswing,
+    /// where the order of peak speeds is decided in a few hundredths of a second.
+    static func sampleTimes(address: Double, top: Double, impact: Double) -> [Double] {
+        var times: [Double] = []
+        for k in 0..<24 { times.append(address + (top - address) * Double(k) / 24) }
+        for k in 0..<40 { times.append(top + (impact - top) * Double(k) / 40) }
+        let after = (impact - top) * 1.5
+        for k in 0...14 { times.append(impact + after * Double(k) / 14) }
+        return times
+    }
+
+    static func extract(url: URL, times requested: [Double],
                         progress: @escaping @Sendable (Double) -> Void) async throws -> Pose3DTrack {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
-        let s = max(0, start)
-        let e = min(duration - 0.02, end)
-        guard e > s else { return Pose3DTrack(frames: []) }
+        let times = requested.filter { $0 >= 0 && $0 <= duration - 0.02 }
+        guard times.count >= 10 else { return Pose3DTrack(frames: []) }
+        let count = times.count
 
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        let tolerance = CMTime(seconds: 1.0 / 120.0, preferredTimescale: 600)
+        let tolerance = CMTime(seconds: 1.0 / 480.0, preferredTimescale: 600)
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
         generator.maximumSize = CGSize(width: 960, height: 960)
@@ -48,7 +59,7 @@ enum Pose3DExtractor {
 
         for k in 0..<count {
             try Task.checkCancellation()
-            let time = s + (e - s) * Double(k) / Double(max(1, count - 1))
+            let time = times[k]
             guard let result = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)) else {
                 continue
             }
@@ -68,6 +79,12 @@ enum Pose3DExtractor {
             }
             progress(Double(k + 1) / Double(count))
         }
-        return Pose3DTrack(frames: frames)
+        // Drop repeats (two requested times landing on the same video frame).
+        var unique: [Pose3DFrame] = []
+        for frame in frames.sorted(by: { $0.t < $1.t }) {
+            if let last = unique.last, frame.t - last.t < 1e-4 { continue }
+            unique.append(frame)
+        }
+        return Pose3DTrack(frames: unique)
     }
 }

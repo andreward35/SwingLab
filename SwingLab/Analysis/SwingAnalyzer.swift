@@ -14,9 +14,12 @@ struct SwingAnalyzer {
     var faceOn: Bool = false
     /// Optional club tracking for this clip.
     var club: ClubTrack? = nil
+    /// Set by `analyze()` once the backswing shows which way the golfer faces (+1 or -1).
+    var directionOverride: Double? = nil
 
     /// +1 when the ball is to the right of the golfer on screen (right-hander filmed from behind).
-    private var ballDir: Double { leftHanded ? -1 : 1 }
+    private var ballDir: Double { directionOverride ?? (leftHanded ? -1 : 1) }
+    private var lefty: Bool { ballDir < 0 }
 
     // MARK: Joint helpers (x is scaled by the aspect ratio so distances and angles are true)
 
@@ -301,7 +304,7 @@ struct SwingAnalyzer {
 
     private func spine(at i: Int) -> Double? {
         guard let s = avg(shoulders, at: i), let h = avg(hips, at: i) else { return nil }
-        return Self.spineAngle(shoulders: s, hips: h, leftHanded: leftHanded)
+        return Self.spineAngle(shoulders: s, hips: h, leftHanded: lefty)
     }
 
     /// Head position at two frames using the SAME joint for both, so a switch between
@@ -316,7 +319,7 @@ struct SwingAnalyzer {
     }
 
     private func kneeFlex(at i: Int) -> Double? {
-        let sides: [(Joint, Joint, Joint)] = leftHanded
+        let sides: [(Joint, Joint, Joint)] = lefty
             ? [(.leftHip, .leftKnee, .leftAnkle), (.rightHip, .rightKnee, .rightAnkle)]
             : [(.rightHip, .rightKnee, .rightAnkle), (.leftHip, .leftKnee, .leftAnkle)]
         for (hj, kj, aj) in sides {
@@ -358,6 +361,21 @@ struct SwingAnalyzer {
             return m
         }
 
+        // Which way is the golfer facing? Going back, the hands always travel away from the ball
+        // (down the line) or away from the target (face-on), so the backswing itself tells us.
+        // This is the "orient by backswing direction" idea from published fault-detection work.
+        if directionOverride == nil, let a = ph.hands[ph.takeaway], let t = ph.hands[ph.top],
+           abs(Double(t.x - a.x)) > 0.25 * L {
+            var resolved = self
+            resolved.directionOverride = t.x < a.x ? 1 : -1
+            return resolved.analyze()
+        }
+        m.detectedLeftHanded = lefty
+
+        // Planted feet shouldn't move, so any apparent movement of the ankles is camera shake.
+        let shiftTop = cameraShift(ph.takeaway, ph.top, torso: L)
+        let shiftImpact = cameraShift(ph.takeaway, ph.impact, torso: L)
+
         m.addressTime = ph.takeawayTime
         m.topTime = ph.topTime
         m.impactTime = ph.impactTime
@@ -369,7 +387,7 @@ struct SwingAnalyzer {
         if down > 0 { m.tempoRatio = back / down }
 
         if faceOn {
-            faceOnMetrics(&m, ph, torso: L)
+            faceOnMetrics(&m, ph, torso: L, shiftTop: shiftTop, shiftImpact: shiftImpact)
         } else {
             m.spineAngleAddress = spine(at: ph.takeaway)
             m.spineAngleTop = spine(at: ph.top)
@@ -377,14 +395,16 @@ struct SwingAnalyzer {
             if let a = m.spineAngleAddress, let i = m.spineAngleImpact { m.postureChange = i - a }
 
             if let a = avg(hips, at: ph.takeaway), let i = avg(hips, at: ph.impact) {
-                m.hipDriftPct = Double(i.x - a.x) * ballDir / L * 100
+                m.hipDriftPct = Double(i.x - a.x - shiftImpact.x) * ballDir / L * 100
+                m.hipLiftPct = Double(a.y - (i.y - shiftImpact.y)) / L * 100
             }
             if let (a, t) = headPair(ph.takeaway, ph.top) {
-                m.headMoveTopPct = dist(a, t) / L * 100
+                m.headMoveTopPct = dist(a, CGPoint(x: t.x - shiftTop.x, y: t.y - shiftTop.y)) / L * 100
             }
             if let (a, i) = headPair(ph.takeaway, ph.impact) {
-                m.headMoveImpactPct = dist(a, i) / L * 100
-                m.headRisePct = Double(a.y - i.y) / L * 100
+                let steady = CGPoint(x: i.x - shiftImpact.x, y: i.y - shiftImpact.y)
+                m.headMoveImpactPct = dist(a, steady) / L * 100
+                m.headRisePct = Double(a.y - steady.y) / L * 100
             }
             m.trailKneeFlexAddress = kneeFlex(at: ph.takeaway)
 
@@ -395,8 +415,56 @@ struct SwingAnalyzer {
             clubMetrics(&m, ph)
         }
 
+        events(&m, ph)
+
         m.findings = findings(for: m)
+        if directionOverride != nil, lefty != leftHanded {
+            m.findings.append(Finding(title: "Measured as a \(lefty ? "left" : "right")-handed swing",
+                                      detail: "Your backswing direction shows which way you're facing, so the app used that. The Left-handed switch only matters when the app can't tell.",
+                                      severity: .good))
+        }
         return m
+    }
+
+    private func ankles(_ i: Int) -> CGPoint? { mid(p(i, .leftAnkle), p(i, .rightAnkle)) }
+
+    /// How far the feet appear to move between two frames (camera shake). Ignored if large,
+    /// which would mean the golfer really stepped.
+    private func cameraShift(_ a: Int, _ b: Int, torso L: Double) -> CGPoint {
+        guard let fa = avg(ankles, at: a), let fb = avg(ankles, at: b) else { return .zero }
+        let d = CGPoint(x: fb.x - fa.x, y: fb.y - fa.y)
+        return Double(hypot(d.x, d.y)) < 0.3 * L ? d : .zero
+    }
+
+    /// Extra checkpoints from the eight-position swing sequence: lead arm level with the ground
+    /// going back and coming down (hands at shoulder height), and the finish.
+    private func events(_ m: inout SwingMetrics, _ ph: Phases) {
+        let frames = track.frames
+        func armLevel(from lo: Int, to hi: Int, rising: Bool) -> Double? {
+            guard lo < hi else { return nil }
+            for k in lo..<hi {
+                guard let h0 = ph.hands[k], let h1 = ph.hands[k + 1],
+                      let s0 = shoulders(k), let s1 = shoulders(k + 1) else { continue }
+                let d0 = Double(h0.y - s0.y)        // positive = hands below the shoulders
+                let d1 = Double(h1.y - s1.y)
+                if rising ? (d0 > 0 && d1 <= 0) : (d0 < 0 && d1 >= 0) {
+                    let f = d0 == d1 ? 0 : d0 / (d0 - d1)
+                    return frames[k].t + f * (frames[k + 1].t - frames[k].t)
+                }
+            }
+            return nil
+        }
+        m.midBackswingTime = armLevel(from: ph.takeaway, to: ph.top, rising: true)
+        m.midDownswingTime = armLevel(from: ph.top, to: ph.impact, rising: false)
+
+        var best: Int?
+        var bestY = CGFloat.infinity
+        if ph.impact + 1 < frames.count {
+            for k in (ph.impact + 1)..<frames.count {
+                if let h = ph.hands[k], h.y < bestY { bestY = h.y; best = k }
+            }
+        }
+        if let best { m.finishTime = frames[best].t }
     }
 
     // MARK: Hand path and plane
@@ -476,6 +544,10 @@ struct SwingAnalyzer {
                                    detail: "Close to the roughly 3:1 backswing-to-downswing rhythm many good players show.",
                                    severity: .good))
             }
+        }
+
+        if m.tempoRatio != nil, !out.isEmpty, let note = m.tempoDescription {
+            out[0].detail += " " + note
         }
 
         if let a = m.spineAngleAddress {
@@ -617,7 +689,7 @@ struct SwingAnalyzer {
     // MARK: Face-on measurements
 
     /// +1 when the target is to the right on screen (right-hander filmed face-on).
-    private var targetDir: Double { leftHanded ? -1 : 1 }
+    private var targetDir: Double { ballDir }
 
     private func jointAngle(_ a: CGPoint, _ vertex: CGPoint, _ c: CGPoint) -> Double {
         let v1 = CGPoint(x: a.x - vertex.x, y: a.y - vertex.y)
@@ -626,27 +698,31 @@ struct SwingAnalyzer {
         return acos(max(-1, min(1, cosv))) * 180 / .pi
     }
 
-    private func faceOnMetrics(_ m: inout SwingMetrics, _ ph: Phases, torso L: Double) {
+    private func faceOnMetrics(_ m: inout SwingMetrics, _ ph: Phases, torso L: Double,
+                               shiftTop: CGPoint, shiftImpact: CGPoint) {
         if let a = avg(hips, at: ph.takeaway), let t = avg(hips, at: ph.top) {
-            m.swayPct = -Double(t.x - a.x) * targetDir / L * 100
+            m.swayPct = -Double(t.x - a.x - shiftTop.x) * targetDir / L * 100
         }
         if let a = avg(hips, at: ph.takeaway), let i = avg(hips, at: ph.impact) {
-            m.hipShiftImpactPct = Double(i.x - a.x) * targetDir / L * 100
+            m.hipShiftImpactPct = Double(i.x - a.x - shiftImpact.x) * targetDir / L * 100
+            m.hipLiftPct = Double(a.y - (i.y - shiftImpact.y)) / L * 100
         }
         if let (a, t) = headPair(ph.takeaway, ph.top) {
-            m.headSwayTopPct = -Double(t.x - a.x) * targetDir / L * 100
-            m.headMoveTopPct = dist(a, t) / L * 100
+            let steady = CGPoint(x: t.x - shiftTop.x, y: t.y - shiftTop.y)
+            m.headSwayTopPct = -Double(steady.x - a.x) * targetDir / L * 100
+            m.headMoveTopPct = dist(a, steady) / L * 100
         }
         if let (a, i) = headPair(ph.takeaway, ph.impact) {
-            m.headShiftImpactPct = Double(i.x - a.x) * targetDir / L * 100
-            m.headMoveImpactPct = dist(a, i) / L * 100
-            m.headRisePct = Double(a.y - i.y) / L * 100
+            let steady = CGPoint(x: i.x - shiftImpact.x, y: i.y - shiftImpact.y)
+            m.headShiftImpactPct = Double(steady.x - a.x) * targetDir / L * 100
+            m.headMoveImpactPct = dist(a, steady) / L * 100
+            m.headRisePct = Double(a.y - steady.y) / L * 100
         }
         if let s = avg(shoulders, at: ph.impact), let h = avg(hips, at: ph.impact) {
             m.sideTiltImpact = atan2(-Double(s.x - h.x) * targetDir, Double(h.y - s.y)) * 180 / .pi
         }
 
-        let lead: (Joint, Joint, Joint) = leftHanded
+        let lead: (Joint, Joint, Joint) = lefty
             ? (.rightShoulder, .rightElbow, .rightWrist)
             : (.leftShoulder, .leftElbow, .leftWrist)
         if let s = avg({ self.p($0, lead.0) }, at: ph.top),
