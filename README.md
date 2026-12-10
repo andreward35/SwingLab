@@ -52,6 +52,37 @@ Everything runs on the phone: no account, no upload.
 Club tracking and the ball tracer are the least proven parts of the app. If they misbehave,
 the tunable numbers are at the top of the scoring functions in their files.
 
+## Added in version 4: techniques borrowed from other apps and research
+
+- **Handedness detected automatically.** Published fault-detection work orients every swing
+  by its backswing direction so results don't depend on handedness or camera side. SwingLab
+  now does the same; the Left-handed switch is only a fallback.
+- **Camera-shake correction.** Hip and head movement are measured relative to the ankles,
+  the reference that work uses for hip displacement.
+- **Eight-position checkpoints.** Mid-backswing, mid-downswing (lead arm level) and finish are
+  found as well as address, top and impact, following the GolfDB event definitions. The swing
+  sequence image uses them.
+- **Tour-style tempo.** Tempo is also shown in 30 fps frames (for example 27/9) with the
+  nearest tour pattern and total swing time, and Trends has a tempo trainer that plays
+  start / top / impact tones at 18/6, 21/7, 24/8 or 27/9.
+- **3D positions and kinematic sequence.** The 3D view now has a table of pelvis turn, chest
+  turn, their difference, forward bend and side bend at address, top and impact, and a chart
+  of when pelvis, chest and hands reach peak speed in the downswing (good players go in that
+  order). The downswing is sampled more densely to make that possible.
+- **Sharper capture.** Range mode caps the shutter at 1/1000 s and body tracking samples at up
+  to 120 fps, the minimums swing-timing guides recommend.
+
+What the research says we can't copy without training a model: reliable clubhead and ball
+detection. The published over-the-top detector fine-tuned an object detector on 700
+hand-labelled frames; ball tracers pair a trained detector with a Kalman filter. SwingLab's
+club and ball tracking remain motion-based and experimental.
+
+Sources: GolfDB (McNally et al., CVPR Workshops 2019, arXiv 1903.06528); "Detecting Common
+Golfing Faults Using AI and Video-Derived Biomechanical Features" (arXiv 2611.11515); TPI,
+"Measuring the timing of the golf swing from video" and "Kinematic Sequence Revisited"
+(mytpi.com); Tour Tempo (Novosel); Zhang et al., golf ball detection with CNNs and a Kalman
+filter (arXiv 2012.09393).
+
 ## How accurate is it (simulation results)
 
 Every push to GitHub runs the app's real analysis code (`SwingAnalyzer.swift`) on simulated
