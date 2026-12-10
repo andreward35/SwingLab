@@ -54,20 +54,27 @@ the tunable numbers are at the top of the scoring functions in their files.
 
 ## How accurate is it (simulation results)
 
-The swing-detection maths was ported to Python and run on simulated swings with known
-timings (`Tools/simulation/`, not part of the app). These are invented motions, not real
-video, so they show whether the logic is sound, not how it performs on your swing.
+Every push to GitHub runs the app's real analysis code (`SwingAnalyzer.swift`) on simulated
+swings with known timings (`Tools/swifttest`). These are invented motions, not real video,
+so they show the logic is sound, not how it performs on your swing.
 
-- Takeaway, top and impact were found in every simulated clip: 30, 60 and 120 fps, with a
+- Takeaway, top and impact are found in every simulated clip: 30, 60 and 120 fps, with a
   waggle, with a practice swing first, in 8× slow motion, and with 30% of wrist detections missing.
-- **Tempo reads about 5–10% low at 60 fps (about 15% low at 30 fps)** and varies by roughly
-  ±5% from tracking jitter alone. A true 3.0 shows as about 2.7–2.8. The offset is consistent,
-  so comparing your own swings works; differences smaller than about 0.2 are noise.
-- Three bugs were found and fixed this way: takeaway detection broke under tracking jitter
-  (tempo could read double), a practice swing before the real one corrupted the timing, and
-  club tracking locked on to any steady background motion as strong as the club.
+- **Tempo at 60 fps is within about 2% on average**, with individual swings off by up to
+  about 10% when tracking jitter is heavy. At 30 fps it reads about 7% low. Treat differences
+  smaller than about 0.2 as noise.
+- Early extension, loss of posture, sway and the left-handed direction flip all read the
+  values the simulation put in.
+- Bugs this found and fixed: takeaway detection broke under tracking jitter (tempo could read
+  double), a practice swing before the real one corrupted the timing, tempo read 8–15% low
+  because the top of the backswing was located early, and club tracking locked on to any
+  steady background motion as strong as the club.
 
-Not covered by simulation: the camera code, video decoding, the ball tracer and the 3D view.
+The same cloud run launches the app in an iPhone simulator with simulated swings loaded and
+saves screenshots to the `ci-screenshots` branch.
+
+Not covered: the camera and range mode, video decoding, club tracking on real footage, the
+ball tracer and the 3D view. Those need a real phone and real video.
 
 ## Build it
 

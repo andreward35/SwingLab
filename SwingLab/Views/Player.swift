@@ -152,11 +152,15 @@ struct TransportBar: View {
                 }
 
                 Spacer()
+            }
 
-                if let metrics {
-                    phaseButton("Addr", metrics.addressTime)
+            if let metrics, metrics.impactTime != nil {
+                HStack(spacing: 10) {
+                    Text("Jump to").font(.caption).foregroundStyle(.secondary)
+                    phaseButton("Address", metrics.addressTime)
                     phaseButton("Top", metrics.topTime)
                     phaseButton("Impact", metrics.impactTime)
+                    Spacer()
                 }
             }
         }
@@ -171,6 +175,7 @@ struct TransportBar: View {
                 .font(.caption.bold())
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .fixedSize()
         }
     }
 

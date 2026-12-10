@@ -267,10 +267,10 @@ struct SwingDetailView: View {
             case .angle:
                 Text("Tap three points: one end, the corner, the other end.").font(.caption).foregroundStyle(.secondary)
             case .plane:
-                Text("Tap Addr, then drag along the club shaft from the clubhead to the grip. The app extends it and adds a second line through your shoulders.")
+                Text("Jump to Address, then drag along the club shaft from the clubhead to the grip. The app extends it and adds a second line through your shoulders.")
                     .font(.caption).foregroundStyle(.secondary)
             case .ball:
-                Text("Tap Addr, then tap the ball. The app tries to trace its flight from there.")
+                Text("Jump to Address, then tap the ball. The app tries to trace its flight from there.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
