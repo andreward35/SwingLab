@@ -3,7 +3,7 @@ name: Analyze videos
 on:
   push:
     branches: [main]
-    paths: ['videos/**', 'Tools/analyze/**', '.github/workflows/analyze.yml']
+    paths: ['videos/**', 'Tools/analyze/**', 'Tools/label/**', '.github/workflows/analyze.yml']
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,20 @@ jobs:
           done
           echo "Analyzed $count video(s)"
           echo "Analyzed $count video(s) in run $GITHUB_RUN_NUMBER" > results/README.md
+
+      - name: Add the labelling page and its list of frames
+        run: |
+          python3 - <<'PY'
+          import json, glob, os
+          frames = []
+          for f in sorted(glob.glob('results/*/label-frames.json')):
+              video = os.path.basename(os.path.dirname(f))
+              for e in json.load(open(f)):
+                  frames.append({"video": video, "file": e["file"], "time": e["time"]})
+          json.dump(frames, open('results/frames.json', 'w'))
+          print(len(frames), "frames to label")
+          PY
+          cp Tools/label/label.html results/label.html
 
       - name: Publish results to the ci-results branch
         if: always()
