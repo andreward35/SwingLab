@@ -93,6 +93,7 @@ struct LibraryView: View {
     @AppStorage("leftHanded") private var leftHanded = false
     @AppStorage("defaultClub") private var defaultClub = "7 Iron"
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
+    @AppStorage("appTheme") private var theme = "system"
 
     private var sessions: [(day: Date, swings: [Swing])] {
         let groups = Dictionary(grouping: swings) { Calendar.current.startOfDay(for: $0.date) }
@@ -136,6 +137,15 @@ struct LibraryView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
+                }
+
+                Section("Appearance") {
+                    Picker("Theme", selection: $theme) {
+                        Text("System").tag("system")
+                        Text("Dark").tag("dark")
+                        Text("Light").tag("light")
+                    }
+                    .pickerStyle(.segmented)
                 }
 
                 ForEach(sessions, id: \.day) { session in

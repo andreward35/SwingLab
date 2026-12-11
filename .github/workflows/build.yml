@@ -78,6 +78,8 @@ jobs:
           shot 03-swing-detail -openFirst YES
           shot 04-compare -startTab 1
           shot 05-trends -startTab 2
+          shot 06-dark-theme-swings -startTab 0 -appTheme dark
+          shot 07-dark-theme-detail -openFirst YES -appTheme dark
           echo "===== CRASH REPORTS ====="
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
           for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done
