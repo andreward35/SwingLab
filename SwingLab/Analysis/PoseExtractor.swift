@@ -114,7 +114,7 @@ enum PoseExtractor {
         (.leftAnkle, .leftAnkle), (.rightAnkle, .rightAnkle)
     ]
 
-    private static func imageOrientation(for t: CGAffineTransform) -> CGImagePropertyOrientation {
+    static func imageOrientation(for t: CGAffineTransform) -> CGImagePropertyOrientation {
         if t.a == 0, t.b == 1, t.c == -1, t.d == 0 { return .right }   // portrait
         if t.a == 0, t.b == -1, t.c == 1, t.d == 0 { return .left }    // portrait, upside down
         if t.a == -1, t.d == -1 { return .down }                       // landscape, flipped

@@ -22,6 +22,7 @@ jobs:
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PoseExtractor.swift \
             SwingLab/Analysis/LumaReader.swift SwingLab/Analysis/ClubTracker.swift \
+            SwingLab/Analysis/ClubDetector.swift \
             SwingLab/Analysis/Pose3D.swift SwingLab/Analysis/Kinematics.swift \
             Tools/analyze/main.swift
 

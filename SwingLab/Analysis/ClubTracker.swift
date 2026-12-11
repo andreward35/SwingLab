@@ -27,6 +27,16 @@ enum ClubTracker {
     static func track(url: URL, pose: PoseTrack, metrics: SwingMetrics,
                       progress: (@Sendable (Double) -> Void)? = nil) async throws -> ClubTrack? {
         guard let address = metrics.addressTime, let impact = metrics.impactTime, impact > address else { return nil }
+
+        // If the app has a trained clubhead detector, prefer it. Fall back to the motion-based
+        // method below when there is no model or it found the club in too few frames.
+        if let detector = ClubDetector.bundled(),
+           let detected = try? await detector.track(url: url, pose: pose, metrics: metrics, progress: progress) {
+            let swing = detected.frames.filter { $0.t >= address && $0.t <= impact }
+            let expected = max(1, (impact - address) * 60)
+            if Double(swing.filter { $0.conf >= 0.3 }.count) >= 0.5 * expected { return detected }
+        }
+
         let pad = max(0.1, (impact - address) * 0.15)
         let aspect = pose.aspect
 

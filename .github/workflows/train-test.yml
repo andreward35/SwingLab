@@ -3,7 +3,7 @@ name: Training feasibility test
 on:
   push:
     branches: [main]
-    paths: ['Tools/train/**', '.github/workflows/train-test.yml']
+    paths: ['Tools/train/**', 'SwingLab/Analysis/ClubDetector.swift', '.github/workflows/train-test.yml']
   workflow_dispatch:
 
 jobs:
@@ -17,6 +17,6 @@ jobs:
           sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
           system_profiler SPDisplaysDataType | head -20 || true
       - name: Build
-        run: xcrun swiftc -O -o /tmp/train Tools/train/main.swift
+        run: xcrun swiftc -O -o /tmp/train SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Analysis/PoseExtractor.swift SwingLab/Analysis/ClubDetector.swift Tools/train/main.swift
       - name: Train on dummy pictures (transfer learning)
-        run: /tmp/train /tmp/work 240 300 transfer 2>&1 | grep -v "^$" | tail -80
+        run: /tmp/train /tmp/work 240 200 transfer 2>&1 | grep -v "^$" | tail -80
