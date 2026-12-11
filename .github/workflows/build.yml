@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['videos/**', 'README.md', 'Tools/analyze/**', '.github/workflows/analyze.yml']
+    paths-ignore: ['videos/**', 'README.md', 'Tools/analyze/**', 'Tools/train/**', '.github/workflows/analyze.yml', '.github/workflows/train-test.yml']
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,22 @@
+name: Training feasibility test
+
+on:
+  push:
+    branches: [main]
+    paths: ['Tools/train/**', '.github/workflows/train-test.yml']
+  workflow_dispatch:
+
+jobs:
+  train:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Machine
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          system_profiler SPDisplaysDataType | head -20 || true
+      - name: Build
+        run: xcrun swiftc -O -o /tmp/train Tools/train/main.swift
+      - name: Train on dummy pictures (transfer learning)
+        run: /tmp/train /tmp/work 240 300 transfer 2>&1 | grep -v "^$" | tail -80
