@@ -1,0 +1,53 @@
+name: Analyze videos
+
+on:
+  push:
+    branches: [main]
+    paths: ['videos/**', 'Tools/analyze/**', '.github/workflows/analyze.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  analyze:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the analysis tool from the app's own source
+        run: |
+          xcrun swiftc -O -o /tmp/analyze \
+            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
+            SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PoseExtractor.swift \
+            SwingLab/Analysis/LumaReader.swift SwingLab/Analysis/ClubTracker.swift \
+            SwingLab/Analysis/Pose3D.swift SwingLab/Analysis/Kinematics.swift \
+            Tools/analyze/main.swift
+
+      - name: Analyze every video in videos/
+        run: |
+          mkdir -p results
+          shopt -s nullglob nocaseglob
+          count=0
+          for f in videos/*.mov videos/*.mp4 videos/*.m4v; do
+            name=$(basename "$f"); name="${name%.*}"
+            echo "=================== $f"
+            /tmp/analyze "$f" "results/$name" || echo "analysis crashed for $f (exit $?)" | tee "results/$name-CRASHED.txt"
+            count=$((count+1))
+          done
+          echo "Analyzed $count video(s)"
+          echo "Analyzed $count video(s) in run $GITHUB_RUN_NUMBER" > results/README.md
+
+      - name: Publish results to the ci-results branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d results ] || exit 0
+          cd results
+          git init -q
+          git checkout -q -b ci-results
+          git add -A
+          git -c user.name="SwingLab CI" -c user.email="ci@users.noreply.github.com" commit -qm "Analysis results from run $GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-results
