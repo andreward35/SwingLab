@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SwingLab clubhead labelling</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #0b0d0f; color: #f2f4f5; font: 16px/1.4 -apple-system, system-ui, sans-serif; }
+  header { padding: 10px 14px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  header h1 { font-size: 17px; margin: 0; }
+  #count { font-variant-numeric: tabular-nums; color: #9aa3a9; font-size: 14px; }
+  #bar { height: 4px; background: #23282c; }
+  #bar div { height: 100%; width: 0; background: #c6f432; }
+  #stage { position: relative; margin: 8px auto 0; touch-action: none; user-select: none; -webkit-user-select: none; max-width: 100%; }
+  #frame { display: block; width: 100%; height: auto; }
+  #marker { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid #c6f432; border-radius: 50%; pointer-events: none; display: none; }
+  #marker::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #c6f432; border-radius: 50%; }
+  #loupe { position: absolute; top: 8px; width: 132px; height: 132px; border: 2px solid #c6f432; border-radius: 12px; overflow: hidden; display: none; background: #000; pointer-events: none; }
+  #loupe canvas { width: 132px; height: 132px; display: block; }
+  #hint { padding: 8px 14px; color: #9aa3a9; font-size: 14px; min-height: 40px; }
+  #controls { display: grid; grid-template-columns: 1fr 1.4fr 1.4fr; gap: 8px; padding: 6px 14px 10px; }
+  button { font: inherit; font-weight: 600; padding: 14px 8px; border-radius: 12px; border: 1px solid #333a40; background: #171b1e; color: #f2f4f5; }
+  button.primary { background: #c6f432; color: #10140a; border-color: #c6f432; }
+  button:disabled { opacity: .4; }
+  #finish { padding: 0 14px 30px; }
+  #finish button { width: 100%; }
+  textarea { width: 100%; height: 120px; margin-top: 10px; background: #111417; color: #cfd6da; border: 1px solid #333a40; border-radius: 10px; font: 12px ui-monospace, monospace; display: none; }
+  #empty { padding: 40px 20px; text-align: center; color: #9aa3a9; display: none; }
+</style>
+</head>
+<body>
+<header><h1>Tap the clubhead</h1><span id="count"></span></header>
+<div id="bar"><div></div></div>
+<div id="empty">No frames to label yet. Upload a swing video to the <b>videos</b> folder and come back in a few minutes.</div>
+<div id="work">
+  <div id="stage">
+    <img id="frame" alt="">
+    <div id="marker"></div>
+    <div id="loupe"><canvas width="264" height="264"></canvas></div>
+  </div>
+  <div id="hint">Touch and slide: the zoom box shows exactly where you're pointing. Lift to place the ring on the clubhead.</div>
+  <div id="controls">
+    <button id="back">Back</button>
+    <button id="hidden">Can't see it</button>
+    <button id="next" class="primary">Next</button>
+  </div>
+  <div id="finish">
+    <button id="copy">Copy labels to send to Claude</button>
+    <textarea id="out" readonly></textarea>
+  </div>
+</div>
+<script>
+(function () {
+  var KEY = "swinglab-labels-v1";
+  var frames = [], labels = {}, i = 0;
+  var img = document.getElementById("frame"), stage = document.getElementById("stage");
+  var marker = document.getElementById("marker"), loupe = document.getElementById("loupe");
+  var lctx = loupe.querySelector("canvas").getContext("2d");
+  var hint = document.getElementById("hint");
+
+  try { labels = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { labels = {}; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(labels)); } catch (e) {} }
+  function id(f) { return f.video + "/" + f.file; }
+
+  function show() {
+    var f = frames[i];
+    img.src = f.video + "/" + f.file;
+    var done = frames.filter(function (x) { return labels[id(x)]; }).length;
+    document.getElementById("count").textContent = (i + 1) + " of " + frames.length + " · " + done + " done";
+    document.querySelector("#bar div").style.width = (100 * done / frames.length) + "%";
+    document.getElementById("back").disabled = i === 0;
+    document.getElementById("next").textContent = i === frames.length - 1 ? "Done" : "Next";
+    drawMarker();
+  }
+  function drawMarker() {
+    var l = labels[id(frames[i])];
+    if (l && l.visible) {
+      marker.style.display = "block";
+      marker.style.left = (l.x * 100) + "%";
+      marker.style.top = (l.y * 100) + "%";
+      hint.textContent = "Placed. Touch again to move it, or go to the next frame.";
+    } else {
+      marker.style.display = "none";
+      hint.textContent = l ? "Marked as not visible." : "Touch and slide: the zoom box shows exactly where you're pointing. Lift to place the ring on the clubhead.";
+    }
+  }
+  function point(e) {
+    var r = img.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  }
+  function zoom(p) {
+    if (!img.naturalWidth) return;
+    var span = img.naturalWidth * 0.11;
+    lctx.fillStyle = "#000"; lctx.fillRect(0, 0, 264, 264);
+    lctx.drawImage(img, p.x * img.naturalWidth - span / 2, p.y * img.naturalHeight - span / 2, span, span, 0, 0, 264, 264);
+    lctx.strokeStyle = "#c6f432"; lctx.lineWidth = 2;
+    lctx.beginPath(); lctx.moveTo(132, 104); lctx.lineTo(132, 160); lctx.moveTo(104, 132); lctx.lineTo(160, 132); lctx.stroke();
+    loupe.style.display = "block";
+    // Keep the zoom box on the opposite side from the finger.
+    if (p.x < 0.5) { loupe.style.right = "8px"; loupe.style.left = "auto"; } else { loupe.style.left = "8px"; loupe.style.right = "auto"; }
+  }
+  var touching = false;
+  stage.addEventListener("pointerdown", function (e) { touching = true; stage.setPointerCapture(e.pointerId); place(e); });
+  stage.addEventListener("pointermove", function (e) { if (touching) place(e); });
+  function end() { touching = false; loupe.style.display = "none"; save(); show(); }
+  stage.addEventListener("pointerup", end);
+  stage.addEventListener("pointercancel", end);
+  function place(e) {
+    e.preventDefault();
+    var p = point(e);
+    labels[id(frames[i])] = { visible: true, x: +p.x.toFixed(4), y: +p.y.toFixed(4), time: frames[i].time };
+    marker.style.display = "block"; marker.style.left = (p.x * 100) + "%"; marker.style.top = (p.y * 100) + "%";
+    zoom(p);
+  }
+  document.getElementById("hidden").onclick = function () {
+    labels[id(frames[i])] = { visible: false, time: frames[i].time };
+    save(); step(1);
+  };
+  document.getElementById("next").onclick = function () { step(1); };
+  document.getElementById("back").onclick = function () { step(-1); };
+  function step(d) {
+    var n = i + d;
+    if (n < 0) return;
+    if (n >= frames.length) { document.getElementById("copy").scrollIntoView({ behavior: "smooth" }); show(); return; }
+    i = n; show();
+  }
+  document.getElementById("copy").onclick = function () {
+    var text = JSON.stringify({ swinglabLabels: 1, labels: labels });
+    var out = document.getElementById("out");
+    out.style.display = "block"; out.value = text;
+    var btn = this;
+    function ok() { btn.textContent = "Copied. Paste it into the chat with Claude"; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, function () { out.select(); btn.textContent = "Select the text below and copy it"; });
+    } else { out.select(); btn.textContent = "Select the text below and copy it"; }
+  };
+
+  fetch("frames.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (list) {
+    frames = list || [];
+    if (!frames.length) throw new Error("empty");
+    // Start at the first frame that hasn't been labelled.
+    for (var k = 0; k < frames.length; k++) { if (!labels[id(frames[k])]) { i = k; break; } }
+    show();
+  }).catch(function () {
+    document.getElementById("work").style.display = "none";
+    document.getElementById("empty").style.display = "block";
+  });
+})();
+</script>
+</body>
+</html>
