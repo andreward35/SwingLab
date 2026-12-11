@@ -20,6 +20,10 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     var errorMessage: String?
     var activeFPS = 0
     var bodyVisible = false
+    /// The golfer's joints in the newest camera frame, for drawing body lines over the live picture.
+    var liveFrame: PoseFrame?
+    /// Width / height of the upright camera picture.
+    var videoAspect = 9.0 / 16.0
 
     let session = AVCaptureSession()
     @ObservationIgnored var onClip: ((URL) -> Void)?
@@ -170,7 +174,15 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
 
         let shown = Int(bestFPS.rounded())
-        ui { self.activeFPS = shown }
+        var aspect = 9.0 / 16.0
+        if let best {
+            let d = CMVideoFormatDescriptionGetDimensions(best.formatDescription)
+            if d.width > 0 { aspect = Double(d.height) / Double(d.width) }    // sensor is landscape; we show it upright
+        }
+        ui {
+            self.activeFPS = shown
+            self.videoAspect = aspect
+        }
     }
 
     private func beginRecording() {
@@ -196,6 +208,10 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         // The sensor delivers landscape frames; `.right` tells Vision the phone is upright.
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .right, options: [:])
         try? handler.perform([poseRequest])
+
+        // Publish the whole skeleton so the screen can draw it over the live camera picture.
+        let live = PoseExtractor.bestBody(in: poseRequest.results ?? []).map { PoseFrame(t: t, joints: $0) }
+        ui { self.liveFrame = live }
 
         var best: (hands: Double, shoulders: Double, hips: Double)?
         var bestSize = 0.0
@@ -368,6 +384,7 @@ struct RangeModeView: View {
     @AppStorage("leftHanded") private var leftHanded = false
     @AppStorage("defaultClub") private var club = "7 Iron"
     @AppStorage("rangeFPS") private var fps = 240
+    @AppStorage("rangeBodyLines") private var showBodyLines = true
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
 
     @State private var session = RangeSession()
@@ -383,9 +400,29 @@ struct RangeModeView: View {
             Color.black.ignoresSafeArea()
             CameraPreview(session: session.session).ignoresSafeArea()
 
+            // Body lines drawn over the live camera picture, updated about 20 times a second.
+            if showBodyLines, let frame = session.liveFrame {
+                GeometryReader { geo in
+                    let rect = AVMakeRect(aspectRatio: CGSize(width: session.videoAspect, height: 1),
+                                          insideRect: CGRect(origin: .zero, size: geo.size))
+                    Canvas { context, _ in
+                        OverlayRenderer.drawSkeleton(&context, frame: frame, rect: rect)
+                    }
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
+
             VStack(spacing: 12) {
                 topBar
                 statusChip
+                HStack {
+                    Spacer()
+                    Button { showBodyLines.toggle() } label: {
+                        chip(showBodyLines ? "Body lines on" : "Body lines off")
+                    }
+                    .foregroundStyle(.white)
+                }
                 Spacer()
                 if let lastSwing, let replay {
                     replayCard(lastSwing, replay)

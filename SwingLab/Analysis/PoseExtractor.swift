@@ -80,7 +80,7 @@ enum PoseExtractor {
     }
 
     /// Picks the largest person in frame (the golfer, not someone in the next bay).
-    private static func bestBody(in observations: [VNHumanBodyPoseObservation]) -> [String: JointPoint]? {
+    static func bestBody(in observations: [VNHumanBodyPoseObservation]) -> [String: JointPoint]? {
         var best: [String: JointPoint]?
         var bestHeight = 0.0
         for obs in observations {
