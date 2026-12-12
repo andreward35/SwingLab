@@ -83,6 +83,23 @@ Golfing Faults Using AI and Video-Derived Biomechanical Features" (arXiv 2611.11
 (mytpi.com); Tour Tempo (Novosel); Zhang et al., golf ball detection with CNNs and a Kalman
 filter (arXiv 2012.09393).
 
+## Added in version 5: hands-free at the range
+
+- **Spoken scorecard.** After each swing the phone says the verdict on what you're working
+  on, then at most one other thing that's off. Turn it off with "Speak results".
+- **Focus.** "Working on" sets the area the scorecard and voice lead with. Automatic picks
+  the fault flagged most often in your last ten swings.
+- **Setup checks.** Range mode shows Body, Steady, Light and Sound ticks and tells you what
+  to fix (step into frame, prop the phone, dim light).
+- **Impact by sound.** The strike is found in the clip's soundtrack, which times impact far
+  more finely than video frames. No strike means a practice swing; "Keep real shots only"
+  skips those.
+- **Apple Watch app (experimental).** Wear the watch on your lead wrist, tap Start on the
+  watch and start range mode on the phone. The watch feels each swing, measures a wrist
+  tempo, and shows the phone's verdict with a tap on the wrist. It runs a golf workout to
+  stay awake, so it asks for Health access. If you change the iPhone app's bundle identifier
+  for signing, change the watch target's identifier and its "companion app" setting to match.
+
 ## How accurate is it (simulation results)
 
 Every push to GitHub runs the app's real analysis code (`SwingAnalyzer.swift`) on simulated
