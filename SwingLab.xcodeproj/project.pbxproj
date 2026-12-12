@@ -6,8 +6,37 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5B0000000000000000000012 /* SwingLabWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 5B0000000000000000000001 /* SwingLabWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5B0000000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A0000000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5B0000000000000000000006;
+			remoteInfo = SwingLabWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5B0000000000000000000013 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				5B0000000000000000000012 /* SwingLabWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		5A0000000000000000000001 /* SwingLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwingLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5B0000000000000000000001 /* SwingLabWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwingLabWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +45,22 @@
 			path = SwingLab;
 			sourceTree = "<group>";
 		};
+		5B0000000000000000000002 /* SwingLabWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SwingLabWatch;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		5A0000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B0000000000000000000003 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				5A0000000000000000000002 /* SwingLab */,
+				5B0000000000000000000002 /* SwingLabWatch */,
 				5A0000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +83,7 @@
 			isa = PBXGroup;
 			children = (
 				5A0000000000000000000001 /* SwingLab.app */,
+				5B0000000000000000000001 /* SwingLabWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,10 +98,12 @@
 				5A0000000000000000000007 /* Sources */,
 				5A0000000000000000000003 /* Frameworks */,
 				5A0000000000000000000008 /* Resources */,
+				5B0000000000000000000013 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5B0000000000000000000011 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5A0000000000000000000002 /* SwingLab */,
@@ -68,6 +113,28 @@
 			);
 			productName = SwingLab;
 			productReference = 5A0000000000000000000001 /* SwingLab.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5B0000000000000000000006 /* SwingLabWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5B000000000000000000000D /* Build configuration list for PBXNativeTarget "SwingLabWatch" */;
+			buildPhases = (
+				5B0000000000000000000007 /* Sources */,
+				5B0000000000000000000003 /* Frameworks */,
+				5B0000000000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5B0000000000000000000002 /* SwingLabWatch */,
+			);
+			name = SwingLabWatch;
+			packageProductDependencies = (
+			);
+			productName = SwingLabWatch;
+			productReference = 5B0000000000000000000001 /* SwingLabWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -81,6 +148,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					5A0000000000000000000006 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					5B0000000000000000000006 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -100,12 +170,20 @@
 			projectRoot = "";
 			targets = (
 				5A0000000000000000000006 /* SwingLab */,
+				5B0000000000000000000006 /* SwingLabWatch */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		5A0000000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B0000000000000000000008 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +200,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5B0000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5B0000000000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5B0000000000000000000006 /* SwingLabWatch */;
+			targetProxy = 5B0000000000000000000010 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5A000000000000000000000B /* Debug */ = {
@@ -216,6 +309,68 @@
 			};
 			name = Release;
 		};
+		5B000000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = SwingLabWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "SwingLabWatch-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "SwingLab uses the watch's motion sensors to feel your swing.";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.example.SwingLab;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.SwingLab.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		5B000000000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = SwingLabWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "SwingLabWatch-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "SwingLab uses the watch's motion sensors to feel your swing.";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.example.SwingLab;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.SwingLab.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -233,6 +388,15 @@
 			buildConfigurations = (
 				5A000000000000000000000E /* Debug */,
 				5A000000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5B000000000000000000000D /* Build configuration list for PBXNativeTarget "SwingLabWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B000000000000000000000E /* Debug */,
+				5B000000000000000000000F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

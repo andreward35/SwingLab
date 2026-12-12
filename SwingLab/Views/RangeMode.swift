@@ -625,6 +625,12 @@ struct RangeModeView: View {
         if speakResults, let m = swing.metrics {
             speaker.say(m.spokenSummary(focus: cardFocus))
         }
+        // Send the verdict to the Apple Watch, if one is listening.
+        if let m = swing.metrics {
+            let top = m.scorecard(focus: cardFocus).headline
+            PhoneWatchLink.shared.sendVerdict(headline: top?.headline ?? (m.tempoRatio == nil ? "No swing found" : "Swing saved"),
+                                              value: top?.value ?? "", severity: top?.severity)
+        }
     }
 
     // MARK: Setup checks
@@ -722,6 +728,10 @@ struct RangeModeView: View {
                         }
                     }
                 }
+            }
+            if let wrist = PhoneWatchLink.shared.lastWrist, Date().timeIntervalSince(wrist.received) < 30 {
+                Text(String(format: "Apple Watch: wrist tempo %.1f : 1 (experimental)", wrist.tempo))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if expanded, let drill {
                 Text(drill)

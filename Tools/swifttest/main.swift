@@ -234,5 +234,55 @@ do {
     check(good.spokenSummary(focus: .earlyExtension).contains("Hips stayed back"), "clean swing should say hips stayed back")
 }
 
+
+print("\n== Apple Watch wrist detector (simulated wrist rotation at 100 samples a second) ==")
+func wristTrace(back: Double, down: Double, peak: Double, waggle: Bool = false, seed: UInt64 = 3) -> (samples: [(Double, Double)], takeaway: Double, top: Double, impact: Double) {
+    var s = seed
+    func noise() -> Double {
+        s = s &* 6364136223846793005 &+ 1442695040888963407
+        return (Double(s >> 11) / Double(1 << 53) - 0.5) * 0.3
+    }
+    var out: [(Double, Double)] = []
+    var t = 0.0
+    func run(_ duration: Double, _ f: (Double) -> Double) {
+        let n = Int(duration * 100)
+        for k in 0..<n { out.append((t, max(0, f(Double(k) / Double(n)) + noise()))); t += 0.01 }
+    }
+    run(1.0) { _ in 0.15 }
+    if waggle { run(0.5) { u in 2.5 * sin(.pi * u) }; run(0.6) { _ in 0.15 } }
+    let takeaway = t
+    run(back) { u in 0.2 + 4.5 * sin(.pi * u) }
+    let top = t
+    run(down) { u in 0.2 + (peak - 0.2) * u * u }
+    let impact = t
+    run(0.35) { u in peak * (1 - u) * (1 - u) }
+    run(1.0) { _ in 0.2 }
+    return (out, takeaway, top, impact)
+}
+func detect(_ samples: [(Double, Double)]) -> [WristSwing] {
+    let detector = WristSwingDetector()
+    return samples.compactMap { detector.add(time: $0.0, rate: $0.1) }
+}
+for (label, back, down, waggle) in [("3:1 swing", 0.9, 0.3, false), ("2:1 swing", 0.6, 0.3, false), ("4:1 swing with a waggle first", 1.2, 0.3, true)] {
+    let trace = wristTrace(back: back, down: down, peak: 22, waggle: waggle)
+    let found = detect(trace.samples)
+    if let s = found.first {
+        print("\(label): felt tempo \(fmt(s.tempo)) (true \(fmt(back / down))); takeaway off by \(fmt((s.takeaway - trace.takeaway) * 1000, 0)) ms, top \(fmt((s.top - trace.top) * 1000, 0)) ms, impact \(fmt((s.impact - trace.impact) * 1000, 0)) ms")
+        check(found.count == 1, "\(label): should be exactly one swing, got \(found.count)")
+        check(abs(s.tempo - back / down) / (back / down) < 0.25, "\(label): wrist tempo off by more than 25%")
+    } else {
+        check(false, "\(label): swing not detected")
+    }
+}
+do {
+    // Things that are not swings: waving an arm, a practice waggle, walking.
+    let wave = wristTrace(back: 0.9, down: 0.3, peak: 6)
+    check(detect(wave.samples).isEmpty, "a slow arm movement should not count as a swing")
+    var jab: [(Double, Double)] = []
+    for k in 0..<300 { let t = Double(k) * 0.01; jab.append((t, k > 150 && k < 165 ? 20 : 0.2)) }
+    check(detect(jab).isEmpty, "a sudden jerk with no backswing should not count as a swing")
+    print("arm wave and sudden jerk: correctly ignored")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

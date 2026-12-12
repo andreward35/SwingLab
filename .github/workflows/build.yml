@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -25,7 +25,7 @@ jobs:
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
             SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift \
-            SwingLab/Models/Focus.swift \
+            SwingLab/Models/Focus.swift SwingLabWatch/WristSwingDetector.swift \
             Tools/swifttest/main.swift
           /tmp/swingtests
 
@@ -33,9 +33,9 @@ jobs:
         if: always()
         run: |
           status=0
-          xcodebuild -project SwingLab.xcodeproj -target SwingLab \
-            -sdk iphonesimulator -configuration Debug \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+          xcodebuild -project SwingLab.xcodeproj -scheme SwingLab \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
             build > build.log 2>&1 || status=$?
           echo "===== ERRORS ====="
           grep -E "error:" build.log | sort -u | head -300 || true
@@ -48,7 +48,8 @@ jobs:
       - name: Launch in an iPhone simulator and take screenshots
         if: always()
         run: |
-          APP=build/Debug-iphonesimulator/SwingLab.app
+          APP=build/dd/Build/Products/Debug-iphonesimulator/SwingLab.app
+          ls "$APP/Watch" || echo "no embedded watch app"
           BUNDLE=com.example.SwingLab
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
@@ -85,6 +86,27 @@ jobs:
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
           for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done
           exit $fail
+
+      - name: Launch the Apple Watch app in a watch simulator
+        if: always()
+        continue-on-error: true
+        run: |
+          WAPP=build/dd/Build/Products/Debug-watchsimulator/SwingLabWatch.app
+          ls -d "$WAPP"
+          WUDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          watches = [d for runtime, group in devices.items() if 'watchOS' in runtime for d in group if 'Apple Watch' in d['name']]
+          print(watches[0]['udid'] if watches else '')")
+          [ -n "$WUDID" ] || { echo "WATCH: no watch simulator on this machine"; exit 0; }
+          xcrun simctl boot "$WUDID"
+          xcrun simctl bootstatus "$WUDID" -b
+          xcrun simctl install "$WUDID" "$WAPP"
+          xcrun simctl launch "$WUDID" com.example.SwingLab.watchkitapp
+          sleep 8
+          mkdir -p shots
+          xcrun simctl io "$WUDID" screenshot shots/08-apple-watch.png
+          if xcrun simctl spawn "$WUDID" launchctl list | grep -q com.example.SwingLab.watchkitapp; then echo "WATCH LAUNCH: still running"; else echo "WATCH LAUNCH: NOT RUNNING"; fi
 
       - name: Publish screenshots to the ci-screenshots branch
         if: always()

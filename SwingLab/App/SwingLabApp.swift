@@ -50,6 +50,7 @@ struct RootView: View {
         .preferredColorScheme(scheme)
         .tint(accent)
         .task {
+            PhoneWatchLink.shared.activate()
             if UserDefaults.standard.bool(forKey: "demoSwings") {
                 DemoData.seedIfEmpty(context)
             }
