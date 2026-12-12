@@ -54,6 +54,23 @@ final class SwingImporter {
             var metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn).analyze()
             swing.poseData = try JSONEncoder().encode(track)
 
+            // Listen for the strike: it times impact precisely and tells a real shot from a practice swing.
+            var soundTime: Double?
+            var ballStruck: Bool?
+            if let impact = metrics.impactTime {
+                switch await ImpactSound.find(url: url, near: impact) {
+                case .hit(let hit):
+                    soundTime = hit.time
+                    ballStruck = true
+                    metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn,
+                                            impactSoundTime: soundTime).analyze()
+                case .noStrike:
+                    ballStruck = false
+                case .noAudio:
+                    break
+                }
+            }
+
             // Experimental club tracking: a second pass over the video. Failure here never blocks the import.
             if !faceOn, metrics.impactTime != nil {
                 status = "Tracking the club…"
@@ -66,9 +83,11 @@ final class SwingImporter {
                 }.value
                 if let found = club {
                     swing.clubData = try? JSONEncoder().encode(found)
-                    metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn, club: found).analyze()
+                    metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn, club: found,
+                                            impactSoundTime: soundTime).analyze()
                 }
             }
+            metrics.ballStruck = ballStruck
             swing.metricsData = try JSONEncoder().encode(metrics)
             try? context.save()
             return swing
@@ -94,6 +113,9 @@ struct LibraryView: View {
     @AppStorage("defaultClub") private var defaultClub = "7 Iron"
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
     @AppStorage("appTheme") private var theme = "system"
+    @AppStorage("focusArea") private var focusRaw = FocusArea.auto.rawValue
+    @AppStorage("speakResults") private var speakResults = true
+    @AppStorage("rangeOnlyShots") private var onlyShots = false
 
     private var sessions: [(day: Date, swings: [Swing])] {
         let groups = Dictionary(grouping: swings) { Calendar.current.startOfDay(for: $0.date) }
@@ -107,6 +129,11 @@ struct LibraryView: View {
                     Picker("Club", selection: $defaultClub) {
                         ForEach(Swing.clubs, id: \.self) { Text($0) }
                     }
+                    Picker("Working on", selection: $focusRaw) {
+                        ForEach(FocusArea.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    Toggle("Speak results after each swing", isOn: $speakResults)
+                    Toggle("Keep real shots only (skip practice swings)", isOn: $onlyShots)
                     Toggle("Left-handed", isOn: $leftHanded)
                     Picker("Camera angle", selection: $cameraAngle) {
                         Text("Down the line").tag("dtl")

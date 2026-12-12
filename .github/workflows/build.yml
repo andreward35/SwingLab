@@ -24,7 +24,8 @@ jobs:
           xcrun swiftc -O -o /tmp/swingtests \
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
-            SwingLab/Analysis/Kinematics.swift \
+            SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift \
+            SwingLab/Models/Focus.swift \
             Tools/swifttest/main.swift
           /tmp/swingtests
 

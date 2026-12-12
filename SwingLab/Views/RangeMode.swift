@@ -3,6 +3,7 @@ import SwiftData
 import AVFoundation
 import Vision
 import AudioToolbox
+import CoreMotion
 
 /// Hands-free capture: the camera records continuously, watches for a full swing,
 /// and hands back a short clip of just that swing.
@@ -24,6 +25,10 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     var liveFrame: PoseFrame?
     /// Width / height of the upright camera picture.
     var videoAspect = 9.0 / 16.0
+    /// Setup checks shown before and between swings.
+    var lightOK = true
+    var steady = true
+    var micOn = false
 
     let session = AVCaptureSession()
     @ObservationIgnored var onClip: ((URL) -> Void)?
@@ -50,6 +55,13 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var pendingFPS: Int?
     @ObservationIgnored private var lastPoseTime = -Double.infinity
     @ObservationIgnored private var lastBodyVisible = false
+    @ObservationIgnored private var micAllowed = false
+    @ObservationIgnored private var camera: AVCaptureDevice?
+    @ObservationIgnored private var lightCounter = 0
+    @ObservationIgnored private var lastLightOK = true
+    @ObservationIgnored private var lastSteady = true
+    @ObservationIgnored private let motion = CMMotionManager()
+    @ObservationIgnored private let motionQueue = OperationQueue()
 
     private func ui(_ block: @escaping () -> Void) {
         DispatchQueue.main.async(execute: block)
@@ -63,16 +75,39 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 self.ui { self.errorMessage = "Camera access is off. Turn it on in Settings > SwingLab." }
                 return
             }
-            self.queue.async {
-                do {
-                    try self.configure(targetFPS: targetFPS)
-                    if !self.session.isRunning { self.session.startRunning() }
-                    self.running = true
-                    self.beginRecording()
-                } catch {
-                    let message = error.localizedDescription
-                    self.ui { self.errorMessage = message }
+            // The microphone is optional: with it, clips carry sound, so impact can be timed by ear.
+            AVCaptureDevice.requestAccess(for: .audio) { micGranted in
+                self.queue.async {
+                    self.micAllowed = micGranted
+                    do {
+                        try self.configure(targetFPS: targetFPS)
+                        if !self.session.isRunning { self.session.startRunning() }
+                        self.running = true
+                        self.beginRecording()
+                    } catch {
+                        let message = error.localizedDescription
+                        self.ui { self.errorMessage = message }
+                    }
                 }
+            }
+        }
+        startSteadyCheck()
+    }
+
+    /// Watches the phone's own motion sensors: a phone that is moving can't measure hip or head movement.
+    private func startSteadyCheck() {
+        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        motion.deviceMotionUpdateInterval = 0.1
+        motion.startDeviceMotionUpdates(to: motionQueue) { [weak self] data, _ in
+            guard let self, let d = data else { return }
+            let turn = (d.rotationRate.x * d.rotationRate.x + d.rotationRate.y * d.rotationRate.y
+                        + d.rotationRate.z * d.rotationRate.z).squareRoot()
+            let push = (d.userAcceleration.x * d.userAcceleration.x + d.userAcceleration.y * d.userAcceleration.y
+                        + d.userAcceleration.z * d.userAcceleration.z).squareRoot()
+            let still = turn < 0.08 && push < 0.04
+            if still != self.lastSteady {
+                self.lastSteady = still
+                self.ui { self.steady = still }
             }
         }
     }
@@ -86,6 +121,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
             if self.session.isRunning { self.session.stopRunning() }
         }
+        motion.stopDeviceMotionUpdates()
     }
 
     func changeFPS(_ fps: Int) {
@@ -127,6 +163,19 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let input = try AVCaptureDeviceInput(device: device)
             guard session.canAddInput(input) else { throw RangeError.setup }
             session.addInput(input)
+            camera = device
+            if micAllowed, let mic = AVCaptureDevice.default(for: .audio),
+               let micInput = try? AVCaptureDeviceInput(device: mic), session.canAddInput(micInput) {
+                // Set the audio route ourselves so spoken results come out of the loudspeaker
+                // (or AirPods) instead of the quiet earpiece.
+                session.automaticallyConfiguresApplicationAudioSession = false
+                let audio = AVAudioSession.sharedInstance()
+                try? audio.setCategory(.playAndRecord, mode: .videoRecording,
+                                       options: [.defaultToSpeaker, .allowBluetoothA2DP])
+                try? audio.setActive(true)
+                session.addInput(micInput)
+                ui { self.micOn = true }
+            }
             guard session.canAddOutput(movieOutput) else { throw RangeError.setup }
             session.addOutput(movieOutput)
             guard session.canAddOutput(dataOutput) else { throw RangeError.setup }
@@ -245,6 +294,16 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let low = best.hands > best.hips - 0.15 * torso
             let high = best.hands < best.shoulders + 0.3 * torso
             step(low: low, high: high, t: t)
+        }
+
+        // Light check: with the shutter capped at 1/1000 s, dim light shows up as the camera running out of ISO.
+        lightCounter += 1
+        if lightCounter % 10 == 0, let camera {
+            let ok = camera.iso < camera.activeFormat.maxISO * 0.7
+            if ok != lastLightOK {
+                lastLightOK = ok
+                ui { self.lightOK = ok }
+            }
         }
 
         // Throw away idle footage so the file never gets large.
@@ -385,6 +444,10 @@ struct RangeModeView: View {
     @AppStorage("defaultClub") private var club = "7 Iron"
     @AppStorage("rangeFPS") private var fps = 240
     @AppStorage("rangeBodyLines") private var showBodyLines = true
+    @AppStorage("focusArea") private var focusRaw = FocusArea.auto.rawValue
+    @AppStorage("speakResults") private var speakResults = true
+    @AppStorage("rangeOnlyShots") private var onlyShots = false
+    @Query(sort: \Swing.date, order: .reverse) private var history: [Swing]
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
 
     @State private var session = RangeSession()
@@ -394,6 +457,10 @@ struct RangeModeView: View {
     @State private var count = 0
     @State private var lastSwing: Swing?
     @State private var replay: PlayerController?
+    @State private var cardFocus = FocusArea.earlyExtension
+    @State private var expanded = false
+    @State private var speaker = Speaker()
+    @State private var skipped = 0
 
     var body: some View {
         ZStack {
@@ -416,6 +483,7 @@ struct RangeModeView: View {
             VStack(spacing: 12) {
                 topBar
                 statusChip
+                setupChecks
                 HStack {
                     Spacer()
                     Button { showBodyLines.toggle() } label: {
@@ -425,7 +493,7 @@ struct RangeModeView: View {
                 }
                 Spacer()
                 if let lastSwing, let replay {
-                    replayCard(lastSwing, replay)
+                    scoreCard(lastSwing, replay)
                 }
             }
             .padding()
@@ -507,39 +575,6 @@ struct RangeModeView: View {
         }
     }
 
-    private func replayCard(_ swing: Swing, _ replay: PlayerController) -> some View {
-        let metrics = swing.metrics
-        let headline = metrics?.findings.first { $0.severity == .fault }
-            ?? metrics?.findings.first { $0.severity == .watch }
-
-        return VStack(alignment: .leading, spacing: 6) {
-            PlayerLayerView(player: replay.player)
-                .frame(height: 280)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            HStack {
-                if let ratio = metrics?.tempoRatio {
-                    Text(String(format: "Tempo %.1f:1", ratio)).font(.subheadline.bold().monospacedDigit())
-                }
-                Spacer()
-                Button("Hide") {
-                    replay.teardown()
-                    self.replay = nil
-                    lastSwing = nil
-                }
-                .font(.subheadline)
-            }
-            if let headline {
-                Text(headline.title).font(.subheadline).foregroundStyle(.orange)
-            } else if metrics?.tempoRatio != nil {
-                Text("No faults flagged").font(.subheadline).foregroundStyle(.green)
-            }
-        }
-        .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .foregroundStyle(.white)
-        .id(swing.id)
-    }
-
     // MARK: Processing clips one at a time
 
     private func enqueue(_ url: URL) {
@@ -551,8 +586,16 @@ struct RangeModeView: View {
                 let next = pending.removeFirst()
                 if let swing = await importer.importVideo(from: next, club: club, leftHanded: leftHanded,
                                                           faceOn: cameraAngle == "faceOn", context: context) {
-                    count += 1
-                    showReplay(of: swing)
+                    if onlyShots, swing.metrics?.ballStruck == false {
+                        // No strike heard: a practice swing. Don't keep it.
+                        VideoStore.delete(swing.videoFileName)
+                        context.delete(swing)
+                        skipped += 1
+                        if speakResults { speaker.say("Practice swing, not saved.") }
+                    } else {
+                        count += 1
+                        showReplay(of: swing)
+                    }
                 }
             }
             processing = false
@@ -573,5 +616,150 @@ struct RangeModeView: View {
         controller.play()
         replay = controller
         lastSwing = swing
+        expanded = false
+
+        // Work out the focus area (for Automatic: the most common fault in the last ten swings) and say the result.
+        let chosen = FocusArea(rawValue: focusRaw) ?? .auto
+        let recent = history.prefix(10).compactMap { $0.metrics }
+        cardFocus = chosen.resolved(recent: recent)
+        if speakResults, let m = swing.metrics {
+            speaker.say(m.spokenSummary(focus: cardFocus))
+        }
+    }
+
+    // MARK: Setup checks
+
+    private var bodyInFrame: Bool {
+        guard let f = session.liveFrame, let head = f.point(.nose) ?? f.point(.neck), head.y > 0.04 else { return false }
+        let needed: [Joint] = [.leftAnkle, .rightAnkle, .leftShoulder, .rightShoulder]
+        return needed.allSatisfy { joint in
+            guard let p = f.point(joint) else { return false }
+            return p.x > 0.03 && p.x < 0.97 && p.y < 0.97
+        }
+    }
+
+    @ViewBuilder
+    private var setupChecks: some View {
+        let body = bodyInFrame
+        let problems: [String] = [
+            body ? nil : "Stand so your whole body is in the picture, head to feet.",
+            session.steady ? nil : "The phone is moving. Prop it somewhere solid.",
+            session.lightOK ? nil : "It's dim here, so the picture will be grainy and tracking less reliable."
+        ].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                checkChip("Body", body)
+                checkChip("Steady", session.steady)
+                checkChip("Light", session.lightOK)
+                checkChip("Sound", session.micOn)
+                Spacer()
+            }
+            if let first = problems.first {
+                Text(first)
+                    .font(.footnote.bold())
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func checkChip(_ title: String, _ ok: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(ok ? .green : .orange)
+            Text(title)
+        }
+        .font(.caption.bold())
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    // MARK: Scorecard
+
+    private func severityIcon(_ s: Severity) -> some View {
+        Image(systemName: s == .good ? "checkmark.circle.fill" : (s == .watch ? "exclamationmark.triangle.fill" : "xmark.octagon.fill"))
+            .foregroundStyle(s == .good ? .green : (s == .watch ? .orange : .red))
+    }
+
+    /// One big verdict on what you're working on, a few numbers, and more on request.
+    private func scoreCard(_ swing: Swing, _ replay: PlayerController) -> some View {
+        let metrics = swing.metrics
+        let card = metrics?.scorecard(focus: cardFocus)
+        let rows = Array((card?.rows ?? []).prefix(expanded ? 6 : 3))
+        let drill = metrics?.findings.first { $0.drill != nil && $0.severity != .good }?.drill
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                PlayerLayerView(player: replay.player)
+                    .frame(width: 104, height: 184)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 8) {
+                    if metrics?.ballStruck == false {
+                        Text("Practice swing · no ball heard").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let h = card?.headline {
+                        HStack(alignment: .top, spacing: 8) {
+                            severityIcon(h.severity).font(.title)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(h.headline).font(.title3.bold())
+                                Text(h.value).font(.title2.bold().monospacedDigit())
+                                if expanded { Text(h.note).font(.caption2).foregroundStyle(.secondary) }
+                            }
+                        }
+                    } else if metrics?.tempoRatio == nil {
+                        Text("No full swing found").font(.headline)
+                    }
+                    ForEach(rows) { row in
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                severityIcon(row.severity).font(.subheadline)
+                                Text(row.name).font(.subheadline)
+                                Spacer()
+                                Text(row.value).font(.subheadline.bold().monospacedDigit())
+                            }
+                            if expanded { Text(row.note).font(.caption2).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+            }
+            if expanded, let drill {
+                Text(drill)
+                    .font(.caption)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
+            HStack {
+                Button(expanded ? "Less detail" : "More detail") { expanded.toggle() }
+                    .buttonStyle(.bordered)
+                Spacer()
+                Button("Hide") {
+                    replay.teardown()
+                    self.replay = nil
+                    lastSwing = nil
+                }
+            }
+            .font(.subheadline)
+        }
+        .padding(12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .foregroundStyle(.white)
+        .id(swing.id)
+    }
+}
+
+/// Reads results aloud so you don't have to walk to the phone between shots.
+@MainActor
+final class Speaker {
+    private let synthesizer = AVSpeechSynthesizer()
+
+    func say(_ text: String) {
+        guard !text.isEmpty else { return }
+        if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = 0.5
+        utterance.voice = AVSpeechSynthesisVoice(language: Locale.preferredLanguages.first ?? "en-US")
+        synthesizer.speak(utterance)
     }
 }

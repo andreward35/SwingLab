@@ -16,6 +16,8 @@ struct SwingAnalyzer {
     var club: ClubTrack? = nil
     /// Set by `analyze()` once the backswing shows which way the golfer faces (+1 or -1).
     var directionOverride: Double? = nil
+    /// When the strike was heard in the clip's sound. More precise than the hands for timing impact.
+    var impactSoundTime: Double? = nil
 
     /// +1 when the ball is to the right of the golfer on screen (right-hander filmed from behind).
     private var ballDir: Double { directionOverride ?? (leftHanded ? -1 : 1) }
@@ -354,7 +356,7 @@ struct SwingAnalyzer {
         }
         let L = torso[torso.count / 2]
 
-        guard let ph = detectPhases(torso: L) else {
+        guard var ph = detectPhases(torso: L) else {
             m.findings = [Finding(title: "Couldn't find a full swing",
                                   detail: "The clip needs to show you at address, the top of the backswing and impact. Keep your hands in frame and start recording a second or two before you take the club back.",
                                   severity: .watch)]
@@ -371,6 +373,13 @@ struct SwingAnalyzer {
             return resolved.analyze()
         }
         m.detectedLeftHanded = lefty
+
+        // Prefer the sound of the strike for impact, as long as it agrees roughly with the hands.
+        if let heard = impactSoundTime, heard > ph.topTime, abs(heard - ph.impactTime) < 0.25 {
+            ph.impactTime = heard
+            if let index = track.index(nearest: heard), index > ph.top { ph.impact = index }
+            m.impactSoundTime = heard
+        }
 
         // Planted feet shouldn't move, so any apparent movement of the ankles is camera shake.
         let shiftTop = cameraShift(ph.takeaway, ph.top, torso: L)

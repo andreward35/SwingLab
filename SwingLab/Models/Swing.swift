@@ -59,8 +59,11 @@ final class Swing {
     func reanalyze() {
         guard let track = decodePoseTrack() else { return }
         let plane = drawings.first { $0.kind == .plane }?.points
-        let m = SwingAnalyzer(track: track, leftHanded: isLeftHanded, planeLine: plane,
-                              faceOn: isFaceOn, club: decodeClubTrack()).analyze()
+        let previous = metrics
+        var m = SwingAnalyzer(track: track, leftHanded: isLeftHanded, planeLine: plane,
+                              faceOn: isFaceOn, club: decodeClubTrack(),
+                              impactSoundTime: previous?.impactSoundTime).analyze()
+        m.ballStruck = previous?.ballStruck
         metricsData = try? JSONEncoder().encode(m)
     }
 

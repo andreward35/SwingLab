@@ -188,5 +188,51 @@ if let s = Kinematics.sequence(make3D(pelvisPeak: 0.8, chestPeak: 0.6, handsPeak
     check(!s.isProximalToDistal && s.order.first == "Hands", "arms-first swing should be flagged")
 } else { check(false, "no kinematic sequence for arms-first case") }
 
+
+print("\n== Impact by sound, focus scorecard and spoken result ==")
+do {
+    // 0.4 s of quiet range noise with a sharp click at 0.2371 s.
+    let rate = 48000.0
+    var noiseSeed: UInt64 = 7
+    func noise() -> Float {
+        noiseSeed = noiseSeed &* 6364136223846793005 &+ 1442695040888963407
+        return Float(Double(noiseSeed >> 11) / Double(1 << 53) - 0.5)
+    }
+    var audio = (0..<Int(rate * 0.4)).map { _ in noise() * 0.02 }
+    let clickAt = 0.2371
+    let first = Int(clickAt * rate)
+    for i in 0..<Int(rate * 0.004) { audio[first + i] += Float(0.8 * exp(-Double(i) / 60.0) * sin(Double(i) * 0.9)) }
+    let hit = ImpactSound.find(in: audio, sampleRate: rate, startTime: 1.0)
+    let expected = 1.0 + clickAt - ImpactSound.soundTravelDelay
+    print("click placed at \(fmt(1.0 + clickAt, 4)) s; heard at \(hit.map { fmt($0.time + ImpactSound.soundTravelDelay, 4) } ?? "nothing") s, \(hit.map { fmt($0.strength, 0) } ?? "-") dB above background")
+    check(hit != nil && abs((hit?.time ?? 0) - expected) < 0.002, "click should be located within 2 ms")
+    let quiet = (0..<Int(rate * 0.4)).map { _ in noise() * 0.02 }
+    check(ImpactSound.find(in: quiet, sampleRate: rate, startTime: 0) == nil, "plain noise should not count as a strike")
+}
+do {
+    var g = SyntheticSwing(); g.fps = 30; g.noise = 0.004
+    let (track, truth) = g.make()
+    let plain = SwingAnalyzer(track: track, leftHanded: false).analyze()
+    let heard = SwingAnalyzer(track: track, leftHanded: false, impactSoundTime: truth.impact).analyze()
+    print("30 fps clip, true tempo \(fmt(truth.tempo)): from video alone \(fmt(plain.tempoRatio ?? 0)), with the strike heard \(fmt(heard.tempoRatio ?? 0))")
+    check(heard.impactTime == truth.impact, "impact should come from the sound")
+    let far = SwingAnalyzer(track: track, leftHanded: false, impactSoundTime: truth.impact + 0.6).analyze()
+    check(far.impactSoundTime == nil, "a sound far from the swing should be ignored")
+}
+do {
+    var g = SyntheticSwing(); g.earlyExtension = 0.2; g.standUp = 0.3
+    var bad = SwingAnalyzer(track: g.make().track, leftHanded: false).analyze()
+    let good = SwingAnalyzer(track: SyntheticSwing().make().track, leftHanded: false).analyze()
+    check(FocusArea.mostCommonFault(in: [bad, bad, good]) == .earlyExtension, "automatic focus should pick early extension")
+    check(FocusArea.mostCommonFault(in: [good, good]) == .tempo, "with no faults, automatic focus falls back to tempo")
+    let card = bad.scorecard(focus: .earlyExtension)
+    check(card.headline?.severity == .fault && card.rows.count >= 3, "scorecard should lead with the focus fault")
+    print("spoken, faulty swing: \(bad.spokenSummary(focus: .earlyExtension))")
+    print("spoken, clean swing:  \(good.spokenSummary(focus: .earlyExtension))")
+    bad.ballStruck = false
+    print("spoken, practice:     \(bad.spokenSummary(focus: .posture))")
+    check(good.spokenSummary(focus: .earlyExtension).contains("Hips stayed back"), "clean swing should say hips stayed back")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

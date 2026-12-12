@@ -1,0 +1,138 @@
+import Foundation
+
+/// One line of the after-swing scorecard.
+struct ScoreRow: Identifiable {
+    var id: String { name }
+    var name: String
+    var value: String           // "3%"
+    var spokenValue: String     // "3 percent"
+    var severity: Severity
+    var headline: String        // short verdict; also what gets spoken
+    var note: String            // what the number means and the goal
+}
+
+/// What the golfer has chosen to work on. The scorecard, the voice and the home screen follow it.
+enum FocusArea: String, CaseIterable, Identifiable {
+    case auto, earlyExtension, posture, head, tempo, sway, clubPlane
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: return "Automatic (my most common fault)"
+        case .earlyExtension: return "Early extension"
+        case .posture: return "Holding posture"
+        case .head: return "Steady head"
+        case .tempo: return "Tempo"
+        case .sway: return "Sway (face-on)"
+        case .clubPlane: return "Club plane (experimental)"
+        }
+    }
+
+    /// The scorecard line for this area, or nil if this swing has no reading for it.
+    func row(_ m: SwingMetrics) -> ScoreRow? {
+        func pct(_ v: Double) -> (String, String) {
+            (String(format: "%.0f%%", v), String(format: "%.0f percent", v))
+        }
+        func deg(_ v: Double) -> (String, String) {
+            let spoken = String(format: "%@%.0f degrees", v < 0 ? "minus " : "", abs(v))
+            return (String(format: "%+.0f°", v), spoken)
+        }
+        switch self {
+        case .auto:
+            return nil
+        case .earlyExtension:
+            guard let v = m.hipDriftPct else { return nil }
+            let s: Severity = v > 12 ? .fault : (v > 6 ? .watch : .good)
+            let head = s == .good ? "Hips stayed back" : (s == .watch ? "Hips crept toward the ball" : "Hips moved toward the ball")
+            let (text, spoken) = pct(max(0, v))
+            return ScoreRow(name: "Hips toward ball", value: text, spokenValue: spoken, severity: s, headline: head,
+                            note: "Hip movement toward the ball by impact. Goal: under 6%.")
+        case .posture:
+            guard let v = m.postureChange else { return nil }
+            let s: Severity = v < -10 ? .fault : (v < -5 ? .watch : .good)
+            let head = s == .good ? "Posture held" : (s == .watch ? "Came up a little" : "Stood up through impact")
+            let (text, spoken) = deg(v)
+            return ScoreRow(name: "Posture", value: text, spokenValue: spoken, severity: s, headline: head,
+                            note: "Forward bend at impact compared with address. Within 5° is held.")
+        case .head:
+            guard let v = m.headMoveImpactPct else { return nil }
+            let s: Severity = v > 25 ? .fault : (v > 15 ? .watch : .good)
+            let head = s == .good ? "Head steady" : (s == .watch ? "Some head movement" : "Head moved a lot")
+            let (text, spoken) = pct(v)
+            return ScoreRow(name: "Head", value: text, spokenValue: spoken, severity: s, headline: head,
+                            note: "Head travel from address to impact. Under 15% is steady.")
+        case .tempo:
+            guard let v = m.tempoRatio else { return nil }
+            let s: Severity = (v < 2.4 || v > 3.6) ? .watch : .good
+            let head = s == .good ? "Tempo on rhythm" : (v < 2.4 ? "Quick backswing" : "Slow backswing")
+            return ScoreRow(name: "Tempo", value: String(format: "%.1f : 1", v),
+                            spokenValue: String(format: "%.1f to 1", v), severity: s, headline: head,
+                            note: "Backswing time against downswing time. Tour players sit near 3 : 1.")
+        case .sway:
+            guard let v = m.swayPct else { return nil }
+            let s: Severity = v > 18 ? .fault : (v > 10 ? .watch : .good)
+            let head = s == .good ? "Stayed centred" : (s == .watch ? "Some sway" : "Swayed off the ball")
+            let (text, spoken) = pct(max(0, v))
+            return ScoreRow(name: "Sway", value: text, spokenValue: spoken, severity: s, headline: head,
+                            note: "Hips sliding away from the target in the backswing. Goal: under 10%.")
+        case .clubPlane:
+            guard let v = m.shaftSteepeningDeg else { return nil }
+            let s: Severity = v > 8 ? .watch : .good
+            let head = s == .good ? "Club on plane" : "Club steepened"
+            let (text, spoken) = deg(v)
+            return ScoreRow(name: "Club coming down", value: text, spokenValue: spoken, severity: s, headline: head,
+                            note: "Shaft steeper (+) or shallower (−) coming down than going back. Experimental.")
+        }
+    }
+
+    static let measured: [FocusArea] = [.earlyExtension, .posture, .head, .tempo, .sway, .clubPlane]
+
+    /// For Automatic: the area flagged most often in recent swings (faults count double).
+    static func mostCommonFault(in recent: [SwingMetrics]) -> FocusArea {
+        var best = FocusArea.earlyExtension
+        var bestScore = 0
+        for area in measured {
+            var score = 0
+            for m in recent {
+                switch area.row(m)?.severity {
+                case .fault?: score += 2
+                case .watch?: score += 1
+                default: break
+                }
+            }
+            if score > bestScore { bestScore = score; best = area }
+        }
+        return bestScore > 0 ? best : .tempo
+    }
+
+    func resolved(recent: [SwingMetrics]) -> FocusArea {
+        self == .auto ? Self.mostCommonFault(in: recent) : self
+    }
+}
+
+extension SwingMetrics {
+    /// The big verdict on the focus area, then the other areas this swing has readings for.
+    func scorecard(focus: FocusArea) -> (headline: ScoreRow?, rows: [ScoreRow]) {
+        let headline = focus.row(self)
+        let rows = FocusArea.measured.filter { $0 != focus }.compactMap { $0.row(self) }
+        return (headline, rows)
+    }
+
+    /// What the phone says after a swing: the focus verdict, then at most one other thing that's off.
+    func spokenSummary(focus: FocusArea) -> String {
+        guard tempoRatio != nil else { return "No full swing found." }
+        let card = scorecard(focus: focus)
+        var parts: [String] = []
+        if ballStruck == false { parts.append("Practice swing.") }
+        if let h = card.headline {
+            parts.append("\(h.headline). \(h.spokenValue).")
+        }
+        if let other = card.rows.first(where: { $0.severity == .fault }) ?? card.rows.first(where: { $0.severity == .watch }) {
+            parts.append("Also, \(other.headline.lowercased()).")
+        } else if card.headline?.severity == .good {
+            parts.append("Everything else looks good.")
+        }
+        return parts.joined(separator: " ")
+    }
+}

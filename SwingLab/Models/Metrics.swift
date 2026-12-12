@@ -19,7 +19,7 @@ struct Finding: Codable, Identifiable, Sendable {
 /// Everything measured from one swing. Angles are degrees; "pct" values are % of torso length.
 struct SwingMetrics: Codable, Sendable {
     /// Bumped whenever the analysis changes, so older swings get re-measured when opened.
-    static let currentVersion = 5
+    static let currentVersion = 6
     var version: Int?
 
     var addressTime: Double?
@@ -46,6 +46,11 @@ struct SwingMetrics: Codable, Sendable {
     var detectedLeftHanded: Bool?
 
     // Extra checkpoints from the eight-position swing sequence used in research (GolfDB).
+    /// When the strike was heard in the clip's sound, if it was. Impact time then comes from this.
+    var impactSoundTime: Double?
+    /// true = a strike was heard, false = the clip has sound but no strike (a practice swing), nil = no sound.
+    var ballStruck: Bool?
+
     var midBackswingTime: Double?       // lead arm level with the ground, going back
     var midDownswingTime: Double?       // lead arm level with the ground, coming down
     var finishTime: Double?
