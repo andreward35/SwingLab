@@ -60,8 +60,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var lightCounter = 0
     @ObservationIgnored private var lastLightOK = true
     @ObservationIgnored private var lastSteady = true
-    @ObservationIgnored private let motion = CMMotionManager()
-    @ObservationIgnored private let motionQueue = OperationQueue()
+    private let motion = CMMotionManager()
+    private let motionQueue = OperationQueue()
 
     private func ui(_ block: @escaping () -> Void) {
         DispatchQueue.main.async(execute: block)
