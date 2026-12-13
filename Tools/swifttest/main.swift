@@ -323,6 +323,13 @@ do {
     check(AccessRules.nextReset(after: december, calendar: calendar) == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!, "reset should be the first of next month")
     print("right phone accepted; wrong phone, wrong signer, altered and junk codes refused; monthly count resets")
 
+    // The real owner key built into the app, checked against a code made by the same tool
+    // the "Make invite code" job uses (OpenSSL), for the made-up device code TESTTEST.
+    let sample = "c2Elfi0Rkq_40LsEvHoSP-XLT7ecds_705ykW_aCnHp3-XYJ7VjakQuI_FV9e0febt6JJDx9DlhhRaJvU4HKCA"
+    check(AccessRules.isValid(invite: sample, deviceCode: "TEST-TEST"), "a code from the invite tool should be accepted by the app's built-in key")
+    check(!AccessRules.isValid(invite: sample, deviceCode: "TESTTESU"), "and refused for any other device code")
+    print("built-in owner key: accepts a code made by the invite tool, refuses it for another phone")
+
     // Clock tampering. The allowance must only refill when the real date has been seen online.
     func day(_ y: Int, _ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
     func used(_ c: ClockGuard, _ u: UsageRecord) -> Int { u.used(in: c.confirmedMonth) }

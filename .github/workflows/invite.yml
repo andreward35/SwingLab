@@ -1,0 +1,46 @@
+name: Make invite code
+
+# Run this from the Actions tab: type in the device code a person sent you
+# (shown on their Membership screen) and the job prints their invite code.
+# The code works on that one phone only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_code:
+        description: "The person's device code, e.g. 84J7-VHPC"
+        required: true
+
+jobs:
+  invite:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sign the device code
+        env:
+          INVITE_PRIVATE_KEY: ${{ secrets.INVITE_PRIVATE_KEY }}
+          DEVICE_CODE: ${{ inputs.device_code }}
+        run: |
+          if [ -z "$INVITE_PRIVATE_KEY" ]; then
+            echo "The INVITE_PRIVATE_KEY secret is not set. Add it under Settings > Secrets and variables > Actions." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          CODE=$(printf '%s' "$DEVICE_CODE" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9')
+          if [ ${#CODE} -ne 8 ]; then
+            echo "A device code has 8 letters and digits. Got: '$DEVICE_CODE'" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$INVITE_PRIVATE_KEY" > key.pem
+          printf 'swinglab-invite-v1:%s' "$CODE" > message.txt
+          INVITE=$(openssl pkeyutl -sign -inkey key.pem -rawin -in message.txt | base64 -w0 | tr '+/' '-_' | tr -d '=')
+          rm -f key.pem
+          {
+            echo "## Invite code for device ${CODE:0:4}-${CODE:4:4}"
+            echo
+            echo '```'
+            echo "$INVITE"
+            echo '```'
+            echo
+            echo "Send this to the person. They paste it under Membership > Invite code. It only works on that phone."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Invite code for ${CODE:0:4}-${CODE:4:4}: $INVITE"

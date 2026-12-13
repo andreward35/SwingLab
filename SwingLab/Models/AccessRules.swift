@@ -11,8 +11,9 @@ import CryptoKit
 enum AccessRules {
     static let freeAnalysesPerMonth = 3
 
-    /// The owner's public key (32 bytes, base64). While this is empty no invite can be accepted.
-    static let invitePublicKey = ""
+    /// The owner's public key (32 bytes, base64). Invite codes are signatures made with the matching
+    /// private key, which is kept outside the app (as the INVITE_PRIVATE_KEY secret on GitHub).
+    static let invitePublicKey = "d7xIIxhAY142HEEB2UVnkqowbcIKpUPbV45fIGP1Gm8="
 
     static func monthKey(_ date: Date, calendar: Calendar = .current) -> String {
         let parts = calendar.dateComponents([.year, .month], from: date)
