@@ -6,7 +6,7 @@ import CoreGraphics
 /// Everything here is a 2D estimate from one camera. The thresholds are rules of thumb,
 /// so treat findings as prompts to look at the video, not as verdicts.
 struct SwingAnalyzer {
-    let track: PoseTrack
+    var track: PoseTrack
     let leftHanded: Bool
     /// Optional line the golfer drew along the club shaft at address (normalised video coordinates).
     var planeLine: [CGPoint]? = nil
@@ -18,6 +18,8 @@ struct SwingAnalyzer {
     var directionOverride: Double? = nil
     /// When the strike was heard in the clip's sound. More precise than the hands for timing impact.
     var impactSoundTime: Double? = nil
+    /// Set by `analyze()` once frames where the tracker jumped to somebody else have been removed.
+    var steadied = false
 
     /// +1 when the ball is to the right of the golfer on screen (right-hander filmed from behind).
     private var ballDir: Double { directionOverride ?? (leftHanded ? -1 : 1) }
@@ -98,17 +100,36 @@ struct SwingAnalyzer {
         return max(-0.5, min(0.5, 0.5 * (a - c) / d))
     }
 
+    /// Replaces single-frame tracking glitches with the middle of the three values around them.
+    private func despike(_ s: [CGPoint?]) -> [CGPoint?] {
+        guard s.count >= 3 else { return s }
+        var out = s
+        for i in 1..<(s.count - 1) {
+            guard let a = s[i - 1], let b = s[i], let c = s[i + 1] else { continue }
+            out[i] = CGPoint(x: [a.x, b.x, c.x].sorted()[1], y: [a.y, b.y, c.y].sorted()[1])
+        }
+        return out
+    }
+
     /// Finds takeaway, top and impact from the path of the hands:
     /// low at address -> up to about shoulder height -> back down through the address position.
     /// If the clip contains several swings (or practice swings), the fastest downswing wins.
     ///
-    /// This logic was checked against simulated swings (see README, "How accurate is it").
-    /// Takeaway uses distance from the resting spot rather than speed, because a speed
-    /// threshold gets fooled by tracking jitter.
+    /// Checked against simulated swings and against about a thousand professional swings whose key
+    /// moments were marked by hand (see README, "How accurate is it").
     private func detectPhases(torso L: Double) -> Phases? {
+        // Smoothing steadies the timing when there are plenty of frames. At 30 fps the downswing
+        // is only a handful of frames and the same smoothing wipes out the dip at impact, so
+        // short downswings are measured again with a lighter touch.
+        let steady = detectPhases(torso: L, radius: 2)
+        if let steady, steady.impact - steady.top >= 12 { return steady }
+        return detectPhases(torso: L, radius: 1) ?? steady
+    }
+
+    private func detectPhases(torso L: Double, radius: Int) -> Phases? {
         let n = track.frames.count
         let rawHands = interpolate((0..<n).map { hands($0) })
-        let hd = smooth(rawHands)
+        let hd = smooth(despike(rawHands), radius: radius)
         let fine = smooth(rawHands, radius: 1)      // less smoothing = less timing bias
         let sh = smooth(interpolate((0..<n).map { shoulders($0) }))
         let hp = smooth(interpolate((0..<n).map { hips($0) }))
@@ -160,26 +181,40 @@ struct SwingAnalyzer {
             var j = i
             var top = i
             var topY = first.y
+            var highFrames = 0
             while j < n, !isLow(j) {
                 if let h = hd[j], h.y < topY { topY = h.y; top = j }
+                if isHigh(j) { highFrames += 1 }
                 j += 1
             }
             guard j < n else { break }      // clip ended before the hands came back down
             let topPoint = hd[top] ?? first
 
-            // Resting spot: the cluster of hand positions farthest from the top of the swing.
-            var far = 0.0
-            for k in runStart...lowExit {
-                if let h = hd[k] { far = max(far, dist(h, topPoint)) }
-            }
-            var sx = 0.0, sy = 0.0, count = 0.0
-            for k in runStart...lowExit {
-                if let h = hd[k], dist(h, topPoint) >= far - 0.1 * L {
-                    sx += Double(h.x); sy += Double(h.y); count += 1
+            // A real swing keeps the hands up for a while. A couple of frames is a tracking glitch.
+            guard highFrames >= 3 else { lastLow = nil; i = j; continue }
+
+            // Resting spot: where the hands dwelt longest shortly before this backswing. Looking
+            // only at the last few moments (four times the hands' climb to the top) keeps an
+            // earlier stance, a walk-in or slow camera drift out of the address position.
+            let climb = T[top] - T[lowExit]
+            var windowStart = lowExit
+            while windowStart > runStart, T[lowExit] - T[windowStart - 1] <= 4 * climb { windowStart -= 1 }
+            var found: CGPoint?
+            var mostNeighbours = 0
+            for k in stride(from: lowExit, through: windowStart, by: -1) {
+                guard let centre = hd[k] else { continue }
+                var sx = 0.0, sy = 0.0, count = 0
+                for q in windowStart...lowExit {
+                    if let h = hd[q], dist(h, centre) <= 0.05 * L {
+                        sx += Double(h.x); sy += Double(h.y); count += 1
+                    }
+                }
+                if count > mostNeighbours {
+                    mostNeighbours = count
+                    found = CGPoint(x: sx / Double(count), y: sy / Double(count))
                 }
             }
-            guard count > 0 else { lastLow = nil; i = j; continue }
-            let rest = CGPoint(x: sx / count, y: sy / count)
+            guard let rest = found, dist(rest, topPoint) > 0.5 * L else { lastLow = nil; i = j; continue }
 
             /// The last moment before the top when the hands were still within `r` of the resting spot.
             func leaveTime(_ r: Double) -> (Double, Int) {
@@ -338,7 +373,42 @@ struct SwingAnalyzer {
 
     // MARK: Analyze
 
+    /// Drops frames where the tracker latched onto somebody else (a person walking behind, a
+    /// figure on a sign). A golfer's hips stay put, so a frame whose hips sit far from the hips in
+    /// the frames around it is not the golfer.
+    private static func steady(_ track: PoseTrack) -> PoseTrack {
+        func centre(_ f: PoseFrame) -> CGPoint? {
+            let a = f.point(.leftHip), b = f.point(.rightHip)
+            if let a, let b { return CGPoint(x: (a.x + b.x) / 2 * track.aspect, y: (a.y + b.y) / 2) }
+            guard let one = a ?? b ?? f.point(.root) else { return nil }
+            return CGPoint(x: one.x * track.aspect, y: one.y)
+        }
+        func torso(_ f: PoseFrame) -> Double? {
+            guard let c = centre(f), let s = f.point(.neck) ?? f.point(.leftShoulder) ?? f.point(.rightShoulder) else { return nil }
+            return Double(hypot(s.x * track.aspect - c.x, s.y - c.y))
+        }
+        let centres = track.frames.map(centre)
+        let lengths = track.frames.compactMap(torso).sorted()
+        guard lengths.count >= 10 else { return track }
+        let L = lengths[lengths.count / 2]
+        var kept: [PoseFrame] = []
+        for (i, frame) in track.frames.enumerated() {
+            guard let c = centres[i] else { continue }
+            let near = centres[max(0, i - 7)...min(centres.count - 1, i + 7)].compactMap { $0 }
+            let mx = near.map { $0.x }.sorted()[near.count / 2]
+            let my = near.map { $0.y }.sorted()[near.count / 2]
+            if Double(hypot(c.x - mx, c.y - my)) <= 0.5 * L { kept.append(frame) }
+        }
+        return kept.count >= track.frames.count / 2 ? PoseTrack(aspect: track.aspect, frames: kept) : track
+    }
+
     func analyze() -> SwingMetrics {
+        if !steadied {
+            var cleaned = self
+            cleaned.track = Self.steady(track)
+            cleaned.steadied = true
+            return cleaned.analyze()
+        }
         var m = SwingMetrics()
         m.version = SwingMetrics.currentVersion
         let n = track.frames.count
