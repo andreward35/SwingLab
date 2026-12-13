@@ -5,7 +5,8 @@ import ImageIO
 
 // Runs the app's real body tracking (PoseExtractor.swift, Apple's Vision model) over a folder of
 // reference swing clips and saves only the joint positions, as numbers. No video is kept.
-// usage: posedump <videos folder> <output folder> <shard> <shards> <limit> <labels.tsv> <sheets>
+// usage: posedump <videos folder> <output folder> <shard> <shards> <limit> <labels.tsv> <sheets> [views]
+// "views" is a comma-separated list of camera angles to keep (for example down-the-line,face-on).
 //
 // Output: poses/<id>.json for every clip, and sheets/<id>.jpg for the first few (the labelled key
 // moments side by side with the skeleton drawn on, to check the tracking by eye).
@@ -21,6 +22,7 @@ let shard = Int(args[3]) ?? 0
 let shards = max(1, Int(args[4]) ?? 1)
 let limit = Int(args[5]) ?? 0
 let sheetCount = Int(args[7]) ?? 0
+let wantedViews = args.count > 8 ? Set(args[8].split(separator: ",").map(String.init)) : []
 
 let posesURL = outURL.appendingPathComponent("poses")
 let sheetsURL = outURL.appendingPathComponent("sheets")
@@ -29,11 +31,13 @@ try FileManager.default.createDirectory(at: sheetsURL, withIntermediateDirectori
 
 // Labelled key moments (frame numbers within the clip), used only to choose frames for the sheets.
 var events: [Int: [Int]] = [:]
+var views: [Int: String] = [:]
 if let text = try? String(contentsOfFile: args[6], encoding: .utf8) {
     for line in text.split(separator: "\n").dropFirst() {
         let cells = line.split(separator: "\t").map(String.init)
         guard cells.count >= 7, let id = Int(cells[0]) else { continue }
         events[id] = cells[6].split(separator: ",").compactMap { Int($0) }
+        views[id] = cells[1]
     }
 }
 
@@ -42,6 +46,7 @@ for name in (try? FileManager.default.contentsOfDirectory(atPath: videosURL.path
     if let id = Int(name.dropLast(4)) { ids.append(id) }
 }
 ids.sort()
+if !wantedViews.isEmpty { ids = ids.filter { wantedViews.contains(views[$0] ?? "") } }
 if limit > 0 {
     // Spread a small trial evenly through the set so it sees every camera angle and speed.
     let step = max(1, ids.count / limit)

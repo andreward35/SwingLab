@@ -62,7 +62,7 @@ jobs:
         run: |
           source Tools/baseline/run.env
           dir=$(dirname "$(find /tmp/clips -name '*.mp4' | head -1)")
-          /tmp/posedump "$dir" out ${{ matrix.shard }} "$SHARDS" "$LIMIT" /tmp/labels.tsv "$SHEETS"
+          /tmp/posedump "$dir" out ${{ matrix.shard }} "$SHARDS" "$LIMIT" /tmp/labels.tsv "$SHEETS" "$VIEWS"
           cp /tmp/labels.tsv out/labels.tsv
 
       - uses: actions/upload-artifact@v4
