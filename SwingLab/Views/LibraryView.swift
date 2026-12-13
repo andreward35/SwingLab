@@ -29,6 +29,8 @@ final class SwingImporter {
     var status = ""
     var errorMessage: String?
 
+    /// Saves a new clip. It is measured straight away if the user has an invite or free analyses left;
+    /// otherwise it is kept for replay and can be measured later.
     @discardableResult
     func importVideo(from tempURL: URL, club: String, leftHanded: Bool, faceOn: Bool = false,
                      context: ModelContext) async -> Swing? {
@@ -41,60 +43,85 @@ final class SwingImporter {
             let swing = Swing(club: club, videoFileName: fileName, isLeftHanded: leftHanded,
                               cameraAngle: faceOn ? "faceOn" : "dtl")
             context.insert(swing)
-
-            status = "Tracking your body…"
-            let url = swing.videoURL
-            let track = try await Task.detached(priority: .userInitiated) {
-                try await PoseExtractor.extract(url: url, targetFPS: 120) { p in
-                    Task { @MainActor in self.progress = p }
-                }
-            }.value
-
-            status = "Measuring your swing…"
-            var metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn).analyze()
-            swing.poseData = try JSONEncoder().encode(track)
-
-            // Listen for the strike: it times impact precisely and tells a real shot from a practice swing.
-            var soundTime: Double?
-            var ballStruck: Bool?
-            if let impact = metrics.impactTime {
-                switch await ImpactSound.find(url: url, near: impact) {
-                case .hit(let hit):
-                    soundTime = hit.time
-                    ballStruck = true
-                    metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn,
-                                            impactSoundTime: soundTime).analyze()
-                case .noStrike:
-                    ballStruck = false
-                case .noAudio:
-                    break
-                }
+            if AccessStore.shared.canAnalyse {
+                try await runAnalysis(swing)
             }
-
-            // Experimental club tracking: a second pass over the video. Failure here never blocks the import.
-            if !faceOn, metrics.impactTime != nil {
-                status = "Tracking the club…"
-                progress = 0
-                let firstPass = metrics
-                let club = try? await Task.detached(priority: .userInitiated) {
-                    try await ClubTracker.track(url: url, pose: track, metrics: firstPass) { p in
-                        Task { @MainActor in self.progress = p }
-                    }
-                }.value
-                if let found = club {
-                    swing.clubData = try? JSONEncoder().encode(found)
-                    metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn, club: found,
-                                            impactSoundTime: soundTime).analyze()
-                }
-            }
-            metrics.ballStruck = ballStruck
-            swing.metricsData = try JSONEncoder().encode(metrics)
             try? context.save()
             return swing
         } catch {
             errorMessage = error.localizedDescription
             return nil
         }
+    }
+
+    /// Measures a swing that was saved without analysis (for example after an invite is entered).
+    func analyse(_ swing: Swing, context: ModelContext) async {
+        guard AccessStore.shared.canAnalyse, !isWorking else { return }
+        isWorking = true
+        progress = 0
+        defer { isWorking = false }
+        do {
+            try await runAnalysis(swing)
+            try? context.save()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func runAnalysis(_ swing: Swing) async throws {
+        let leftHanded = swing.isLeftHanded
+        let faceOn = swing.isFaceOn
+
+        status = "Tracking your body…"
+        let url = swing.videoURL
+        let track = try await Task.detached(priority: .userInitiated) {
+            try await PoseExtractor.extract(url: url, targetFPS: 120) { p in
+                Task { @MainActor in self.progress = p }
+            }
+        }.value
+
+        status = "Measuring your swing…"
+        var metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn).analyze()
+        swing.poseData = try JSONEncoder().encode(track)
+
+        // Listen for the strike: it times impact precisely and tells a real shot from a practice swing.
+        var soundTime: Double?
+        var ballStruck: Bool?
+        if let impact = metrics.impactTime {
+            switch await ImpactSound.find(url: url, near: impact) {
+            case .hit(let hit):
+                soundTime = hit.time
+                ballStruck = true
+                metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn,
+                                        impactSoundTime: soundTime).analyze()
+            case .noStrike:
+                ballStruck = false
+            case .noAudio:
+                break
+            }
+        }
+
+        // Experimental club tracking: a second pass over the video. Failure here never blocks the import.
+        if !faceOn, metrics.impactTime != nil {
+            status = "Tracking the club…"
+            progress = 0
+            let firstPass = metrics
+            let club = try? await Task.detached(priority: .userInitiated) {
+                try await ClubTracker.track(url: url, pose: track, metrics: firstPass) { p in
+                    Task { @MainActor in self.progress = p }
+                }
+            }.value
+            if let found = club {
+                swing.clubData = try? JSONEncoder().encode(found)
+                metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn, club: found,
+                                        impactSoundTime: soundTime).analyze()
+            }
+        }
+        metrics.ballStruck = ballStruck
+        swing.metricsData = try JSONEncoder().encode(metrics)
+
+        // A free analysis is only used up when a swing was actually found and measured.
+        if metrics.impactTime != nil { AccessStore.shared.recordAnalysis() }
     }
 }
 
@@ -108,6 +135,7 @@ struct LibraryView: View {
     @State private var showCamera = false
     @State private var showRange = false
     @State private var path: [Swing] = []
+    @State private var showAccess = UserDefaults.standard.bool(forKey: "showAccess")
 
     @AppStorage("leftHanded") private var leftHanded = false
     @AppStorage("defaultClub") private var defaultClub = "7 Iron"
@@ -164,6 +192,18 @@ struct LibraryView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
+                }
+
+                Section("Membership") {
+                    Button { showAccess = true } label: {
+                        HStack {
+                            Label(AccessStore.shared.statusLine,
+                                  systemImage: AccessStore.shared.invited ? "checkmark.seal.fill" : "ticket")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                        }
+                    }
+                    .foregroundStyle(.primary)
                 }
 
                 Section("Appearance") {
@@ -229,6 +269,9 @@ struct LibraryView: View {
                 if UserDefaults.standard.bool(forKey: "openFirst"), path.isEmpty, let first = swings.first {
                     path = [first]
                 }
+            }
+            .sheet(isPresented: $showAccess) {
+                AccessSheet()
             }
             .fullScreenCover(isPresented: $showRange) {
                 RangeModeView()

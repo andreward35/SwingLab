@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 // Runs the app's real swing analysis (SwingAnalyzer.swift) on simulated swings with known
 // timings and checks the answers. Built and run by the cloud build on every push.
@@ -282,6 +283,45 @@ do {
     for k in 0..<300 { let t = Double(k) * 0.01; jab.append((t, k > 150 && k < 165 ? 20 : 0.2)) }
     check(detect(jab).isEmpty, "a sudden jerk with no backswing should not count as a swing")
     print("arm wave and sudden jerk: correctly ignored")
+}
+
+
+print("\n== Invites and the free monthly limit ==")
+do {
+    // A throwaway key pair stands in for the owner's.
+    let owner = Curve25519.Signing.PrivateKey()
+    let publicKey = owner.publicKey.rawRepresentation.base64EncodedString()
+    func invite(for device: String, signer: Curve25519.Signing.PrivateKey = owner) -> String {
+        let signature = (try? signer.signature(for: AccessRules.message(for: device))) ?? Data()
+        return signature.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    let phone = AccessRules.makeDeviceCode()
+    let other = AccessRules.makeDeviceCode()
+    let code = invite(for: phone)
+    print("device code \(AccessRules.display(phone)), invite code is \(code.count) characters")
+    check(phone.count == 8 && phone != other, "device codes should be 8 characters and differ")
+    check(AccessRules.isValid(invite: code, deviceCode: phone, publicKeyBase64: publicKey), "the right code should work on its own phone")
+    check(AccessRules.isValid(invite: " " + code + "\n", deviceCode: AccessRules.display(phone).lowercased(), publicKeyBase64: publicKey), "spaces, dashes and case should not matter")
+    check(!AccessRules.isValid(invite: code, deviceCode: other, publicKeyBase64: publicKey), "a code must not work on another phone")
+    check(!AccessRules.isValid(invite: invite(for: phone, signer: Curve25519.Signing.PrivateKey()), deviceCode: phone, publicKeyBase64: publicKey), "a code signed by someone else must be refused")
+    var tampered = Array(code); tampered[10] = tampered[10] == "A" ? "B" : "A"
+    check(!AccessRules.isValid(invite: String(tampered), deviceCode: phone, publicKeyBase64: publicKey), "an altered code must be refused")
+    check(!AccessRules.isValid(invite: code, deviceCode: phone, publicKeyBase64: ""), "with no owner key set, nothing is accepted")
+    check(!AccessRules.isValid(invite: "hello", deviceCode: phone, publicKeyBase64: publicKey), "junk must be refused")
+
+    var usage = UsageRecord()
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+    let december = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23))!
+    let january = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 1))!
+    for _ in 0..<3 { usage.add(in: AccessRules.monthKey(december, calendar: calendar)) }
+    check(usage.used(in: AccessRules.monthKey(december, calendar: calendar)) == 3, "three analyses in December should count as three")
+    check(usage.used(in: AccessRules.monthKey(january, calendar: calendar)) == 0, "the count should reset in January")
+    usage.add(in: AccessRules.monthKey(january, calendar: calendar))
+    check(usage == UsageRecord(month: "2027-01", count: 1), "January should start again from one")
+    check(AccessRules.nextReset(after: december, calendar: calendar) == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!, "reset should be the first of next month")
+    print("right phone accepted; wrong phone, wrong signer, altered and junk codes refused; monthly count resets")
 }
 
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")

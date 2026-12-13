@@ -624,6 +624,8 @@ struct RangeModeView: View {
         cardFocus = chosen.resolved(recent: recent)
         if speakResults, let m = swing.metrics {
             speaker.say(m.spokenSummary(focus: cardFocus))
+        } else if speakResults, swing.poseData == nil {
+            speaker.say("Saved for replay. Free analyses are used up this month.")
         }
         // Send the verdict to the Apple Watch, if one is listening.
         if let m = swing.metrics {
@@ -704,6 +706,11 @@ struct RangeModeView: View {
                     if metrics?.ballStruck == false {
                         Text("Practice swing · no ball heard").font(.caption).foregroundStyle(.secondary)
                     }
+                    if swing.poseData == nil {
+                        Text("Replay only").font(.headline)
+                        Text("This month's free analyses are used. The clip is saved; enter an invite code on the Swings tab to measure it.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if let h = card?.headline {
                         HStack(alignment: .top, spacing: 8) {
                             severityIcon(h.severity).font(.title)
@@ -713,7 +720,7 @@ struct RangeModeView: View {
                                 if expanded { Text(h.note).font(.caption2).foregroundStyle(.secondary) }
                             }
                         }
-                    } else if metrics?.tempoRatio == nil {
+                    } else if metrics?.tempoRatio == nil, swing.poseData != nil {
                         Text("No full swing found").font(.headline)
                     }
                     ForEach(rows) { row in

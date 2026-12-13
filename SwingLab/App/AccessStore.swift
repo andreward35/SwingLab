@@ -1,0 +1,168 @@
+import Foundation
+import Security
+import Observation
+import SwiftUI
+
+/// Small values kept in the Keychain so they survive deleting and reinstalling the app.
+/// Falls back to ordinary settings storage if the Keychain isn't available.
+enum SecureStore {
+    private static let service = "SwingLab.access"
+
+    static func read(_ key: String) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data {
+            return data
+        }
+        return UserDefaults.standard.data(forKey: "access." + key)
+    }
+
+    static func write(_ key: String, _ data: Data) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        if SecItemAdd(add as CFDictionary, nil) != errSecSuccess {
+            UserDefaults.standard.set(data, forKey: "access." + key)
+        }
+    }
+}
+
+/// Who may analyse swings right now: invited members always, everyone else a few times a month.
+@MainActor
+@Observable
+final class AccessStore {
+    static let shared = AccessStore()
+
+    private(set) var deviceCode: String
+    private(set) var invited = false
+    private(set) var usage = UsageRecord()
+
+    private init() {
+        if let data = SecureStore.read("deviceCode"), let code = String(data: data, encoding: .utf8), code.count == 8 {
+            deviceCode = code
+        } else {
+            deviceCode = AccessRules.makeDeviceCode()
+            SecureStore.write("deviceCode", Data(deviceCode.utf8))
+        }
+        if let data = SecureStore.read("usage"), let saved = try? JSONDecoder().decode(UsageRecord.self, from: data) {
+            usage = saved
+        }
+        if let data = SecureStore.read("invite"), let code = String(data: data, encoding: .utf8) {
+            invited = AccessRules.isValid(invite: code, deviceCode: deviceCode)
+        }
+        // Used only by the automated screenshot run: -fakeUsed N pretends N free analyses are gone.
+        let fake = UserDefaults.standard.integer(forKey: "fakeUsed")
+        if fake > 0 { usage = UsageRecord(month: AccessRules.monthKey(Date()), count: fake) }
+    }
+
+    var usedThisMonth: Int { usage.used(in: AccessRules.monthKey(Date())) }
+    var remaining: Int { max(0, AccessRules.freeAnalysesPerMonth - usedThisMonth) }
+    var canAnalyse: Bool { invited || remaining > 0 }
+    var resetDate: Date { AccessRules.nextReset(after: Date()) }
+
+    var statusLine: String {
+        if invited { return "Invited member · unlimited analyses" }
+        if remaining == 0 { return "Free analyses used · more on \(resetDate.formatted(date: .abbreviated, time: .omitted))" }
+        return "\(remaining) of \(AccessRules.freeAnalysesPerMonth) free analyses left this month"
+    }
+
+    /// Call once for each swing that was actually measured.
+    func recordAnalysis() {
+        guard !invited else { return }
+        usage.add(in: AccessRules.monthKey(Date()))
+        if let data = try? JSONEncoder().encode(usage) { SecureStore.write("usage", data) }
+    }
+
+    /// Accepts an invite code if it was made for this phone.
+    func redeem(_ code: String) -> Bool {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard AccessRules.isValid(invite: trimmed, deviceCode: deviceCode) else { return false }
+        SecureStore.write("invite", Data(trimmed.utf8))
+        invited = true
+        return true
+    }
+}
+
+/// The membership screen: what you have left, your device code to send for an invite, and where to enter one.
+struct AccessSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var message: String?
+    private var access: AccessStore { AccessStore.shared }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Label(access.statusLine, systemImage: access.invited ? "checkmark.seal.fill" : "gauge.with.dots.needle.33percent")
+                        .foregroundStyle(access.invited ? .green : .primary)
+                    if !access.invited {
+                        Text("SwingLab is invite-only. Without an invite you get \(AccessRules.freeAnalysesPerMonth) analysed swings each month. After that you can still record, replay in slow motion and draw on your swings.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Membership")
+                }
+
+                if !access.invited {
+                    Section {
+                        HStack {
+                            Text(AccessRules.display(access.deviceCode))
+                                .font(.title2.monospaced().bold())
+                            Spacer()
+                            Button {
+                                UIPasteboard.general.string = AccessRules.display(access.deviceCode)
+                                message = "Device code copied."
+                            } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }
+                        }
+                    } header: {
+                        Text("Your device code")
+                    } footer: {
+                        Text("Send this code to the person inviting you. They'll send back an invite code made for this phone only.")
+                    }
+
+                    Section {
+                        TextField("Paste your invite code", text: $code, axis: .vertical)
+                            .lineLimit(2...4)
+                            .font(.footnote.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Paste from clipboard") {
+                            code = UIPasteboard.general.string ?? code
+                        }
+                        Button("Use invite code") {
+                            message = access.redeem(code) ? "You're in. Analyses are now unlimited on this phone."
+                                : "That code doesn't match this phone. Check it was made for device code \(AccessRules.display(access.deviceCode))."
+                        }
+                        .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    } header: {
+                        Text("Invite code")
+                    }
+                }
+
+                if let message {
+                    Section { Text(message).font(.callout) }
+                }
+            }
+            .navigationTitle("Membership")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+}

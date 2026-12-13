@@ -21,6 +21,9 @@ struct SwingDetailView: View {
     @State private var showLessonShare = false
     @State private var working: String?
     @State private var notice: String?
+    @State private var importer = SwingImporter()
+    @State private var showAccess = false
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         let metrics = swing.metrics
@@ -58,8 +61,7 @@ struct SwingDetailView: View {
                             FindingsList(findings: metrics.findings)
                             MetricsGrid(metrics: metrics)
                         } else {
-                            Text("No measurements for this swing yet.")
-                                .foregroundStyle(.secondary)
+                            unmeasuredCard
                         }
                         details
                     }
@@ -159,6 +161,37 @@ struct SwingDetailView: View {
             controller?.pause()
             if recorder.isRecording { recorder.stop() }
         }
+    }
+
+    /// Shown for a clip that was saved without analysis (free analyses used up, or no swing found yet).
+    @ViewBuilder
+    private var unmeasuredCard: some View {
+        let access = AccessStore.shared
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Not measured").font(.headline)
+            if importer.isWorking {
+                ProgressView(value: importer.progress)
+                Text(importer.status).font(.caption).foregroundStyle(.secondary)
+            } else if access.canAnalyse {
+                Text(access.invited ? "This clip was saved without analysis."
+                     : "This clip was saved without analysis. Measuring it uses one of your free analyses if a swing is found.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button("Analyse this swing") {
+                    Task {
+                        await importer.analyse(swing, context: context)
+                        track = swing.decodePoseTrack()
+                        club = swing.decodeClubTrack()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Text("You've used this month's free analyses. You can still replay, slow down and draw on this swing. Invited members get unlimited analyses.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button("Enter an invite code") { showAccess = true }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .sheet(isPresented: $showAccess) { AccessSheet() }
     }
 
     // MARK: Experimental tracking
