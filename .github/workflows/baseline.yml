@@ -25,10 +25,31 @@ jobs:
           source Tools/baseline/run.env
           echo "shards=$(python3 -c "import json; print(json.dumps(list(range($SHARDS))))")" >> "$GITHUB_OUTPUT"
 
-  track:
-    needs: plan
+  fetch:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 30
+    steps:
+      - name: Keep one copy of the clips for the machines in this job (not published)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/videos.zip
+          key: golfdb-videos-160-v1
+      - name: Fetch the reference clips
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip -q install gdown
+          for attempt in 1 2 3; do
+            /tmp/venv/bin/gdown -q 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O /tmp/videos.zip && break
+            echo "download attempt $attempt failed"; sleep 20
+          done
+          ls -la /tmp/videos.zip
+
+  track:
+    needs: [plan, fetch]
+    runs-on: macos-15
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
@@ -36,21 +57,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch the reference clips and their labels
+      - name: Reuse the clips fetched at the start of this run
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/videos.zip
+          key: golfdb-videos-160-v1
+
+      - name: Unpack the reference clips and their labels
         run: |
           git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip -q install gdown scipy
           /tmp/venv/bin/python Tools/baseline/labels.py /tmp/golfdb/data/golfDB.mat /tmp/labels.tsv
           cd /tmp
-          for attempt in 1 2 3; do
-            /tmp/venv/bin/gdown -q 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O videos.zip && break
-            echo "download attempt $attempt failed"; sleep 20
-          done
-          ls -la videos.zip
+          [ -f videos.zip ] || /tmp/venv/bin/gdown -q 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O videos.zip
           unzip -q videos.zip -d clips
           find clips -name '*.mp4' | wc -l
-          du -sh clips
 
       - name: Build the tracking tool from the app's own source
         run: |
@@ -62,7 +84,11 @@ jobs:
         run: |
           source Tools/baseline/run.env
           dir=$(dirname "$(find /tmp/clips -name '*.mp4' | head -1)")
-          /tmp/posedump "$dir" out ${{ matrix.shard }} "$SHARDS" "$LIMIT" /tmp/labels.tsv "$SHEETS" "$VIEWS"
+          # Three trackers side by side, one per processor core.
+          for k in 0 1 2; do
+            /tmp/posedump "$dir" out $(( ${{ matrix.shard }} * 3 + k )) $(( SHARDS * 3 )) "$LIMIT" /tmp/labels.tsv "$SHEETS" "$VIEWS" &
+          done
+          wait
           cp /tmp/labels.tsv out/labels.tsv
 
       - uses: actions/upload-artifact@v4
