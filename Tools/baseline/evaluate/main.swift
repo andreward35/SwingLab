@@ -1,0 +1,84 @@
+import Foundation
+
+// Runs the app's real swing analysis (SwingAnalyzer.swift) over saved body-tracking files from the
+// reference clips and writes one line of measurements per swing. Pure maths: no video, no Vision.
+// usage: evaluate <poses folder> <labels.tsv> <output.jsonl>
+
+let args = CommandLine.arguments
+guard args.count >= 4 else {
+    print("usage: evaluate <poses folder> <labels.tsv> <output.jsonl>")
+    exit(2)
+}
+
+struct Label {
+    var view: String
+    var slow: Bool
+    var club: String
+    var sex: String
+    var events: [Int]
+}
+var labels: [Int: Label] = [:]
+for line in try String(contentsOfFile: args[2], encoding: .utf8).split(separator: "\n").dropFirst() {
+    let cells = line.split(separator: "\t").map(String.init)
+    guard cells.count >= 7, let id = Int(cells[0]) else { continue }
+    labels[id] = Label(view: cells[1], slow: cells[2] == "1", club: cells[3], sex: cells[4],
+                       events: cells[6].split(separator: ",").compactMap { Int($0) })
+}
+
+struct Dump: Decodable {
+    var id: Int
+    var fps: Double
+    var frames: Int
+    var aspect: Double
+    var t: [Int]
+    var p: [[Int]]
+}
+
+struct Row: Encodable {
+    var id: Int
+    var view: String
+    var slow: Bool
+    var club: String
+    var sex: String
+    var fps: Double
+    var frames: Int             // frames in the clip
+    var tracked: Int            // frames where a body was found
+    var wrists: Int             // frames where at least one wrist was found
+    var labelTimes: [Double]    // the eight hand-labelled moments, in seconds
+    var metrics: SwingMetrics
+}
+
+let encoder = JSONEncoder()
+encoder.outputFormatting = [.sortedKeys]
+var out = ""
+var count = 0, found = 0
+let files = try FileManager.default.contentsOfDirectory(atPath: args[1]).filter { $0.hasSuffix(".json") }
+for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5)) ?? 0) }) {
+    guard let data = FileManager.default.contents(atPath: args[1] + "/" + name),
+          let dump = try? JSONDecoder().decode(Dump.self, from: data),
+          let label = labels[dump.id], dump.fps > 0 else { continue }
+    var frames: [PoseFrame] = []
+    var wrists = 0
+    for (i, row) in dump.p.enumerated() where i < dump.t.count && row.count == Joint.allCases.count * 3 {
+        var joints: [String: JointPoint] = [:]
+        for (k, joint) in Joint.allCases.enumerated() where row[k * 3 + 2] > 0 {
+            joints[joint.rawValue] = JointPoint(x: Double(row[k * 3]) / 10000, y: Double(row[k * 3 + 1]) / 10000,
+                                                c: Double(row[k * 3 + 2]) / 100)
+        }
+        let frame = PoseFrame(t: Double(dump.t[i]) / 100000, joints: joints)
+        if frame.point(.leftWrist) != nil || frame.point(.rightWrist) != nil { wrists += 1 }
+        frames.append(frame)
+    }
+    let track = PoseTrack(aspect: dump.aspect, frames: frames)
+    let metrics = SwingAnalyzer(track: track, leftHanded: false, faceOn: label.view == "face-on").analyze()
+    let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex,
+                  fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
+                  labelTimes: label.events.map { Double($0) / dump.fps }, metrics: metrics)
+    if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
+        out += text + "\n"
+    }
+    count += 1
+    if metrics.tempoRatio != nil { found += 1 }
+}
+try out.write(toFile: args[3], atomically: true, encoding: .utf8)
+print("evaluate: \(count) clips, a full swing found in \(found)")
