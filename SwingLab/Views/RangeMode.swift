@@ -445,7 +445,9 @@ struct RangeModeView: View {
     @AppStorage("rangeFPS") private var fps = 240
     @AppStorage("rangeBodyLines") private var showBodyLines = true
     @AppStorage("focusArea") private var focusRaw = FocusArea.auto.rawValue
-    @AppStorage("speakResults") private var speakResults = true
+    @AppStorage("voiceMode") private var voiceRaw = VoiceMode.whenOff.rawValue
+    /// Quiet results: a small line that fades by itself, instead of a card with a looping replay.
+    @AppStorage("rangeCompact") private var compact = true
     @AppStorage("rangeOnlyShots") private var onlyShots = false
     @Query(sort: \Swing.date, order: .reverse) private var history: [Swing]
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
@@ -461,6 +463,15 @@ struct RangeModeView: View {
     @State private var expanded = false
     @State private var speaker = Speaker()
     @State private var skipped = 0
+    // The session as a whole: what you usually do (from before today) and every swing since the camera opened.
+    @State private var baseline = PersonalBaseline()
+    @State private var sessionMetrics: [SwingMetrics] = []
+    @State private var glanceVisible = false
+    @State private var glanceTask: Task<Void, Never>?
+    @State private var showSummary = false
+    @State private var saidLimit = false
+
+    private var voice: VoiceMode { VoiceMode(rawValue: voiceRaw) ?? .whenOff }
 
     var body: some View {
         ZStack {
@@ -494,14 +505,23 @@ struct RangeModeView: View {
                 Spacer()
                 if let lastSwing, let replay {
                     scoreCard(lastSwing, replay)
+                } else if let lastSwing, glanceVisible {
+                    glanceLine(lastSwing)
+                        .transition(.opacity)
                 }
             }
             .padding()
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            baseline = PersonalBaseline.make(from: history.prefix(PersonalBaseline.window).compactMap { $0.metrics })
             session.onClip = { url in enqueue(url) }
             session.start(targetFPS: fps)
+        }
+        .sheet(isPresented: $showSummary, onDismiss: { dismiss() }) {
+            SessionSummarySheet(summary: SessionSummary.make(swings: sessionMetrics, baseline: baseline)) {
+                showSummary = false
+            }
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -512,7 +532,7 @@ struct RangeModeView: View {
 
     private var topBar: some View {
         HStack {
-            Button { dismiss() } label: {
+            Button { endSession() } label: {
                 Image(systemName: "xmark").font(.headline).padding(10)
                     .background(.ultraThinMaterial, in: Circle())
             }
@@ -591,9 +611,10 @@ struct RangeModeView: View {
                         VideoStore.delete(swing.videoFileName)
                         context.delete(swing)
                         skipped += 1
-                        if speakResults { speaker.say("Practice swing, not saved.") }
+                        if voice == .always { speaker.say("Practice swing, not saved.") }
                     } else {
                         count += 1
+                        sessionMetrics.append(swing.metrics ?? SwingMetrics())
                         showReplay(of: swing)
                     }
                 }
@@ -602,7 +623,41 @@ struct RangeModeView: View {
         }
     }
 
+    /// The summary waits until you close the session, so nothing interrupts you between shots.
+    private func endSession() {
+        glanceTask?.cancel()
+        if sessionMetrics.count >= 2 {
+            session.stop()
+            replay?.teardown()
+            replay = nil
+            showSummary = true
+        } else {
+            dismiss()
+        }
+    }
+
     private func showReplay(of swing: Swing) {
+        replay?.teardown()
+        replay = nil
+        lastSwing = swing
+        expanded = false
+        announce(swing)
+        if compact {
+            // A line that fades by itself. No video starts unless you tap it.
+            withAnimation { glanceVisible = true }
+            glanceTask?.cancel()
+            glanceTask = Task {
+                try? await Task.sleep(for: .seconds(8))
+                if !Task.isCancelled { withAnimation { glanceVisible = false } }
+            }
+        } else {
+            openCard(swing)
+        }
+    }
+
+    private func openCard(_ swing: Swing) {
+        glanceTask?.cancel()
+        glanceVisible = false
         replay?.teardown()
         let controller = PlayerController(url: swing.videoURL)
         controller.rate = 0.25
@@ -616,15 +671,18 @@ struct RangeModeView: View {
         controller.play()
         replay = controller
         lastSwing = swing
-        expanded = false
+    }
 
+    private func announce(_ swing: Swing) {
         // Work out the focus area (for Automatic: the most common fault in the last ten swings) and say the result.
         let chosen = FocusArea(rawValue: focusRaw) ?? .auto
         let recent = history.prefix(10).compactMap { $0.metrics }
         cardFocus = chosen.resolved(recent: recent)
-        if speakResults, let m = swing.metrics {
-            speaker.say(m.spokenSummary(focus: cardFocus))
-        } else if speakResults, swing.poseData == nil {
+        if let m = swing.metrics {
+            if let line = voice.line(for: m, focus: cardFocus) { speaker.say(line) }
+        } else if voice != .never, swing.poseData == nil, !saidLimit {
+            // Said once a session, not after every swing.
+            saidLimit = true
             speaker.say("Saved for replay. Free analyses are used up this month.")
         }
         // Send the verdict to the Apple Watch, if one is listening.
@@ -690,6 +748,42 @@ struct RangeModeView: View {
             .foregroundStyle(s == .good ? .green : (s == .watch ? .orange : .red))
     }
 
+    /// The quiet result: one line you can read from where you stand. It fades after a few seconds; tap it for the full card.
+    private func glanceLine(_ swing: Swing) -> some View {
+        let metrics = swing.metrics
+        let top = metrics?.scorecard(focus: cardFocus).headline
+        let title: String = {
+            if let top { return top.headline }
+            if swing.poseData == nil { return "Saved for replay" }
+            return metrics?.tempoRatio == nil ? "No full swing found" : "Swing saved"
+        }()
+        return Button { openCard(swing) } label: {
+            HStack(spacing: 12) {
+                if let top {
+                    severityIcon(top.severity).font(.largeTitle)
+                } else {
+                    Image(systemName: "video.fill").font(.title)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.title3.bold())
+                    if let metrics, let phrase = baseline.phrase(cardFocus, metrics) {
+                        Text(phrase).font(.subheadline)
+                    }
+                }
+                Spacer()
+                if let top {
+                    Text(top.value).font(.title.bold().monospacedDigit())
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .foregroundStyle(.white)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the replay and full scorecard")
+    }
+
     /// One big verdict on what you're working on, a few numbers, and more on request.
     private func scoreCard(_ swing: Swing, _ replay: PlayerController) -> some View {
         let metrics = swing.metrics
@@ -717,6 +811,9 @@ struct RangeModeView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(h.headline).font(.title3.bold())
                                 Text(h.value).font(.title2.bold().monospacedDigit())
+                                if let metrics, let phrase = baseline.phrase(cardFocus, metrics) {
+                                    Text(phrase).font(.caption.bold())
+                                }
                                 if expanded { Text(h.note).font(.caption2).foregroundStyle(.secondary) }
                             }
                         }

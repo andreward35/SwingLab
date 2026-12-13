@@ -363,5 +363,77 @@ do {
     print("clock tricks: date set forward, wrong date online, date wound back and a false start all leave the count unchanged; a real new month refills it")
 }
 
+print("\n== Session summary, personal baseline and quiet voice ==")
+do {
+    func swing(hips: Double, posture: Double = -2, head: Double = 8, tempo: Double = 3.0, struck: Bool? = true) -> SwingMetrics {
+        var m = SwingMetrics()
+        m.impactTime = 1; m.addressTime = 0; m.topTime = 0.75
+        m.hipDriftPct = hips; m.postureChange = posture; m.headMoveImpactPct = head; m.tempoRatio = tempo
+        m.ballStruck = struck
+        return m
+    }
+    // Ten swings: hips move in seven of them; the head is off once.
+    let hips: [Double] = [14, 3, 15, 13, 2, 16, 12, 14, 4, 13]
+    var session = hips.map { swing(hips: $0) }
+    session[4].headMoveImpactPct = 30
+    let summary = SessionSummary.make(swings: session)
+    print("ten swings: \(summary.headline). \(summary.detail)")
+    check(summary.mainFault?.area == .earlyExtension, "the repeating fault should be early extension")
+    check(summary.mainFault?.flagged == 7 && summary.mainFault?.measured == 10, "hips should be flagged in 7 of 10")
+    check(summary.headline.contains("7 of 10"), "headline should say 7 of 10")
+    check(summary.lines.first { $0.area == .head }?.repeating == false, "one bad head reading must not count as repeating")
+    check(summary.drill != nil, "a repeating fault should come with one drill")
+
+    // One bad swing in six is a one-off, not a pattern.
+    let oneOff = SessionSummary.make(swings: [3, 2, 14, 4, 3, 2].map { swing(hips: $0) })
+    print("one bad swing in six: \(oneOff.headline). \(oneOff.detail)")
+    check(oneOff.mainFault == nil, "a single bad swing must not become the main fault")
+    check(SessionSummary.isRepeating(flagged: 2, of: 6) == false && SessionSummary.isRepeating(flagged: 3, of: 6), "repeating needs half the swings and at least three in a session of six")
+    check(SessionSummary.isRepeating(flagged: 1, of: 1) == false && SessionSummary.isRepeating(flagged: 2, of: 3), "repeating in short sessions")
+
+    // Edge cases: one swing, no swings, clips saved without measurements.
+    check(SessionSummary.make(swings: [swing(hips: 20)]).mainFault == nil, "one swing can't be a pattern")
+    check(SessionSummary.make(swings: []).headline == "No swings measured", "empty session")
+    check(SessionSummary.make(swings: [SwingMetrics(), SwingMetrics()]).measuredCount == 0, "unmeasured clips aren't counted as measured")
+    check(SessionSummary.make(swings: [swing(hips: 2, struck: false), swing(hips: 3)]).practiceCount == 1, "practice swings are counted")
+
+    // Personal baseline: this golfer usually moves 14%. A 6% swing is better for them, 22% worse, 15% about usual.
+    let history = [13, 15, 14, 12, 16, 14, 13, 15].map { swing(hips: $0, tempo: 2.5) }
+    let baseline = PersonalBaseline.make(from: history)
+    check(abs((baseline.areas[.earlyExtension]?.usual ?? 0) - 14) < 0.01, "usual hip movement should be 14")
+    check(baseline.standing(.earlyExtension, swing(hips: 6)) == .better, "6% should be better than a usual 14%")
+    check(baseline.standing(.earlyExtension, swing(hips: 22)) == .worse, "22% should be worse than a usual 14%")
+    check(baseline.standing(.earlyExtension, swing(hips: 15)) == .usual, "15% should be about a usual 14%")
+    // Tempo is judged against the golfer's own 2.5 : 1, not against 3 : 1.
+    check(abs((baseline.usualTempo ?? 0) - 2.5) < 0.01, "usual tempo should be 2.5")
+    check(baseline.standing(.tempo, swing(hips: 3, tempo: 2.5)) != .worse, "their own usual tempo must not read as worse")
+    check(baseline.standing(.tempo, swing(hips: 3, tempo: 3.1)) == .worse, "0.6 away from their own tempo should read as worse")
+    // Too little history: no baseline, so no comparison is shown.
+    let thin = PersonalBaseline.make(from: Array(history.prefix(4)))
+    check(thin.areas.isEmpty && thin.standing(.earlyExtension, swing(hips: 6)) == nil, "fewer than five swings gives no baseline")
+    // Unmeasured clips don't count toward the baseline.
+    check(PersonalBaseline.make(from: Array(history.prefix(4)) + [SwingMetrics(), SwingMetrics()]).areas.isEmpty, "unmeasured clips must not count toward the baseline")
+    // A session compared with the baseline.
+    let improved = SessionSummary.make(swings: [8, 7, 9, 8].map { swing(hips: $0) }, baseline: baseline)
+    print("improved session: \(improved.headline). \(improved.comparison ?? "-")")
+    check(improved.mainFault?.standing == .better && improved.comparison == "That's better than your usual.", "an 8% session against a usual 14% should read as better")
+
+    // Sessions split on gaps longer than 45 minutes.
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    let dates = [0, 60, 300, 4000, 4100, 90000].map { t0.addingTimeInterval(Double($0)) }
+    check(SessionMath.sessions(dates: dates) == [0..<3, 3..<5, 5..<6], "sessions should split on long gaps")
+    check(SessionMath.sessions(dates: []).isEmpty && SessionMath.sessions(dates: [t0]) == [0..<1], "session edge cases")
+    check(SessionMath.median([3, 1, 2]) == 2 && SessionMath.median([4, 1, 2, 3]) == 2.5 && SessionMath.median([]) == nil, "median")
+
+    // Quiet voice: silent when the focus area was fine or no swing was found, brief when it was off.
+    check(VoiceMode.whenOff.line(for: swing(hips: 3), focus: .earlyExtension) == nil, "a good swing should be silent")
+    let said = VoiceMode.whenOff.line(for: swing(hips: 14), focus: .earlyExtension)
+    print("quiet voice, hips moved: \(said ?? "(silent)")")
+    check(said == "Hips moved toward the ball. 14 percent.", "an off swing should get one short line")
+    check(VoiceMode.whenOff.line(for: SwingMetrics(), focus: .earlyExtension) == nil, "no swing found should be silent")
+    check(VoiceMode.never.line(for: swing(hips: 14), focus: .earlyExtension) == nil, "never means never")
+    check(VoiceMode.always.line(for: swing(hips: 3), focus: .earlyExtension)?.contains("Hips stayed back") == true, "every-swing voice still speaks on good swings")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

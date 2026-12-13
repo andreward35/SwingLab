@@ -25,7 +25,7 @@ jobs:
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
             SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift \
-            SwingLab/Models/Focus.swift SwingLab/Models/AccessRules.swift SwingLabWatch/WristSwingDetector.swift \
+            SwingLab/Models/Focus.swift SwingLab/Models/Session.swift SwingLab/Models/AccessRules.swift SwingLabWatch/WristSwingDetector.swift \
             Tools/swifttest/main.swift
           /tmp/swingtests
 
@@ -85,6 +85,7 @@ jobs:
           shot 06-dark-theme-swings -startTab 0 -appTheme dark
           shot 07-dark-theme-detail -openFirst YES -appTheme dark
           shot 09-membership -showAccess YES -fakeUsed 3
+          shot 10-session-summary -demoSwings YES -showSession YES -startTab 0
           echo "===== CRASH REPORTS ====="
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
           for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done

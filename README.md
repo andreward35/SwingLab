@@ -86,7 +86,7 @@ filter (arXiv 2012.09393).
 ## Added in version 5: hands-free at the range
 
 - **Spoken scorecard.** After each swing the phone says the verdict on what you're working
-  on, then at most one other thing that's off. Turn it off with "Speak results".
+  on, then at most one other thing that's off. "Speak results" chooses between never, only when something's off (the default) and after every swing.
 - **Focus.** "Working on" sets the area the scorecard and voice lead with. Automatic picks
   the fault flagged most often in your last ten swings.
 - **Setup checks.** Range mode shows Body, Steady, Light and Sound ticks and tells you what
@@ -166,3 +166,17 @@ Limits worth knowing: this is a 2D estimate from one camera, the thresholds in `
 are rules of thumb you can edit, and it tracks your body, not the club or ball. Slow-motion
 clips stretch the seconds shown but leave the tempo ratio intact, as long as the whole swing
 is inside the slowed section.
+
+## Version 6: quiet sessions, session summary, your own baseline
+
+- **Quiet results in range mode** (on by default). After a swing you get one line you can read
+  from where you stand (verdict, number, and how it compares with your usual). It fades after
+  eight seconds and no replay starts unless you tap it.
+- **Voice only when something's off.** Silence means the thing you're working on was fine.
+- **Session summary.** Closing a range session shows what kept happening across all its swings.
+  A fault counts as repeating when it shows in at least half the swings (and at least two, or
+  three in sessions of six or more), so one bad swing isn't treated as a pattern. Numbers are the
+  middle swing of the session. The last session also appears on the Trends tab.
+- **Personal baseline.** Once you have five measured swings, results say whether a swing was
+  better than, about, or worse than your own usual, from your last 30 swings. Tempo is compared
+  with your own usual tempo rather than 3 : 1.

@@ -147,7 +147,9 @@ struct LibraryView: View {
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
     @AppStorage("appTheme") private var theme = "system"
     @AppStorage("focusArea") private var focusRaw = FocusArea.auto.rawValue
-    @AppStorage("speakResults") private var speakResults = true
+    @AppStorage("voiceMode") private var voiceRaw = VoiceMode.whenOff.rawValue
+    @AppStorage("rangeCompact") private var rangeCompact = true
+    @State private var showSession = UserDefaults.standard.bool(forKey: "showSession")
     @AppStorage("rangeOnlyShots") private var onlyShots = false
 
     private var sessions: [(day: Date, swings: [Swing])] {
@@ -165,7 +167,10 @@ struct LibraryView: View {
                     Picker("Working on", selection: $focusRaw) {
                         ForEach(FocusArea.allCases) { Text($0.title).tag($0.rawValue) }
                     }
-                    Toggle("Speak results after each swing", isOn: $speakResults)
+                    Picker("Speak results", selection: $voiceRaw) {
+                        ForEach(VoiceMode.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    Toggle("Quiet results in range mode", isOn: $rangeCompact)
                     Toggle("Keep real shots only (skip practice swings)", isOn: $onlyShots)
                     Toggle("Left-handed", isOn: $leftHanded)
                     Picker("Camera angle", selection: $cameraAngle) {
@@ -273,6 +278,12 @@ struct LibraryView: View {
                 // Launch argument used by the automated screenshot run: -openFirst YES.
                 if UserDefaults.standard.bool(forKey: "openFirst"), path.isEmpty, let first = swings.first {
                     path = [first]
+                }
+            }
+            .sheet(isPresented: $showSession) {
+                // Launch argument used by the automated screenshot run: -showSession YES.
+                if let latest = SessionSummary.latest(in: Array(swings.reversed())) {
+                    SessionSummarySheet(summary: latest.summary) { showSession = false }
                 }
             }
             .sheet(isPresented: $showAccess) {

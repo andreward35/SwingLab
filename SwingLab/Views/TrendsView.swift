@@ -97,6 +97,11 @@ struct TrendsView: View {
                     }
                 }
 
+                if let latest = SessionSummary.latest(in: swings), latest.summary.measuredCount >= 2 {
+                    SessionSummaryContent(summary: latest.summary,
+                                          title: "Last session, \(latest.date.formatted(date: .abbreviated, time: .omitted))")
+                }
+
                 Section(metric.title) {
                     if points.count < 2 {
                         Text("Import a few more swings to see a trend.")
