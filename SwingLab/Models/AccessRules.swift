@@ -25,6 +25,44 @@ enum AccessRules {
         return calendar.date(byAdding: .month, value: 1, to: start) ?? date
     }
 
+    /// The first day of the month after a "2026-12" style key.
+    static func resetDate(afterMonth key: String, calendar: Calendar = .current) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2, let start = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 1)) else { return nil }
+        return calendar.date(byAdding: .month, value: 1, to: start)
+    }
+
+    // MARK: Guarding against a changed clock
+    //
+    // The phone's own clock can be set to anything, so it is never allowed to start a new month.
+    // The allowance belongs to the "confirmed month", and that only moves forward when the app
+    // has seen the real date from the internet.
+
+    /// First run: start from the phone's month, provisionally, until an online check confirms it.
+    static func begin(_ clock: inout ClockGuard, now: Date, calendar: Calendar = .current) {
+        if clock.confirmedMonth.isEmpty { clock.confirmedMonth = monthKey(now, calendar: calendar) }
+    }
+
+    /// True when the phone says a new month has started but the app hasn't confirmed it online yet.
+    static func awaitingOnlineCheck(_ clock: ClockGuard, now: Date, calendar: Calendar = .current) -> Bool {
+        monthKey(now, calendar: calendar) > clock.confirmedMonth
+    }
+
+    /// Apply the real date from the internet.
+    static func confirm(_ clock: inout ClockGuard, usage: inout UsageRecord, networkNow: Date,
+                        calendar: Calendar = .current) {
+        let real = monthKey(networkNow, calendar: calendar)
+        if real > clock.confirmedMonth {
+            clock.confirmedMonth = real             // a genuine new month: the count starts again
+        } else if real < clock.confirmedMonth, !clock.confirmedOnline {
+            // The app was first opened with the clock set ahead. Move back to the real month
+            // and bring the count along, so the false start earns nothing.
+            if usage.month == clock.confirmedMonth { usage.month = real }
+            clock.confirmedMonth = real
+        }
+        clock.confirmedOnline = true
+    }
+
     private static let alphabet = Array("ABCDEFGHJKMNPQRSTVWXYZ23456789")   // no look-alikes
 
     static func makeDeviceCode() -> String {
@@ -62,6 +100,12 @@ enum AccessRules {
               let signature = decodeBase64URL(invite), signature.count == 64 else { return false }
         return key.isValidSignature(signature, for: message(for: deviceCode))
     }
+}
+
+/// Which month the free allowance currently belongs to, and whether that has been checked online.
+struct ClockGuard: Codable, Equatable {
+    var confirmedMonth = ""
+    var confirmedOnline = false
 }
 
 /// How many analyses have been used in which month.

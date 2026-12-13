@@ -51,6 +51,7 @@ struct RootView: View {
         .tint(accent)
         .task {
             PhoneWatchLink.shared.activate()
+            await AccessStore.shared.checkDateOnline()
             if UserDefaults.standard.bool(forKey: "demoSwings") {
                 DemoData.seedIfEmpty(context)
             }

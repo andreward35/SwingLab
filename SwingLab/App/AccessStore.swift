@@ -48,6 +48,7 @@ final class AccessStore {
     private(set) var deviceCode: String
     private(set) var invited = false
     private(set) var usage = UsageRecord()
+    private(set) var clock = ClockGuard()
 
     private init() {
         if let data = SecureStore.read("deviceCode"), let code = String(data: data, encoding: .utf8), code.count == 8 {
@@ -59,30 +60,45 @@ final class AccessStore {
         if let data = SecureStore.read("usage"), let saved = try? JSONDecoder().decode(UsageRecord.self, from: data) {
             usage = saved
         }
+        if let data = SecureStore.read("clock"), let saved = try? JSONDecoder().decode(ClockGuard.self, from: data) {
+            clock = saved
+        }
+        AccessRules.begin(&clock, now: Date())
+        save()
         if let data = SecureStore.read("invite"), let code = String(data: data, encoding: .utf8) {
             invited = AccessRules.isValid(invite: code, deviceCode: deviceCode)
         }
         // Used only by the automated screenshot run: -fakeUsed N pretends N free analyses are gone.
         let fake = UserDefaults.standard.integer(forKey: "fakeUsed")
-        if fake > 0 { usage = UsageRecord(month: AccessRules.monthKey(Date()), count: fake) }
+        if fake > 0 { usage = UsageRecord(month: clock.confirmedMonth, count: fake) }
     }
 
-    var usedThisMonth: Int { usage.used(in: AccessRules.monthKey(Date())) }
+    private func save() {
+        if let data = try? JSONEncoder().encode(usage) { SecureStore.write("usage", data) }
+        if let data = try? JSONEncoder().encode(clock) { SecureStore.write("clock", data) }
+    }
+
+    var usedThisMonth: Int { usage.used(in: clock.confirmedMonth) }
     var remaining: Int { max(0, AccessRules.freeAnalysesPerMonth - usedThisMonth) }
     var canAnalyse: Bool { invited || remaining > 0 }
-    var resetDate: Date { AccessRules.nextReset(after: Date()) }
+    /// The phone says it's a new month, but that hasn't been confirmed online.
+    var awaitingOnlineCheck: Bool { AccessRules.awaitingOnlineCheck(clock, now: Date()) }
 
     var statusLine: String {
         if invited { return "Invited member · unlimited analyses" }
-        if remaining == 0 { return "Free analyses used · more on \(resetDate.formatted(date: .abbreviated, time: .omitted))" }
+        if remaining == 0 {
+            if awaitingOnlineCheck { return "Free analyses used · go online once to start the new month" }
+            let reset = AccessRules.resetDate(afterMonth: clock.confirmedMonth)
+            return "Free analyses used · more on \(reset?.formatted(date: .abbreviated, time: .omitted) ?? "the 1st")"
+        }
         return "\(remaining) of \(AccessRules.freeAnalysesPerMonth) free analyses left this month"
     }
 
     /// Call once for each swing that was actually measured.
     func recordAnalysis() {
         guard !invited else { return }
-        usage.add(in: AccessRules.monthKey(Date()))
-        if let data = try? JSONEncoder().encode(usage) { SecureStore.write("usage", data) }
+        usage.add(in: clock.confirmedMonth)
+        save()
     }
 
     /// Accepts an invite code if it was made for this phone.
@@ -92,6 +108,31 @@ final class AccessStore {
         SecureStore.write("invite", Data(trimmed.utf8))
         invited = true
         return true
+    }
+
+    /// Asks the internet what the date really is. A new month's allowance only starts after this succeeds.
+    func checkDateOnline() async {
+        guard !invited else { return }
+        guard let real = await NetworkClock.now() else { return }
+        AccessRules.confirm(&clock, usage: &usage, networkNow: real)
+        save()
+    }
+}
+
+/// The real date, read from the "Date" header a web server sends with every reply.
+enum NetworkClock {
+    static func now() async -> Date? {
+        guard let url = URL(string: "https://www.apple.com/") else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
+        request.httpMethod = "HEAD"
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              let header = http.value(forHTTPHeaderField: "Date") else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: header)
     }
 }
 
@@ -160,6 +201,7 @@ struct AccessSheet: View {
             }
             .navigationTitle("Membership")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await access.checkDateOnline() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }

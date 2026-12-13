@@ -43,6 +43,11 @@ final class SwingImporter {
             let swing = Swing(club: club, videoFileName: fileName, isLeftHanded: leftHanded,
                               cameraAngle: faceOn ? "faceOn" : "dtl")
             context.insert(swing)
+            // If the allowance is used up but the phone says a new month has begun, confirm that online first.
+            if !AccessStore.shared.canAnalyse, AccessStore.shared.awaitingOnlineCheck {
+                status = "Checking the date…"
+                await AccessStore.shared.checkDateOnline()
+            }
             if AccessStore.shared.canAnalyse {
                 try await runAnalysis(swing)
             }

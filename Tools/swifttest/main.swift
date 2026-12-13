@@ -322,6 +322,38 @@ do {
     check(usage == UsageRecord(month: "2027-01", count: 1), "January should start again from one")
     check(AccessRules.nextReset(after: december, calendar: calendar) == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!, "reset should be the first of next month")
     print("right phone accepted; wrong phone, wrong signer, altered and junk codes refused; monthly count resets")
+
+    // Clock tampering. The allowance must only refill when the real date has been seen online.
+    func day(_ y: Int, _ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
+    func used(_ c: ClockGuard, _ u: UsageRecord) -> Int { u.used(in: c.confirmedMonth) }
+
+    var clock = ClockGuard()
+    var count = UsageRecord()
+    AccessRules.begin(&clock, now: day(2026, 12, 13), calendar: calendar)
+    for _ in 0..<3 { count.add(in: clock.confirmedMonth) }
+    check(used(clock, count) == 3, "three used in December")
+    // Cheat 1: set the phone's date forward a month, stay offline.
+    check(AccessRules.awaitingOnlineCheck(clock, now: day(2027, 1, 20), calendar: calendar), "a later phone date should ask for an online check")
+    check(used(clock, count) == 3, "setting the phone's date forward must not refill the allowance")
+    // Cheat 2: go online while the phone's date is wrong. The internet still says December.
+    AccessRules.confirm(&clock, usage: &count, networkNow: day(2026, 12, 14), calendar: calendar)
+    check(used(clock, count) == 3, "an online check in the same real month must not refill the allowance")
+    // Honest: the real new month arrives and the app sees it online.
+    AccessRules.confirm(&clock, usage: &count, networkNow: day(2027, 1, 2), calendar: calendar)
+    check(used(clock, count) == 0 && clock.confirmedMonth == "2027-01", "a real new month, confirmed online, refills the allowance")
+    // Cheat 3: an older date from the network can't wind the month back once confirmed.
+    count.add(in: clock.confirmedMonth)
+    AccessRules.confirm(&clock, usage: &count, networkNow: day(2026, 11, 5), calendar: calendar)
+    check(clock.confirmedMonth == "2027-01" && used(clock, count) == 1, "the confirmed month must never go backwards")
+    // Cheat 4: first open the app offline with the clock set far ahead, use it up, then go online.
+    var early = ClockGuard()
+    var earlyCount = UsageRecord()
+    AccessRules.begin(&early, now: day(2027, 6, 1), calendar: calendar)
+    for _ in 0..<3 { earlyCount.add(in: early.confirmedMonth) }
+    AccessRules.confirm(&early, usage: &earlyCount, networkNow: day(2026, 12, 13), calendar: calendar)
+    check(early.confirmedMonth == "2026-12" && used(early, earlyCount) == 3, "a false start with the clock ahead must not earn a second allowance")
+    check(AccessRules.resetDate(afterMonth: "2026-12", calendar: calendar) == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!, "reset date from a month key")
+    print("clock tricks: date set forward, wrong date online, date wound back and a false start all leave the count unchanged; a real new month refills it")
 }
 
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
