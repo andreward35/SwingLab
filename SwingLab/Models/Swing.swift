@@ -80,7 +80,9 @@ enum VideoStore {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = docs.appendingPathComponent("Videos", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            // Encrypted with the phone's passcode: unreadable while the phone is locked.
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                     attributes: [.protectionKey: FileProtectionType.complete])
         }
         return dir
     }
@@ -95,7 +97,20 @@ enum VideoStore {
         let name = UUID().uuidString + "." + ext
         try FileManager.default.copyItem(at: temp, to: url(for: name))
         try? FileManager.default.removeItem(at: temp)
+        protect(name)
         return name
+    }
+
+    static func protect(_ fileName: String) {
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url(for: fileName).path)
+    }
+
+    /// Removes every stored video. Returns how many files were removed.
+    @discardableResult
+    static func deleteAll() -> Int {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files { try? FileManager.default.removeItem(at: file) }
+        return files.count
     }
 
     static func delete(_ fileName: String) {

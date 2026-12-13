@@ -184,3 +184,14 @@ is inside the slowed section.
   range mode, every swing gets a spoken verdict and one pointer for the next swing, heard only by
   you. It follows measuring, so it arrives a few seconds after the swing. Without headphones the
   "Speak results" setting applies.
+
+## Privacy
+
+- Video, sound and measurements stay on the phone. There is no server, account, analytics or ads.
+- The only internet request is a date check to apple.com for the monthly allowance. The cloud
+  build fails if any other network code or address appears in the app ("Privacy check" step).
+- Saved clips use iOS's strongest file protection (unreadable while the phone is locked).
+- Sound is removed from each clip after it has been measured, unless "Keep sound in saved clips"
+  is turned on under Privacy and your data.
+- "Delete all swings and videos" is on the same screen.
+- Both apps ship a privacy manifest (PrivacyInfo.xcprivacy) declaring no tracking and no collected data.

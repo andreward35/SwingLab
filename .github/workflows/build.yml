@@ -45,6 +45,17 @@ jobs:
           grep -E "BUILD (SUCCEEDED|FAILED)" build.log || true
           exit $status
 
+      - name: Privacy check (the app may only contact apple.com, and only from one file)
+        if: always()
+        run: |
+          bad=$(grep -rnE "URLSession|URLRequest|NWConnection|NWPathMonitor|WKWebView|SFSafariViewController|CFSocket|https?://" SwingLab SwingLabWatch --include='*.swift' | grep -v "^SwingLab/App/AccessStore.swift:" || true)
+          hosts=$(grep -ohE "https?://[A-Za-z0-9./-]+" SwingLab/App/AccessStore.swift | sort -u)
+          echo "network code outside AccessStore.swift: ${bad:-none}"
+          echo "hosts contacted: $hosts"
+          for f in SwingLab/PrivacyInfo.xcprivacy SwingLabWatch/PrivacyInfo.xcprivacy; do plutil -lint "$f"; done
+          if [ -n "$bad" ] || [ "$hosts" != "https://www.apple.com/" ]; then echo "PRIVACY CHECK: FAILED"; exit 1; fi
+          echo "PRIVACY CHECK: passed"
+
       - name: Launch in an iPhone simulator and take screenshots
         if: always()
         run: |
@@ -86,6 +97,7 @@ jobs:
           shot 07-dark-theme-detail -openFirst YES -appTheme dark
           shot 09-membership -showAccess YES -fakeUsed 3
           shot 10-session-summary -demoSwings YES -showSession YES -startTab 0
+          shot 11-privacy -demoSwings YES -showPrivacy YES -startTab 0
           echo "===== CRASH REPORTS ====="
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
           for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done

@@ -266,8 +266,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
-				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab records your swing so it can analyze it.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab uses the microphone when you record a voice-over on a swing.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab films your swing and measures it on this iPhone. Video never leaves your phone unless you share it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab listens for the club striking the ball to time impact, and records your voice when you add a voice-over. Sound stays on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -293,8 +293,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
-				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab records your swing so it can analyze it.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab uses the microphone when you record a voice-over on a swing.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab films your swing and measures it on this iPhone. Video never leaves your phone unless you share it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab listens for the club striking the ball to time impact, and records your voice when you add a voice-over. Sound stays on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

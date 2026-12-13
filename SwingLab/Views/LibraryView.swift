@@ -125,6 +125,13 @@ final class SwingImporter {
         metrics.ballStruck = ballStruck
         swing.metricsData = try JSONEncoder().encode(metrics)
 
+        // The sound has done its job (timing impact). Unless asked to keep it, drop it from the saved
+        // clip, so nearby conversations aren't stored. If that fails the clip is left as it was.
+        if !UserDefaults.standard.bool(forKey: "keepClipSound") {
+            status = "Removing sound…"
+            await SoundRemover.strip(fileName: swing.videoFileName)
+        }
+
         // A free analysis is only used up when a swing was actually found and measured.
         if metrics.impactTime != nil { AccessStore.shared.recordAnalysis() }
     }
@@ -151,6 +158,7 @@ struct LibraryView: View {
     @AppStorage("rangeCompact") private var rangeCompact = true
     @AppStorage("headphoneCoach") private var headphoneCoach = true
     @State private var showSession = UserDefaults.standard.bool(forKey: "showSession")
+    @State private var showPrivacy = UserDefaults.standard.bool(forKey: "showPrivacy")
     @AppStorage("rangeOnlyShots") private var onlyShots = false
 
     private var sessions: [(day: Date, swings: [Swing])] {
@@ -216,6 +224,14 @@ struct LibraryView: View {
                         }
                     }
                     .foregroundStyle(.primary)
+                }
+
+                Section {
+                    NavigationLink {
+                        PrivacyView()
+                    } label: {
+                        Label("Privacy and your data", systemImage: "hand.raised.fill")
+                    }
                 }
 
                 Section("Appearance") {
@@ -287,6 +303,10 @@ struct LibraryView: View {
                 if let latest = SessionSummary.latest(in: Array(swings.reversed())) {
                     SessionSummarySheet(summary: latest.summary) { showSession = false }
                 }
+            }
+            .sheet(isPresented: $showPrivacy) {
+                // Launch argument used by the automated screenshot run: -showPrivacy YES.
+                NavigationStack { PrivacyView() }
             }
             .sheet(isPresented: $showAccess) {
                 AccessSheet()
