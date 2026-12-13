@@ -50,6 +50,8 @@ jobs:
         run: |
           APP=build/dd/Build/Products/Debug-iphonesimulator/SwingLab.app
           ls "$APP/Watch" || echo "no embedded watch app"
+          if ls "$APP"/AppIcon*.png >/dev/null 2>&1 && plutil -p "$APP/Info.plist" | grep -q CFBundleIconName; then echo "APP ICON: present"; else echo "APP ICON: MISSING"; fi
+          if plutil -p "$APP/Watch/SwingLabWatch.app/Info.plist" | grep -q CFBundleIcon; then echo "WATCH ICON: present"; else echo "WATCH ICON: MISSING"; fi
           BUNDLE=com.example.SwingLab
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
