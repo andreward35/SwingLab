@@ -180,3 +180,7 @@ is inside the slowed section.
 - **Personal baseline.** Once you have five measured swings, results say whether a swing was
   better than, about, or worse than your own usual, from your last 30 swings. Tempo is compared
   with your own usual tempo rather than 3 : 1.
+- **Headphone coaching** (on by default). When wired or Bluetooth headphones are connected in
+  range mode, every swing gets a spoken verdict and one pointer for the next swing, heard only by
+  you. It follows measuring, so it arrives a few seconds after the swing. Without headphones the
+  "Speak results" setting applies.

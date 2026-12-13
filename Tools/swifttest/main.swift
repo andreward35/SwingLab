@@ -433,6 +433,27 @@ do {
     check(VoiceMode.whenOff.line(for: SwingMetrics(), focus: .earlyExtension) == nil, "no swing found should be silent")
     check(VoiceMode.never.line(for: swing(hips: 14), focus: .earlyExtension) == nil, "never means never")
     check(VoiceMode.always.line(for: swing(hips: 3), focus: .earlyExtension)?.contains("Hips stayed back") == true, "every-swing voice still speaks on good swings")
+
+    // Headphone coaching: a verdict and one pointer after every swing.
+    let off = Coaching.line(for: swing(hips: 14), focus: .earlyExtension)
+    let fine = Coaching.line(for: swing(hips: 3), focus: .earlyExtension)
+    let fineButHead = Coaching.line(for: swing(hips: 3, head: 30), focus: .earlyExtension)
+    let progress = Coaching.line(for: swing(hips: 8), focus: .earlyExtension, baseline: baseline)
+    print("headphones, hips moved:   \(off)")
+    print("headphones, clean swing:  \(fine)")
+    print("headphones, head moved:   \(fineButHead)")
+    print("headphones, improving:    \(progress)")
+    check(off == "Hips moved toward the ball, 14 percent. Next swing, keep your backside back through the ball.", "an off swing gets the verdict and one pointer")
+    check(fine == "Good. Hips stayed back. Same again.", "a clean swing gets a short confirmation")
+    check(fineButHead == "Good. Hips stayed back. Watch this: head moved a lot.", "a clean focus area with another fault mentions that fault")
+    check(progress.contains("Still better than your usual."), "an off swing that beats the golfer's usual should say so")
+    check(Coaching.line(for: SwingMetrics(), focus: .earlyExtension) == "Didn't catch a full swing.", "no swing found")
+    check(Coaching.line(for: swing(hips: 3, struck: false), focus: .earlyExtension).hasPrefix("Practice swing."), "practice swings are named")
+    check(Coaching.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo).contains("take the club back slower"), "a quick backswing gets the slow-down pointer")
+    check(Coaching.line(for: swing(hips: 3), focus: .sway) == "Swing saved.", "no reading for the focus area and nothing else wrong")
+    for area in FocusArea.measured {
+        check(Coaching.line(for: swing(hips: 14, posture: -12, head: 30, tempo: 2.0), focus: area).split(separator: " ").count <= 22, "\(area.rawValue): coaching line should stay short")
+    }
 }
 
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")

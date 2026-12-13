@@ -448,6 +448,9 @@ struct RangeModeView: View {
     @AppStorage("voiceMode") private var voiceRaw = VoiceMode.whenOff.rawValue
     /// Quiet results: a small line that fades by itself, instead of a card with a looping replay.
     @AppStorage("rangeCompact") private var compact = true
+    /// With headphones in, feedback is private, so every swing gets a spoken verdict and one pointer.
+    @AppStorage("headphoneCoach") private var headphoneCoach = true
+    @State private var headphones = false
     @AppStorage("rangeOnlyShots") private var onlyShots = false
     @Query(sort: \Swing.date, order: .reverse) private var history: [Swing]
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
@@ -517,6 +520,14 @@ struct RangeModeView: View {
             baseline = PersonalBaseline.make(from: history.prefix(PersonalBaseline.window).compactMap { $0.metrics })
             session.onClip = { url in enqueue(url) }
             session.start(targetFPS: fps)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+            headphones = Speaker.headphonesConnected
+        }
+        .task {
+            // The audio route settles a moment after the camera starts.
+            try? await Task.sleep(for: .seconds(1))
+            headphones = Speaker.headphonesConnected
         }
         .sheet(isPresented: $showSummary, onDismiss: { dismiss() }) {
             SessionSummarySheet(summary: SessionSummary.make(swings: sessionMetrics, baseline: baseline)) {
@@ -678,9 +689,15 @@ struct RangeModeView: View {
         let chosen = FocusArea(rawValue: focusRaw) ?? .auto
         let recent = history.prefix(10).compactMap { $0.metrics }
         cardFocus = chosen.resolved(recent: recent)
+        headphones = Speaker.headphonesConnected
+        let coaching = headphoneCoach && headphones
         if let m = swing.metrics {
-            if let line = voice.line(for: m, focus: cardFocus) { speaker.say(line) }
-        } else if voice != .never, swing.poseData == nil, !saidLimit {
+            if coaching {
+                speaker.say(Coaching.line(for: m, focus: cardFocus, baseline: baseline))
+            } else if let line = voice.line(for: m, focus: cardFocus) {
+                speaker.say(line)
+            }
+        } else if coaching || voice != .never, swing.poseData == nil, !saidLimit {
             // Said once a session, not after every swing.
             saidLimit = true
             speaker.say("Saved for replay. Free analyses are used up this month.")
@@ -718,6 +735,12 @@ struct RangeModeView: View {
                 checkChip("Steady", session.steady)
                 checkChip("Light", session.lightOK)
                 checkChip("Sound", session.micOn)
+                if headphones, headphoneCoach {
+                    Label("Coaching", systemImage: "headphones")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
                 Spacer()
             }
             if let first = problems.first {
@@ -867,6 +890,12 @@ struct RangeModeView: View {
 @MainActor
 final class Speaker {
     private let synthesizer = AVSpeechSynthesizer()
+
+    /// True when sound is going to wired or Bluetooth headphones rather than the phone's speaker.
+    static var headphonesConnected: Bool {
+        let personal: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { personal.contains($0.portType) }
+    }
 
     func say(_ text: String) {
         guard !text.isEmpty else { return }

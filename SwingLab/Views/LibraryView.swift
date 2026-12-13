@@ -149,6 +149,7 @@ struct LibraryView: View {
     @AppStorage("focusArea") private var focusRaw = FocusArea.auto.rawValue
     @AppStorage("voiceMode") private var voiceRaw = VoiceMode.whenOff.rawValue
     @AppStorage("rangeCompact") private var rangeCompact = true
+    @AppStorage("headphoneCoach") private var headphoneCoach = true
     @State private var showSession = UserDefaults.standard.bool(forKey: "showSession")
     @AppStorage("rangeOnlyShots") private var onlyShots = false
 
@@ -171,6 +172,7 @@ struct LibraryView: View {
                         ForEach(VoiceMode.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     Toggle("Quiet results in range mode", isOn: $rangeCompact)
+                    Toggle("Coach me through headphones", isOn: $headphoneCoach)
                     Toggle("Keep real shots only (skip practice swings)", isOn: $onlyShots)
                     Toggle("Left-handed", isOn: $leftHanded)
                     Picker("Camera angle", selection: $cameraAngle) {

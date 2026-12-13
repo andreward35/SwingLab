@@ -287,3 +287,53 @@ enum VoiceMode: String, CaseIterable, Identifiable {
         }
     }
 }
+
+/// Spoken coaching for headphones: private, so it can talk after every swing and add one pointer.
+enum Coaching {
+    /// One thought to take into the next swing.
+    static func cue(_ area: FocusArea, _ m: SwingMetrics) -> String? {
+        switch area {
+        case .auto: return nil
+        case .earlyExtension: return "Next swing, keep your backside back through the ball."
+        case .posture: return "Next swing, keep your chest down through the ball."
+        case .head: return "Next swing, keep your eyes on the back of the ball."
+        case .tempo:
+            guard let t = m.tempoRatio else { return nil }
+            return t < 2.4 ? "Next swing, take the club back slower." : "Next swing, keep the backswing moving."
+        case .sway: return "Next swing, turn around your trail hip instead of sliding."
+        case .clubPlane: return "Next swing, let your hands drop before you turn."
+        }
+    }
+
+    /// The verdict on what you're working on, then a single pointer. Short enough to hear while you tee up the next ball.
+    static func line(for m: SwingMetrics, focus: FocusArea, baseline: PersonalBaseline? = nil) -> String {
+        guard m.tempoRatio != nil else { return "Didn't catch a full swing." }
+        var parts: [String] = []
+        if m.ballStruck == false { parts.append("Practice swing.") }
+        let others = FocusArea.measured.filter { $0 != focus }.compactMap { area in area.row(m).map { (area, $0) } }
+        guard let row = focus.row(m) else {
+            // No reading for the focus area on this swing: mention the worst other thing, if any.
+            if let (area, other) = others.first(where: { $0.1.severity == .fault }) {
+                parts.append("\(other.headline).")
+                if let cue = cue(area, m) { parts.append(cue) }
+            } else {
+                parts.append("Swing saved.")
+            }
+            return parts.joined(separator: " ")
+        }
+        if row.severity == .good {
+            parts.append("Good. \(row.headline).")
+            if baseline?.standing(focus, m) == .better { parts.append("Better than your usual.") }
+            if let (_, other) = others.first(where: { $0.1.severity == .fault }) {
+                parts.append("Watch this: \(other.headline.lowercased()).")
+            } else {
+                parts.append("Same again.")
+            }
+        } else {
+            parts.append("\(row.headline), \(row.spokenValue).")
+            if baseline?.standing(focus, m) == .better { parts.append("Still better than your usual.") }
+            if let cue = cue(focus, m) { parts.append(cue) }
+        }
+        return parts.joined(separator: " ")
+    }
+}
