@@ -191,6 +191,55 @@ Forward bend depends on the club: about 28° with a driver and 34° with an iron
   bend, 2.5° for posture change and 4% for hips and head. Differences smaller than that between
   two swings are noise.
 
+### How big a fault has to be before the app says so
+
+Every reference swing is a good one, so none of them shows whether the app would notice a bad
+one. The nearest test without amateur video: take each professional's tracked swing, add a
+fault of known size to the joints (the pelvis moved toward the ball through the downswing, the
+chest turned upright about the hips, and so on) and run the same analysis again. Sizes are % of
+torso length (shoulders to hips, about half a metre, so 10% is about 5 cm) or degrees.
+
+| Fault added to a professional's swing | The reading moves by | Remarked on in half the swings at | In nine of ten at |
+|---|---|---|---|
+| Hips toward the ball by impact (early extension) | 96% of what was added | 11% (6 cm) | 22% (11 cm) |
+| Standing up out of posture by impact | 95% | 9 degrees | 17 degrees |
+| Hips sliding away from the target going back (sway, face-on) | 97% | 12% (6 cm) | 24% (12 cm) |
+| Hips left behind at impact (hanging back, face-on) | 95% | 16% (8 cm) | 26% (13 cm) |
+| Hands outside their backswing path coming down (over the top) | 87% | 36% (18 cm) | 60% (30 cm) |
+| Head lifting by impact | 95% | 23% (11 cm) | more than 35% |
+| Head moving toward the target by impact (face-on) | 95% | 28% (14 cm) | more than 35% |
+
+Tempo was tested by making the backswing of each real-time swing take longer or shorter, so
+the true ratio is known. Down the line: a true 1.8 to 1 is called "quick" in 93% of swings and
+2.1 in 78%; at the limit itself (2.4) it is a coin toss, as it must be. A true 6.5 to 1 is
+called "slow" in 56% and 7.5 in 73%; the app reads slow backswings about a tenth low.
+
+What this says:
+
+- **The measuring works.** The reading follows the body almost one for one, the swing is still
+  found and timed right with the fault in it, and nothing in the cleaning-up of the tracking
+  smooths a fault away.
+- **Small faults are let through on purpose.** The limits sit at the outer edge of what
+  professionals do, so the fault has to carry the reading from the middle professional to
+  beyond nearly all of them. A fault half that size is remarked on about half the time on any
+  one swing. That is the price of not criticising good swings, and the reason the app compares
+  a swing with the golfer's own usual: a change of a few percent shows there long before it
+  crosses a limit.
+- **The head and the hand path are the blunt ones.** Professionals' heads sink 16% on the way
+  down, so "lifting" is only said when the head finishes higher than it started: the table adds
+  the lift to a head that was sinking. The hand path has no fault level at all (see above).
+- **Which way the golfer faces** used to be read from the hands going back, and three clips of
+  a left-handed professional with a very upright backswing were read as right-handed, which
+  turned his forward bend into "upright at address (-27 degrees)". Down the line it is now read
+  from the lean toward the ball at address (12 degrees or more), with the hands as the fallback.
+  The seven left-handers in the reference set now read left-handed in 26 of 27 clips, and 2 of
+  1,009 clips of everybody else do (both face-on swings that are also mistimed).
+
+What it does not say: a professional's swing with one thing moved is not an amateur's swing,
+where several things are off at once and the tracking may behave differently. And the sizes
+are what the tracker saw, added to what the tracker saw: they say nothing about how well the
+tracker follows a real hip or a real head.
+
 ## Starting from the miss
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and

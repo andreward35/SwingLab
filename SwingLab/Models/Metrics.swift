@@ -46,7 +46,7 @@ struct SwingMetrics: Codable, Sendable {
     var trailKneeFlexAddress: Double?
     var hipLiftPct: Double?             // positive = hips higher at impact than address
 
-    /// Which way the golfer faces, worked out from the backswing direction.
+    /// Which way the golfer faces, worked out from the lean at address or the backswing direction.
     var detectedLeftHanded: Bool?
 
     // Extra checkpoints from the eight-position swing sequence used in research (GolfDB).

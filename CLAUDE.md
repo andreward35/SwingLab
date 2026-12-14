@@ -79,7 +79,11 @@ away" right after a result).
 
 Body tracking and swing timing have been checked on real footage, but only on small broadcast
 clips of professionals. Not checked: amateur swings (so no fault has ever been seen on a real
-swing that has it), phone-quality video, and the club-steepening limit.
+swing that has it), phone-quality video, and the club-steepening limit. The nearest thing: the
+real-swing check adds a fault of known size to each professional's tracked swing and fails if
+the app stops remarking on it (`Bender` in `Tools/baseline/evaluate/main.swift`; sizes and what
+they showed are in `Docs/swing-knowledge.md`, "How big a fault has to be before the app says
+so"). It also checks that the reference set's left-handers read as left-handed.
 
 ## Decisions the owner has made
 

@@ -15,13 +15,14 @@ struct Label {
     var slow: Bool
     var club: String
     var sex: String
+    var player: String
     var events: [Int]
 }
 var labels: [Int: Label] = [:]
 for line in try String(contentsOfFile: args[2], encoding: .utf8).split(separator: "\n").dropFirst() {
     let cells = line.split(separator: "\t").map(String.init)
     guard cells.count >= 7, let id = Int(cells[0]) else { continue }
-    labels[id] = Label(view: cells[1], slow: cells[2] == "1", club: cells[3], sex: cells[4],
+    labels[id] = Label(view: cells[1], slow: cells[2] == "1", club: cells[3], sex: cells[4], player: cells[5],
                        events: cells[6].split(separator: ",").compactMap { Int($0) })
 }
 
@@ -101,12 +102,79 @@ struct Followed {
     }
 }
 
+/// Bends a tracked swing by a known amount, to see whether the analysis notices: every reference
+/// swing is a good one, so this is the nearest thing to a fault that can be tested without
+/// amateur video. Sizes are in % of torso length, or degrees for standing up.
+struct Bender {
+    var frames: [PoseFrame]
+    var aspect: Double
+    var torso: Double           // shoulders to hips, in picture heights
+    var toward: Double          // +1 when the ball (down the line) or the target (face-on) is to the right
+    var address: Double, top: Double, impact: Double    // the hand-marked moments, seconds
+
+    static let pelvis: [Joint] = [.leftHip, .rightHip, .root]
+    static let knees: [Joint] = [.leftKnee, .rightKnee]
+    static let chest: [Joint] = [.leftShoulder, .rightShoulder, .neck, .nose]
+    static let elbows: [Joint] = [.leftElbow, .rightElbow]
+
+    private func eased(_ u: Double) -> Double {
+        let x = max(0, min(1, u))
+        return x * x * (3 - 2 * x)
+    }
+
+    private func slide(_ frame: inout PoseFrame, _ names: [Joint], by percent: Double) {
+        for name in names {
+            guard var p = frame.joints[name.rawValue] else { continue }
+            p.x += percent / 100 * torso * toward / aspect
+            frame.joints[name.rawValue] = p
+        }
+    }
+
+    func bent(_ fault: String, by size: Double) -> [PoseFrame] {
+        frames.map { original in
+            var frame = original
+            let down = eased((frame.t - top) / (impact - top))                  // 0 at the top, 1 from impact on
+            let back = frame.t <= top ? eased((frame.t - address) / (top - address)) : 1 - down     // 1 at the top only
+            switch fault {
+            case "hipsToBall":      // early extension: the pelvis moves toward the ball coming down
+                slide(&frame, Self.pelvis, by: size * down)
+                slide(&frame, Self.knees, by: size * down / 2)
+            case "standUp":         // chest and head turn upright about the hips coming down
+                let hips = [Joint.leftHip, .rightHip].compactMap { frame.joints[$0.rawValue] }
+                guard !hips.isEmpty else { break }
+                let hx = hips.map { $0.x }.reduce(0, +) / Double(hips.count) * aspect
+                let hy = hips.map { $0.y }.reduce(0, +) / Double(hips.count)
+                let angle = -size * down * toward * .pi / 180
+                for (names, share) in [(Self.chest, 1.0), (Self.elbows, 0.5)] {
+                    for name in names {
+                        guard let p = frame.joints[name.rawValue] else { continue }
+                        let x = p.x * aspect - hx, y = p.y - hy
+                        let nx = x * cos(angle) - y * sin(angle), ny = x * sin(angle) + y * cos(angle)
+                        frame.joints[name.rawValue] = JointPoint(x: (hx + x + (nx - x) * share) / aspect,
+                                                                 y: hy + y + (ny - y) * share, c: p.c)
+                    }
+                }
+            case "sway":            // face-on: the pelvis slides away from the target going back
+                slide(&frame, Self.pelvis, by: -size * back)
+                slide(&frame, Self.knees, by: -size * back / 2)
+            case "hangBack":        // face-on: the pelvis is left behind at impact
+                slide(&frame, Self.pelvis, by: -size * down)
+                slide(&frame, Self.knees, by: -size * down / 2)
+            default:
+                break
+            }
+            return frame
+        }
+    }
+}
+
 struct Row: Encodable {
     var id: Int
     var view: String
     var slow: Bool
     var club: String
     var sex: String
+    var player: String
     var fps: Double
     var frames: Int             // frames in the clip
     var tracked: Int            // frames where a body was found
@@ -116,6 +184,7 @@ struct Row: Encodable {
     var spotted: [[Double]]?    // swings range mode would have seen: [hands first up, hands back down] in seconds
     var spottedSlower: [[Double]]?  // the same if the swing took half as long again (times in the slowed clip)
     var spottedSparse: [[Double]]?  // the same if the phone only looked ten times a second
+    var bent: [String: [Double]]?   // a fault added on purpose: [its size, what the app read after, what it read before]
     var metrics: SwingMetrics
 }
 
@@ -199,10 +268,30 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     let wrists = frames.filter { $0.point(.leftWrist) != nil || $0.point(.rightWrist) != nil }.count
     let track = PoseTrack(aspect: dump.aspect, frames: frames)
     let metrics = SwingAnalyzer(track: track, leftHanded: false, faceOn: label.view == "face-on").analyze()
-    let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex,
+    // A known fault added to the same swing: does the reading move by that much?
+    var bent: [String: [Double]] = [:]
+    let moments = label.events.map { Double($0) / dump.fps }
+    let lengths = frames.compactMap { frame -> Double? in
+        guard let s = frame.point(.leftShoulder) ?? frame.point(.rightShoulder), let h = frame.point(.leftHip) ?? frame.point(.rightHip) else { return nil }
+        return Double(hypot((s.x - h.x) * dump.aspect, s.y - h.y))
+    }.sorted()
+    if metrics.tempoRatio != nil, let lefty = metrics.detectedLeftHanded, moments.count >= 6, moments[5] > moments[3], moments[3] > moments[0], !lengths.isEmpty {
+        let bender = Bender(frames: frames, aspect: dump.aspect, torso: lengths[lengths.count / 2], toward: lefty ? -1 : 1,
+                            address: moments[0], top: moments[3], impact: moments[5])
+        let faceOn = label.view == "face-on"
+        let trials: [(String, Double, (SwingMetrics) -> Double?)] = faceOn
+            ? [("sway", 25, { $0.swayPct }), ("hangBack", 30, { $0.hipShiftImpactPct })]
+            : [("hipsToBall", 25, { $0.hipDriftPct }), ("standUp", 20, { $0.postureChange })]
+        for (fault, size, reading) in trials {
+            let after = SwingAnalyzer(track: PoseTrack(aspect: dump.aspect, frames: bender.bent(fault, by: size)),
+                                      leftHanded: false, faceOn: faceOn).analyze()
+            if let was = reading(metrics), let now = reading(after) { bent[fault] = [size, now, was] }
+        }
+    }
+    let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex, player: label.player,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
                   labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, spotted: spotted, spottedSlower: spottedSlower, spottedSparse: spottedSparse,
-                  metrics: metrics)
+                  bent: bent.isEmpty ? nil : bent, metrics: metrics)
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
         out += text + "\n"
     }

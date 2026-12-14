@@ -355,6 +355,22 @@ the hands of somebody walking about with a club do. On the first phone session t
 text says how often the body was checked each second; under about twelve matters face-on. The swings still missed are mostly clips
 where the tracker loses the hands at the top for several pictures.
 
+## How big a fault the app notices, measured by adding one
+
+Every reference swing is a good one, so a fault of known size is added to each professional's
+tracked swing and the same analysis is run again (`Bender` in `Tools/baseline/evaluate`). The
+reading follows what was added almost one for one, and the swing is still found and timed
+right. Because the limits sit at the edge of what professionals do, a fault has to be big to be
+remarked on in nine swings of ten: hips about 22% of torso length toward the ball (11 cm),
+standing up 17 degrees, sway 24%, hanging back 26%. Half those sizes are caught about half the
+time on one swing. The table and what follows from it are in `Docs/swing-knowledge.md`, "How
+big a fault has to be before the app says so". Every build now adds four of these faults and
+fails if the app stops remarking on them.
+
+It also turned up a real mistake: three clips of a left-handed professional were read as
+right-handed. Down the line, which way the golfer faces is now read from the lean toward the
+ball at address, and every build checks the reference set's seven left-handers.
+
 ## A dress rehearsal for the owner's own videos
 
 The owner's swing videos go to a private repository, where a job measures them with the app's

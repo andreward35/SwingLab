@@ -24,6 +24,9 @@ struct SwingAnalyzer {
     var steadied = false
 
     /// +1 when the ball is to the right of the golfer on screen (right-hander filmed from behind).
+    /// A forward bend at address of at least this many degrees is taken as showing where the ball is.
+    static let leanThatShowsTheBall = 12.0
+
     private var ballDir: Double { directionOverride ?? (leftHanded ? -1 : 1) }
     private var lefty: Bool { ballDir < 0 }
 
@@ -609,9 +612,21 @@ struct SwingAnalyzer {
             return m
         }
 
-        // Which way is the golfer facing? Going back, the hands always travel away from the ball
-        // (down the line) or away from the target (face-on), so the backswing itself tells us.
-        // This is the "orient by backswing direction" idea from published fault-detection work.
+        // Which way is the golfer facing? Down the line, everybody bends forward toward the ball
+        // at address (the professionals: 20 to 42 degrees), so the lean tells us. It is a steadier
+        // sign than the hands: a very upright backswing leaves the hands almost above where they
+        // started, and three clips of a left-handed professional were read as right-handed.
+        if directionOverride == nil, !faceOn,
+           let s = avg(shoulders, at: ph.takeaway), let h = avg(hips, at: ph.takeaway), h.y > s.y,
+           atan2(abs(Double(s.x - h.x)), Double(h.y - s.y)) * 180 / .pi >= Self.leanThatShowsTheBall {
+            var resolved = self
+            resolved.directionOverride = s.x > h.x ? 1 : -1
+            return resolved.analyze()
+        }
+        // Otherwise (face-on, or filmed from an odd angle): going back, the hands always travel
+        // away from the ball (down the line) or away from the target (face-on), so the backswing
+        // itself tells us. This is the "orient by backswing direction" idea from published
+        // fault-detection work.
         if directionOverride == nil, let a = ph.hands[ph.takeaway], let t = ph.hands[ph.top],
            abs(Double(t.x - a.x)) > 0.25 * L {
             var resolved = self
@@ -678,7 +693,7 @@ struct SwingAnalyzer {
         m.findings = findings(for: m)
         if directionOverride != nil, lefty != leftHanded {
             m.findings.append(Finding(title: "Measured as a \(lefty ? "left" : "right")-handed swing",
-                                      detail: "Your backswing direction shows which way you're facing, so the app used that. The Left-handed switch only matters when the app can't tell.",
+                                      detail: "The way you stand to the ball and take the club back shows which way you're facing, so the app used that. The Left-handed switch only matters when the app can't tell.",
                                       severity: .good))
         }
         return m

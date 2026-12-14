@@ -101,5 +101,45 @@ for what, key, k, by_view in spot_limits:
         print("range mode, %s, %s: %d swings, %d false alarms" % (view, what, len(group), false_alarms))
         check(pct >= caught_min, "range mode would catch the whole swing in %.1f%% (needs %d%%)" % (pct, caught_min))
 
+# Every reference swing is a good one, so nothing above shows the app would notice a bad one. So a
+# fault of known size is added to each tracked swing (Bender in evaluate/main.swift) and the same
+# analysis run again. The reading has to move by about what was added, and a fault this big has to
+# be remarked on in most swings. Sizes are % of torso length (about half a metre), or degrees.
+# fault: (what it is, which way the reading moves, is it remarked on, remarked on in at least %)
+bends = {
+    "hipsToBall": ("hips 25% toward the ball by impact", 1, lambda v: v > 12, 90),
+    "standUp": ("standing up 20 degrees by impact", -1, lambda v: v < -11, 91),
+    "sway": ("hips sliding 25% away from the target going back", 1, lambda v: v > 18, 85),
+    "hangBack": ("hips left 30% behind at impact", -1, lambda v: v < 0, 90),
+}
+for fault, (what, sign, remarked, remarked_min) in bends.items():
+    trials = [r["bent"][fault] for r in rows if r.get("bent") and fault in r["bent"]]
+    if not trials:
+        continue
+    size = trials[0][0]
+    moved = median([sign * (now - was) for _, now, was in trials])
+    seen = 100 * sum(1 for _, now, _ in trials if remarked(now)) / len(trials)
+    already = 100 * sum(1 for _, _, was in trials if remarked(was)) / len(trials)
+    print("added fault, %s: %d swings (remarked on in %.0f%% before anything was added)" % (what, len(trials), already))
+    check(0.9 * size <= moved <= 1.03 * size, "the reading moves by %.1f on the middle swing (%.0f was added)" % (moved, size))
+    check(seen >= remarked_min, "the app remarks on it in %.1f%% of swings (needs %d%%)" % (seen, remarked_min))
+
+# Which way the golfer faces is worked out from the swing itself: down the line from the lean
+# toward the ball at address, face-on from the direction of the backswing. The reference set has
+# seven left-handed professionals; their clips, and nearly nobody else's, should read as left-handed.
+left_handers = {"BUBBA WATSON", "PHIL MICKELSON", "MIKE WEIR", "GREG CHALMERS", "SCOTT LANGLEY",
+                "TED POTTER JR", "TIM WILKINSON"}
+unsure = {"TIM TEBOW"}      # every clip reads left-handed, but not a touring golfer to look up
+sided = [r for r in rows if r.get("player") and r["metrics"].get("detectedLeftHanded") is not None
+         and r["player"].strip() not in unsure]
+if sided:
+    lefties = [r for r in sided if r["player"].strip() in left_handers]
+    others = [r for r in sided if r["player"].strip() not in left_handers]
+    read_left = sum(1 for r in lefties if r["metrics"]["detectedLeftHanded"])
+    wrongly_left = sum(1 for r in others if r["metrics"]["detectedLeftHanded"])
+    print("which way the golfer faces: %d clips of left-handers, %d of everybody else" % (len(lefties), len(others)))
+    check(read_left >= len(lefties) - 1, "left-handers read as left-handed in %d of %d clips (one miss allowed)" % (read_left, len(lefties)))
+    check(wrongly_left <= 0.005 * len(others), "right-handers read as left-handed in %d of %d clips (limit 0.5%%)" % (wrongly_left, len(others)))
+
 print("REAL-SWING CHECK: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)
