@@ -323,6 +323,28 @@ as a swing, as it always did. Nothing here has seen a real range, a slow amateur
 the hands of somebody walking about with a club do. The swings still missed are mostly clips
 where the tracker loses the hands at the top for several pictures.
 
+## A dress rehearsal for the owner's own videos
+
+The owner's swing videos go to a private repository, where a job measures them with the app's
+real analysis. That job had only ever run with no videos in it. Run by hand with its
+"rehearsal" option, the same job in this repository now measures three professional reference
+clips, and copies of one of them shaped like an iPhone recording: portrait, HEVC in a .mov,
+stored on its side with a "turn me" note as the iPhone camera does, and one in 10-bit HDR
+(HLG), the camera's default. A checker (`Tools/analyze/rehearsal_check.py`) then goes through
+what came out. The cloud run passed:
+
+- All six produced a summary, the measurements, and every picture (6 key positions, 8 of the
+  downswing, 16 to label).
+- Top and impact fell within two video frames of the moments marked by hand.
+- The phone-shaped copies measured the same swing as the clip they were made from (spine at
+  address 33 degrees against 34), and their pictures came out upright.
+- About a minute a clip on a cloud Mac.
+
+What it does not show: these are tiny broadcast pictures blown up, not a phone's. A real
+recording is sharper, 60 pictures a second, perhaps 4K, with sound and the phone's own colour
+handling. And nobody looked at the pictures: the clips are fetched for the run and nothing made
+from them is published, so they were checked for number and size only.
+
 ## Version 10: start from your miss
 
 - **"My miss is…"** in the "Working on" menu: pick slice, hook, fat or thin and the scorecard

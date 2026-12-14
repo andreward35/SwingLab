@@ -110,8 +110,12 @@ swing that has it), phone-quality video, and the club-steepening limit.
    videos into its `videos` folder (its README is the plain-language guide). Each upload runs
    its own "Analyze videos" job, which fetches this public repo, builds the analysis tool with
    `Tools/analyze/build.sh` and publishes to that repo's private `results` branch. Then fix what
-   real footage breaks. It has only ever run with no videos in it. A free account gets about
-   200 Mac-minutes a month there, so don't push to it needlessly.
+   real footage breaks. That repo's job has only ever run with no videos in it, but the same
+   steps passed a dress rehearsal here (`analyze.yml` run by hand with `rehearsal` on: three
+   reference clips and iPhone-shaped copies of one, checked by `Tools/analyze/rehearsal_check.py`,
+   nothing published). About a minute a clip; every upload measures all clips in `videos` again.
+   A free account gets about 200 Mac-minutes a month there, so don't push to its `videos`
+   folder needlessly (other pushes start no run).
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,
