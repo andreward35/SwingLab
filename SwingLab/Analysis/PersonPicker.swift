@@ -12,7 +12,8 @@ struct CrowdFrame: Sendable {
 /// somebody in the next bay, and any of them can be the biggest body in the picture. So instead of
 /// taking the biggest in each frame, people are followed through the whole clip and the golfer is
 /// the one whose hands go from hip height to shoulder height and back. If nobody swings, the
-/// biggest person who is there for most of the clip is used.
+/// biggest person who is there for most of the clip is used. Standing near the middle of the
+/// picture counts as well as size, because a neighbour at the range is as big as the golfer.
 ///
 /// The tracker also loses people for a moment, or reports one person as two bodies in a frame,
 /// and the same golfer then carries on under a second entry with half a swing in each. Entries
@@ -165,7 +166,10 @@ enum PersonPicker {
             let typical = person.typicalHeight
             let presence = Double(person.members.count) / Double(max(1, frames.count))
             // Size times how much of the clip they are in; anyone who swings beats anyone who doesn't.
-            var score = typical * presence
+            // Near the middle of the picture counts for more: that is where the setup guide puts
+            // the golfer, and a neighbour in the next bay can be just as big and swing as well.
+            let centred = max(0.25, 1 - 2 * abs(person.place.x / max(aspect, 0.01) - 0.5))
+            var score = typical * presence * centred
             if person.swings { score += 100 }
             if score > bestScore {
                 bestScore = score

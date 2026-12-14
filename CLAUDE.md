@@ -113,5 +113,6 @@ swing that has it), phone-quality video, and the club-steepening limit.
    body; a golfer the tracker splits into two entries is joined back into one), and the saved
    tracking keeps every person in each frame, so a better way of choosing can be measured with
    `Tools/baseline/evaluate` without tracking the clips again. The 7 face-on clips where no
-   swing is found are crowded broadcast pictures. The live
-   camera view still shows the biggest body (`PoseExtractor.bestBody`).
+   swing is found are crowded broadcast pictures. The live camera view keeps to one person,
+   the one near the middle (`SwingLab/Analysis/LiveFollower.swift`); the real-swing check
+   measures it against the whole-clip choice. Neither has seen a real range with neighbours.

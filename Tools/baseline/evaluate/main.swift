@@ -59,6 +59,7 @@ struct Row: Encodable {
     var tracked: Int            // frames where a body was found
     var wrists: Int             // frames where at least one wrist was found
     var labelTimes: [Double]    // the eight hand-labelled moments, in seconds
+    var liveKept: Double?       // share of the golfer's frames in which the live camera's follower was on them
     var metrics: SwingMetrics
 }
 
@@ -72,6 +73,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
           let dump = try? JSONDecoder().decode(Dump.self, from: data),
           let label = labels[dump.id], dump.fps > 0 else { continue }
     var frames: [PoseFrame] = []
+    var liveKept: Double?
     if let times = dump.ct, let others = dump.o, times.count == others.count {
         var chosen: [Int: [Int]] = [:]
         for (i, row) in dump.p.enumerated() where i < dump.t.count { chosen[dump.t[i]] = row }
@@ -80,6 +82,18 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
                        bodies: ((chosen[stamp].map { [$0] } ?? []) + others[i]).map(unpack).filter { !$0.isEmpty })
         }
         frames = PersonPicker.pick(crowd, aspect: dump.aspect)
+        // Range mode can't wait for the whole clip: it follows one person as the pictures arrive
+        // (LiveFollower). Count how often that is the person the whole-clip choice settles on.
+        var golferAt: [Double: [String: JointPoint]] = [:]
+        for frame in frames { golferAt[frame.t] = frame.joints }
+        var follower = LiveFollower()
+        var kept = 0
+        for frame in crowd {
+            let watched = follower.follow(frame.bodies, t: frame.t, aspect: dump.aspect)
+            guard let golfer = golferAt[frame.t], let watched, watched.count == golfer.count else { continue }
+            if golfer.allSatisfy({ name, p in watched[name].map { $0.x == p.x && $0.y == p.y } ?? false }) { kept += 1 }
+        }
+        if !frames.isEmpty { liveKept = Double(kept) / Double(frames.count) }
     } else {
         for (i, row) in dump.p.enumerated() where i < dump.t.count && row.count == Joint.allCases.count * 3 {
             frames.append(PoseFrame(t: Double(dump.t[i]) / 100000, joints: unpack(row)))
@@ -90,7 +104,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     let metrics = SwingAnalyzer(track: track, leftHanded: false, faceOn: label.view == "face-on").analyze()
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
-                  labelTimes: label.events.map { Double($0) / dump.fps }, metrics: metrics)
+                  labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, metrics: metrics)
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
         out += text + "\n"
     }

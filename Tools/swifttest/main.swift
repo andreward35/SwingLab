@@ -579,10 +579,18 @@ do {
     let twoGolfers = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [moved($0.joints, scale: 0.6, dx: -0.3), $0.joints]) }
     check(sameFrames(PersonPicker.pick(twoGolfers, aspect: aspect), golfer.frames), "of two people swinging, the bigger one is the golfer")
 
-    // Nobody swings: fall back to the biggest person.
-    let waiting = golfer.frames.prefix(60).map { CrowdFrame(t: $0.t, bodies: [still, bystander]) }
+    // A neighbour of the same size swinging in the next bay: the one in the middle is the golfer.
+    let sameSize = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [moved($0.joints, scale: 1, dx: 0.36), $0.joints]) }
+    check(sameFrames(PersonPicker.pick(sameSize, aspect: aspect), golfer.frames), "of two people the same size swinging, the one in the middle is the golfer")
+
+    // Nobody swings: fall back to the biggest person near the middle of the picture.
+    let nearby = moved(still, scale: 1.3, dx: 0.1)
+    let waiting = golfer.frames.prefix(60).map { CrowdFrame(t: $0.t, bodies: [still, nearby]) }
     let chosen = PersonPicker.pick(Array(waiting), aspect: aspect)
-    check(chosen.count == 60 && chosen[0].joints["nose"]?.x == bystander["nose"]?.x, "with nobody swinging, the biggest person is chosen")
+    check(chosen.count == 60 && chosen[0].joints["nose"]?.x == nearby["nose"]?.x, "with nobody swinging, the biggest person near the middle is chosen")
+    let atTheEdge = golfer.frames.prefix(60).map { CrowdFrame(t: $0.t, bodies: [still, bystander]) }
+    let middleOne = PersonPicker.pick(Array(atTheEdge), aspect: aspect)
+    check(middleOne.count == 60 && middleOne[0].joints["nose"]?.x == still["nose"]?.x, "and a bigger person at the edge of the picture is not")
 
     // For one frame at the top the tracker reports the golfer as two bodies, and from then on
     // the golfer is nearest the second one: the swing used to be cut in half at that frame.
@@ -604,6 +612,60 @@ do {
     // Two people standing side by side all the way through are never joined.
     let pair = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [moved($0.joints, scale: 1, dx: 0.12), $0.joints]) }
     check(PersonPicker.pick(pair, aspect: aspect).count == golfer.frames.count, "two people side by side stay two people")
+
+    // The live camera can't wait for the whole clip. It keeps to one person: the one in the
+    // middle to begin with, then the same one, even beside a bigger neighbour.
+    func liveRun(_ frames: [CrowdFrame], midSwing: Bool = false) -> (out: [[String: JointPoint]?], changes: Int) {
+        var follower = LiveFollower()
+        var out: [[String: JointPoint]?] = []
+        for frame in frames { out.append(follower.follow(frame.bodies, t: frame.t, aspect: aspect, midSwing: midSwing)) }
+        return (out, follower.changes)
+    }
+    func isGolfer(_ got: [String: JointPoint]?, _ frame: PoseFrame) -> Bool {
+        guard let a = got?["leftWrist"], let b = frame.joints["leftWrist"] else { return false }
+        return a.x == b.x && a.y == b.y
+    }
+    // A bigger neighbour swinging in the next bay, off to the side.
+    let neighbour = golfer.frames.map { moved($0.joints, scale: 1.2, dx: 0.32) }
+    let bays = golfer.frames.enumerated().map { i, f in CrowdFrame(t: f.t, bodies: [neighbour[(i + 40) % neighbour.count], f.joints]) }
+    let followedBays = liveRun(bays)
+    let kept = zip(followedBays.out, golfer.frames).filter { isGolfer($0, $1) }.count
+    check(kept == golfer.frames.count, "live: the person in the middle is followed all the way, not the bigger neighbour (\(kept) of \(golfer.frames.count) pictures)")
+    check(followedBays.changes == 0, "live: and the choice never moves")
+
+    // The golfer drops out of every fifth picture: nobody else is taken in their place.
+    let gappy = golfer.frames.enumerated().map { i, f in CrowdFrame(t: f.t, bodies: i % 5 == 2 ? [neighbour[i]] : [neighbour[i], f.joints]) }
+    let followedGappy = liveRun(gappy)
+    var wrongPerson = 0, missing = 0
+    for (i, got) in followedGappy.out.enumerated() {
+        if i % 5 == 2 { if got != nil { wrongPerson += 1 } } else if !isGolfer(got, golfer.frames[i]) { missing += 1 }
+    }
+    check(wrongPerson == 0 && missing == 0, "live: a golfer lost for a picture is waited for (\(wrongPerson) pictures of the neighbour, \(missing) missed)")
+
+    // The camera settles on a neighbour, then the golfer walks into the middle: after two
+    // seconds the choice moves to them, but not while a swing is under way.
+    var late: [CrowdFrame] = []
+    for i in 0..<300 {
+        let t = Double(i) / 20
+        late.append(CrowdFrame(t: t, bodies: t < 2 ? [bystander] : [bystander, still]))
+    }
+    let followedLate = liveRun(late)
+    let firstOnGolfer = followedLate.out.firstIndex { $0?["nose"]?.x == still["nose"]?.x }.map { late[$0].t }
+    check(followedLate.changes == 1 && (firstOnGolfer ?? 0) >= 3.9 && (firstOnGolfer ?? 99) <= 4.2,
+          "live: a better-placed golfer is taken up after two seconds (at \(firstOnGolfer.map { String(format: "%.1f", $0) } ?? "never") s)")
+    check(liveRun(late, midSwing: true).changes == 0, "live: but never in mid-swing")
+
+    // The followed person walks away for good: after a wait, whoever is left is followed.
+    var gone: [CrowdFrame] = []
+    for i in 0..<120 {
+        let t = Double(i) / 20
+        gone.append(CrowdFrame(t: t, bodies: t < 2 ? [still, bystander] : [bystander]))
+    }
+    let followedGone = liveRun(gone)
+    let firstOnOther = followedGone.out.firstIndex { $0?["nose"]?.x == bystander["nose"]?.x }.map { gone[$0].t }
+    check((firstOnOther ?? 0) > 3.4 && (firstOnOther ?? 99) < 3.7, "live: when the golfer leaves, the next person is taken up after a wait (at \(firstOnOther.map { String(format: "%.1f", $0) } ?? "never") s)")
+    var nobody = LiveFollower()
+    check(nobody.follow([], t: 0, aspect: aspect) == nil, "live: an empty picture gives nobody")
 
     // One person alone comes through untouched, and an empty clip gives nothing.
     let alone = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [$0.joints]) }

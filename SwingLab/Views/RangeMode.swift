@@ -58,6 +58,10 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var pendingFPS: Int?
     @ObservationIgnored private var lastPoseTime = -Double.infinity
     @ObservationIgnored private var lastBodyVisible = false
+    /// Keeps the watcher on one person when neighbours are in the picture (see `LiveFollower`).
+    @ObservationIgnored private var follower = LiveFollower()
+    @ObservationIgnored private var followAspect = 9.0 / 16.0
+    @ObservationIgnored private var peopleInView = 0
     @ObservationIgnored private var micAllowed = false
     @ObservationIgnored private var camera: AVCaptureDevice?
     @ObservationIgnored private var lightCounter = 0
@@ -318,6 +322,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
         sawFrame = false
         sawGolfer = false
+        follower = LiveFollower()
+        followAspect = aspect
         ui {
             self.activeFPS = shown
             self.videoAspect = aspect
@@ -357,27 +363,40 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .right, options: [:])
         try? handler.perform([poseRequest])
 
+        // Keep to one person. With golfers in the next bays, taking the biggest body in each
+        // picture would mix one person's raised hands with another's lowered ones.
+        let bodies = PoseExtractor.bodies(in: poseRequest.results ?? [])
+        peopleInView = bodies.count
+        var midSwing = false
+        switch phase {
+        case .up, .hit: midSwing = true
+        default: break
+        }
+        let movedBefore = follower.changes
+        let joints = follower.follow(bodies, t: t, aspect: followAspect, midSwing: midSwing)
+        if follower.changes != movedBefore {
+            // Somebody else is being watched now: what the last person's hands did doesn't count.
+            if case .hit = phase {} else { phase = .waiting }
+        }
+
         // Publish the whole skeleton so the screen can draw it over the live camera picture.
-        let live = PoseExtractor.bestBody(in: poseRequest.results ?? []).map { PoseFrame(t: t, joints: $0) }
+        let live = joints.map { PoseFrame(t: t, joints: $0) }
         ui { self.liveFrame = live }
 
         var best: (hands: Double, shoulders: Double, hips: Double)?
         var bestSize = 0.0
-        for observation in poseRequest.results ?? [] {
-            guard let points = try? observation.recognizedPoints(.all) else { continue }
-            func y(_ names: [VNHumanBodyPoseObservation.JointName]) -> Double? {
+        if let joints {
+            func y(_ names: [Joint]) -> Double? {
                 let ys = names.compactMap { name -> Double? in
-                    guard let p = points[name], p.confidence > 0.15 else { return nil }
-                    return 1.0 - Double(p.location.y)
+                    guard let p = joints[name.rawValue], p.c > 0.15 else { return nil }
+                    return Double(p.y)
                 }
                 return ys.isEmpty ? nil : ys.reduce(0, +) / Double(ys.count)
             }
-            guard let hands = y([.leftWrist, .rightWrist]),
-                  let shoulders = y([.leftShoulder, .rightShoulder]),
-                  let hips = y([.leftHip, .rightHip]) else { continue }
-            let size = hips - shoulders
-            if size > bestSize {
-                bestSize = size
+            if let hands = y([.leftWrist, .rightWrist]),
+               let shoulders = y([.leftShoulder, .rightShoulder]),
+               let hips = y([.leftHip, .rightHip]) {
+                bestSize = hips - shoulders
                 best = (hands, shoulders, hips)
             }
         }
@@ -388,7 +407,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             // Noted once per start: people walk in and out of the picture all session.
             if visible, !sawGolfer {
                 sawGolfer = true
-                Diagnostics.note("Range: golfer in view, framing \(SetupGuide.framing(live))")
+                Diagnostics.note("Range: golfer in view, framing \(SetupGuide.framing(live)), \(peopleInView) people in the picture")
             }
             ui { self.bodyVisible = visible }
         }
@@ -398,6 +417,10 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let low = best.hands > best.hips - 0.15 * torso
             let high = best.hands < best.shoulders + 0.3 * torso
             step(low: low, high: high, t: t)
+        } else {
+            // Nobody to watch in this picture. Time still passes: a swing already seen is saved
+            // when it is due, and raised hands that never came down are forgotten.
+            step(low: false, high: false, t: t)
         }
 
         // Light check: with the shutter capped at 1/1000 s, dim light shows up as the camera running out of ISO.
@@ -451,8 +474,9 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 let wanted = (t - first) + 2.5          // keep 2.5 s before the hands reached the top
                 pendingSpan = wanted
                 let recorded = movieOutput.recordedDuration.seconds
-                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s of %.1f s recorded%@",
-                                        wanted, recorded, recorded < wanted ? " (start of the swing may be missing)" : ""))
+                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s of %.1f s recorded%@; %d people in the picture, watched person changed %d times",
+                                        wanted, recorded, recorded < wanted ? " (start of the swing may be missing)" : "",
+                                        peopleInView, follower.changes))
                 stopping = true
                 movieOutput.stopRecording()
                 ui {

@@ -60,5 +60,13 @@ for view, (clips, found_min, right_min, error_max, bias_max, criticised_max, fau
     check(100 * faulted / len(found) <= fault_max,
           "%.0f%% of professionals are told they have a fault (limit %d%%)" % (100 * faulted / len(found), fault_max))
 
+# Range mode's live camera follows one person as the pictures arrive. On each clip, count the
+# pictures in which that was the golfer (the person the whole-clip choice settles on).
+live = [r["liveKept"] for r in rows if r.get("liveKept") is not None]
+if live:
+    print("live camera: %d clips with everybody in the picture saved" % len(live))
+    kept = 100 * sum(1 for v in live if v >= 0.9) / len(live)
+    check(kept >= 97, "the live camera stays on the golfer for nine pictures in ten in %.1f%% of clips (needs 97%%)" % kept)
+
 print("REAL-SWING CHECK: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

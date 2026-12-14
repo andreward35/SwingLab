@@ -245,7 +245,10 @@ is inside the slowed section.
 - **TestFlight** from the cloud build: `Docs/testflight-setup.md`.
 - **Finds the golfer, not the biggest person.** Everybody in the picture is followed through the
   clip and the golfer is the one who swings, so a playing partner or someone in the next bay no
-  longer takes over the measurements.
+  longer takes over the measurements. Range mode's live camera does the same as the pictures
+  arrive: it keeps to one person, the one near the middle, instead of the biggest in each
+  picture. On the reference swings that keeps it on the golfer in 99% of clips (97% before),
+  and in 96% of the clips with other people in them (75% before).
 - **Setup guides in range mode:** corner marks show where to stand until you are framed well,
   and the "Phone" check warns when the phone leans to one side (each degree of lean is a degree
   of error in posture). Not tried on a phone.

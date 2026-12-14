@@ -108,12 +108,6 @@ enum PoseExtractor {
         return found.sorted { $0.height > $1.height }.prefix(5).map { $0.joints }
     }
 
-    /// The largest person in one picture. Used for the live camera view, where there is no whole
-    /// clip to judge from; saved clips go through `PersonPicker` instead.
-    static func bestBody(in observations: [VNHumanBodyPoseObservation]) -> [String: JointPoint]? {
-        bodies(in: observations).first
-    }
-
     private static let mapping: [(VNHumanBodyPoseObservation.JointName, Joint)] = [
         (.nose, .nose), (.neck, .neck),
         (.leftShoulder, .leftShoulder), (.rightShoulder, .rightShoulder),

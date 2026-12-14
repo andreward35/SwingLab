@@ -140,6 +140,7 @@ jobs:
           xcrun swiftc -O -o /tmp/evaluate \
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift \
+            SwingLab/Analysis/LiveFollower.swift \
             Tools/baseline/evaluate/main.swift
           /tmp/evaluate results/poses results/labels.tsv results/metrics.jsonl
           python3 Tools/baseline/report.py results/metrics.jsonl | tee results/report.txt

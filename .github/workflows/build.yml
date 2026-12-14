@@ -25,6 +25,7 @@ jobs:
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
             SwingLab/Analysis/PersonPicker.swift \
+            SwingLab/Analysis/LiveFollower.swift \
             SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift \
             SwingLab/Models/Reference.swift SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift SwingLab/Models/OverlayGeometry.swift SwingLabWatch/WristSwingDetector.swift \
             Tools/swifttest/main.swift
@@ -38,6 +39,7 @@ jobs:
           xcrun swiftc -O -o /tmp/evaluate \
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift \
+            SwingLab/Analysis/LiveFollower.swift \
             Tools/baseline/evaluate/main.swift
           /tmp/evaluate /tmp/refswings/poses /tmp/refswings/labels.tsv /tmp/refswings/now.jsonl
           python3 Tools/baseline/report.py /tmp/refswings/now.jsonl > /tmp/refswings/report.txt
