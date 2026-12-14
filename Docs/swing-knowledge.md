@@ -206,6 +206,32 @@ names what it cannot see. The order is the app's judgment of what teaching blame
 A lifting head counts toward a thin shot and a dropping head toward a fat one, not the reverse.
 A slice, hook or thin shot is best filmed down the line and a fat shot face-on.
 
+### What amateur data exists, and what it says
+
+*Measured, but not with the app.* No public set of amateur swing videos was found that the app
+could be run on. The one study that graded amateur faults from video (arXiv 2611.11515, 62
+amateur clips taken from public posts) did not publish its clips. It reports that the best sign
+of "over the top" is the clubhead's height above the swing plane, which is the club and not
+the hands, and that early extension can be told from body tracking alone, less surely.
+
+**CaddieSet** (Jung et al., CVPR Workshops 2025, MIT licence) is numbers only: 1,757 shots by
+eight golfers of mixed ability, each with the ball's speed, curve and direction from a launch
+monitor and that study's own body measurements at eight moments of the swing. Its measurements
+are defined differently from the app's, so they cannot test the app's limits. Looking only at
+how one golfer's shots differ from each other with the same club (about 700 shots down the
+line, 800 face-on):
+
+- **The links between body movement and the ball are weak, shot to shot.** Hips toward the
+  ball, standing up through impact, hanging back and head movement each explain almost none of
+  the difference in curve, direction or ball speed between one shot and the next (correlations
+  under 0.15). The largest was sway: more hip slide away from the target at the top went with
+  shots farther off line (0.20, in 10 of 11 golfer-and-club groups).
+- **What that means for the app.** A body remark on one swing cannot explain that swing's ball
+  flight. The remarks describe habits that make a miss more likely over many swings, which is
+  why "My miss is…" says "usual causes", why the session summary matters more than one card,
+  and why nothing ball-related is graded as a fault from the body alone.
+- **Between golfers** the set is too small (eight people) to say anything.
+
 ## Where the numbers come from
 
 - **GolfDB** (McNally et al., 2019): 1,400 swings by tour professionals taken from broadcast and
@@ -223,6 +249,9 @@ A slice, hook or thin shot is best filmed down the line and a fat shot face-on.
   phone footage exists.
 - Club tracking was not run on these clips, so the over-the-top (club steepening) limit is still
   a rule of thumb.
-- Every swing in the set is a good swing. The data shows where good players sit; it cannot show
+- **CaddieSet** (Jung, Hong, Jeong, Jeong, Choi, Kim and Lee, "CaddieSet: A Golf Swing Dataset
+  with Human Joint Features and Ball Information", CVPR Workshops 2025; github.com/damilab/CaddieSet,
+  MIT licence). Used once, for the analysis above. Nothing from it is stored in this repository.
+- Every swing in GolfDB is a good swing. The data shows where good players sit; it cannot show
   how a fault looks on an amateur. The fault thresholds are therefore set from the outside edge of
   the professional range, and remain unverified on amateur swings until real footage exists.

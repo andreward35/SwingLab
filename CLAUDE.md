@@ -105,6 +105,10 @@ swing that has it), phone-quality video, and the club-steepening limit.
    four parts with the pause at the top (shown, never graded), and "over the top" graded from
    the hand path (watch only, limit at the edge of the professional range). Which movement
    causes which miss is taught knowledge, not measured.
+4a. Looked for public amateur swings (for testing faults): no video set exists that the app can
+   be run on. CaddieSet (numbers only) showed body movement barely predicts one shot's ball
+   flight; see "What amateur data exists" in `Docs/swing-knowledge.md`. The owner's own videos
+   remain the only route to seeing a fault on a real swing.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
 6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked;
