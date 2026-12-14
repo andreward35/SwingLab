@@ -60,6 +60,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var lightCounter = 0
     @ObservationIgnored private var lastLightOK = true
     @ObservationIgnored private var lastSteady = true
+    @ObservationIgnored private var sawFrame = false
+    @ObservationIgnored private var sawGolfer = false
     private let motion = CMMotionManager()
     private let motionQueue = OperationQueue()
 
@@ -72,6 +74,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     func start(targetFPS: Int) {
         AVCaptureDevice.requestAccess(for: .video) { granted in
             guard granted else {
+                Diagnostics.note("Range: camera access refused")
                 self.ui { self.errorMessage = "Camera access is off. Turn it on in Settings > SwingLab." }
                 return
             }
@@ -86,6 +89,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                         self.beginRecording()
                     } catch {
                         let message = error.localizedDescription
+                        Diagnostics.note("Range: camera setup failed: \(message)")
                         self.ui { self.errorMessage = message }
                     }
                 }
@@ -227,7 +231,13 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if let best {
             let d = CMVideoFormatDescriptionGetDimensions(best.formatDescription)
             if d.width > 0 { aspect = Double(d.height) / Double(d.width) }    // sensor is landscape; we show it upright
+            let microphone = micAllowed ? "on" : "off"
+            Diagnostics.note("Range: camera set to \(d.width)x\(d.height) at \(shown) fps (asked for \(targetFPS)), microphone \(microphone)")
+        } else {
+            Diagnostics.note("Range: no suitable camera format found (asked for \(targetFPS) fps)")
         }
+        sawFrame = false
+        sawGolfer = false
         ui {
             self.activeFPS = shown
             self.videoAspect = aspect
@@ -250,6 +260,11 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         let t = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        if !sawFrame {
+            sawFrame = true
+            Diagnostics.note(movieOutput.isRecording ? "Range: camera pictures arriving while recording"
+                             : "Range: camera pictures arriving, not recording yet")
+        }
         guard t.isFinite, t - lastPoseTime >= 1.0 / 20.0,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastPoseTime = t
@@ -286,6 +301,11 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let visible = best != nil && bestSize > 0.05
         if visible != lastBodyVisible {
             lastBodyVisible = visible
+            // Noted once per start: people walk in and out of the picture all session.
+            if visible, !sawGolfer {
+                sawGolfer = true
+                Diagnostics.note("Range: golfer in view")
+            }
             ui { self.bodyVisible = visible }
         }
 
@@ -341,6 +361,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         case .hit(let first, let impact):
             if t - impact >= 1.2 {
                 pendingSpan = (t - first) + 2.5         // keep 2.5 s before the hands reached the top
+                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s", (t - first) + 2.5))
                 stopping = true
                 movieOutput.stopRecording()
                 ui {
@@ -367,6 +388,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             self.pendingSpan = nil
 
             if failed {
+                Diagnostics.note("Range: recording failed: \(message)")
                 try? FileManager.default.removeItem(at: outputFileURL)
                 if self.running {
                     self.running = false
@@ -391,6 +413,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let callback = self.onClip
             Task {
                 let clip = await RangeSession.trim(outputFileURL, lastSeconds: span)
+                Diagnostics.note(clip == nil ? "Range: clip could not be cut out of the recording" : "Range: clip cut out")
                 try? FileManager.default.removeItem(at: outputFileURL)
                 if let clip {
                     await MainActor.run { callback?(clip) }

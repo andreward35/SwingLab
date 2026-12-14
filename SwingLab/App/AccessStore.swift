@@ -113,7 +113,11 @@ final class AccessStore {
     /// Asks the internet what the date really is. A new month's allowance only starts after this succeeds.
     func checkDateOnline() async {
         guard !invited else { return }
-        guard let real = await NetworkClock.now() else { return }
+        guard let real = await NetworkClock.now() else {
+            Diagnostics.note("Date check: no answer")
+            return
+        }
+        Diagnostics.note("Date check: answered")
         AccessRules.confirm(&clock, usage: &usage, networkNow: real)
         save()
     }

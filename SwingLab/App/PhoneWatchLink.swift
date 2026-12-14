@@ -48,11 +48,14 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
                                    downswing: message["downswing"] as? Double ?? 0,
                                    peakRate: message["peakRate"] as? Double ?? 0,
                                    received: Date())
+        Diagnostics.note(String(format: "Watch felt a swing: tempo %.1f", tempo))
         DispatchQueue.main.async { self.lastWrist = reading }
     }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let paired = session.isPaired
+        let problem = error?.localizedDescription ?? "none"
+        Diagnostics.note("Watch link: state \(activationState.rawValue), paired \(paired), error \(problem)")
         DispatchQueue.main.async { self.watchPaired = paired }
     }
 

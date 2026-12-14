@@ -50,10 +50,13 @@ final class SwingImporter {
             }
             if AccessStore.shared.canAnalyse {
                 try await runAnalysis(swing)
+            } else {
+                Diagnostics.note("Clip saved without measuring (no analyses left)")
             }
             try? context.save()
             return swing
         } catch {
+            Diagnostics.note("Import failed: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
             return nil
         }
@@ -69,6 +72,7 @@ final class SwingImporter {
             try await runAnalysis(swing)
             try? context.save()
         } catch {
+            Diagnostics.note("Measuring failed: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }
     }
@@ -79,6 +83,7 @@ final class SwingImporter {
 
         status = "Tracking your body…"
         let url = swing.videoURL
+        let began = Date()
         let track = try await Task.detached(priority: .userInitiated) {
             try await PoseExtractor.extract(url: url, targetFPS: 120) { p in
                 Task { @MainActor in self.progress = p }
@@ -87,6 +92,14 @@ final class SwingImporter {
 
         status = "Measuring your swing…"
         var metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn).analyze()
+        let span = (track.frames.last?.t ?? 0) - (track.frames.first?.t ?? 0)
+        Diagnostics.note(String(format: "Body tracking: %d frames over %.1f s, took %.1f s, %@", track.frames.count, span,
+                                Date().timeIntervalSince(began), faceOn ? "face-on" : "down the line"))
+        if let tempo = metrics.tempoRatio, let back = metrics.backswingDuration, let down = metrics.downswingDuration {
+            Diagnostics.note(String(format: "Swing found: tempo %.1f, backswing %.2f s, downswing %.2f s", tempo, back, down))
+        } else {
+            Diagnostics.note("No full swing found in the clip")
+        }
         swing.poseData = try JSONEncoder().encode(track)
 
         // Listen for the strike: it times impact precisely and tells a real shot from a practice swing.
@@ -104,6 +117,8 @@ final class SwingImporter {
             case .noAudio:
                 break
             }
+            let heard = ballStruck == true ? "heard" : (ballStruck == false ? "not heard" : "clip has no sound")
+            Diagnostics.note("Strike sound: " + heard)
         }
 
         // Experimental club tracking: a second pass over the video. Failure here never blocks the import.
@@ -116,6 +131,7 @@ final class SwingImporter {
                     Task { @MainActor in self.progress = p }
                 }
             }.value
+            Diagnostics.note(club == nil ? "Club tracking: nothing found" : "Club tracking: found")
             if let found = club {
                 swing.clubData = try? JSONEncoder().encode(found)
                 metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn, club: found,
@@ -129,7 +145,8 @@ final class SwingImporter {
         // clip, so nearby conversations aren't stored. If that fails the clip is left as it was.
         if !UserDefaults.standard.bool(forKey: "keepClipSound") {
             status = "Removing sound…"
-            await SoundRemover.strip(fileName: swing.videoFileName)
+            let silent = await SoundRemover.strip(fileName: swing.videoFileName)
+            Diagnostics.note(silent ? "Sound removal: done" : "Sound removal: failed, clip left as it was")
         }
 
         // A free analysis is only used up when a swing was actually found and measured.
@@ -148,11 +165,12 @@ struct LibraryView: View {
     @State private var showRange = false
     @State private var path: [Swing] = []
     @State private var notice: String?
-    // Launch arguments used by the automated screenshot run: -showAccess, -showSession, -showPrivacy, -showSettings YES.
+    // Launch arguments used by the automated screenshot run: -showAccess, -showSession, -showPrivacy, -showSettings, -showDiagnostics YES.
     @State private var showAccess = UserDefaults.standard.bool(forKey: "showAccess")
     @State private var showSession = UserDefaults.standard.bool(forKey: "showSession")
     @State private var showPrivacy = UserDefaults.standard.bool(forKey: "showPrivacy")
     @State private var showSettings = UserDefaults.standard.bool(forKey: "showSettings")
+    @State private var showDiagnostics = UserDefaults.standard.bool(forKey: "showDiagnostics")
 
     @AppStorage("leftHanded") private var leftHanded = false
     @AppStorage("defaultClub") private var defaultClub = "7 Iron"
@@ -324,6 +342,10 @@ struct LibraryView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsSheet()
             }
+            .sheet(isPresented: $showDiagnostics) {
+                NavigationStack { DiagnosticsView() }
+                    .tint(Theme.accent)
+            }
             .fullScreenCover(isPresented: $showRange) {
                 RangeModeView()
             }
@@ -480,6 +502,17 @@ struct SettingsSheet: View {
                     }
                 } header: {
                     Text("Membership and privacy")
+                }
+
+                Section {
+                    NavigationLink {
+                        DiagnosticsView()
+                    } label: {
+                        Label("Diagnostics", systemImage: "stethoscope")
+                            .foregroundStyle(Theme.text)
+                    }
+                } footer: {
+                    Text("A record of what the app did, to send if something goes wrong. It stays on this iPhone unless you share it.")
                 }
             }
             .themedList()

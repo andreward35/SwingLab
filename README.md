@@ -235,6 +235,15 @@ is inside the slowed section.
 - **Settings** (the gear on the home screen) holds what rarely changes: spoken results,
   headphone coaching, left-handed, theme, membership and privacy.
 
+## Version 9: ready for a real phone
+
+- **Diagnostics** (Settings > Diagnostics): a short record of what the app did, such as the
+  camera settings it got, whether a swing was found and how long measuring took. It holds events
+  and numbers only, stays on the phone, and is there to copy or share when something goes wrong.
+- **Swings stay out of backups** and measurements get the same file protection as video (see
+  Privacy below).
+- **TestFlight** from the cloud build: `Docs/testflight-setup.md`.
+
 ## Privacy
 
 - Video, sound and measurements stay on the phone. There is no server, account, analytics or ads.

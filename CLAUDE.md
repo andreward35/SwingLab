@@ -29,6 +29,10 @@ feature list by version, and its Accuracy and Privacy sections.
 - Pure logic lives in `SwingLab/Models` and `SwingLab/Analysis` and is compiled into the test tool
   by the file list in `build.yml`. Add new pure files to that list and add tests for them.
 - A check only counts once the cloud build has run it. Say plainly what was and wasn't verified.
+- Nobody can attach a debugger to the owner's phone. When something fails there, ask for the text
+  from Settings > Diagnostics (`SwingLab/App/Diagnostics.swift`). Add a `Diagnostics.note` to any
+  new step that can fail on a real phone: events and numbers only, never video, sound, joint
+  positions or typed text, and nothing inside a per-frame loop.
 - `Docs/swing-knowledge.md` is the working knowledge of what makes a good swing and what ruins
   it, with the professionals' measured ranges. Read it before changing feedback wording or limits.
   The limits themselves live in one place, `SwingLab/Models/Reference.swift`.

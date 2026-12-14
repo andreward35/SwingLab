@@ -505,5 +505,33 @@ do {
     check(Reference.hipsTowardBall.range(openLow: -12, openHigh: 99) == -12.0...12.0, "hip chart band")
 }
 
+print("\n== Diagnostics record ==")
+do {
+    let utc = TimeZone(identifier: "UTC")!
+    let noon = Date(timeIntervalSince1970: 1_797_250_867)      // 2026-12-14 12:21:07 UTC
+    check(LogBuffer.stamp(noon, timeZone: utc) == "12-14 12:21:07", "time stamp, got \(LogBuffer.stamp(noon, timeZone: utc))")
+
+    var log = LogBuffer()
+    log.add("Range: camera set to 1920x1080 at 240 fps", at: noon, timeZone: utc)
+    log.add("two\nlines", at: noon.addingTimeInterval(1), timeZone: utc)
+    check(log.lines.count == 2 && !log.lines[1].contains("\n"), "an event stays on one line")
+    check(log.text.hasPrefix("12-14 12:21:07  Range: camera set"), "oldest first")
+    check(log.newestFirst.hasPrefix("12-14 12:21:08  two lines"), "newest first for reading")
+
+    log.add(String(repeating: "x", count: 5000), at: noon, timeZone: utc)
+    check((log.lines.last?.count ?? 0) <= LogBuffer.lineLength + 20, "a long event is cut short")
+
+    for i in 0..<(LogBuffer.limit + 50) { log.add("event \(i)", at: noon, timeZone: utc) }
+    check(log.lines.count == LogBuffer.limit, "the record keeps only the newest \(LogBuffer.limit) events")
+    check(log.lines.last?.hasSuffix("event \(LogBuffer.limit + 49)") == true, "the newest event is kept")
+
+    let reloaded = LogBuffer(text: log.text)
+    check(reloaded.lines == log.lines, "the record survives being saved and read back")
+    var cleared = reloaded
+    cleared.clear()
+    check(cleared.text.isEmpty, "clearing empties it")
+    print("record holds \(log.lines.count) events, \(log.text.utf8.count / 1024) KB")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

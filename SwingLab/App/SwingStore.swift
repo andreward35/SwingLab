@@ -47,6 +47,7 @@ final class SwingStore {
     }
 
     private init() {
+        Diagnostics.noteLaunch()
         open()
     }
 
@@ -57,8 +58,13 @@ final class SwingStore {
         let folder = PrivateStorage.prepare(Self.directory)
         let configuration = ModelConfiguration(url: folder.appendingPathComponent("swings.store"),
                                                cloudKitDatabase: .none)
-        container = try? ModelContainer(for: Swing.self, configurations: configuration)
-        if container != nil { PrivateStorage.protectContents(of: folder) }
+        do {
+            container = try ModelContainer(for: Swing.self, configurations: configuration)
+            PrivateStorage.protectContents(of: folder)
+            Diagnostics.note("Saved swings opened")
+        } catch {
+            Diagnostics.note("Saved swings could not be opened: \(error.localizedDescription)")
+        }
     }
 
     /// Called when the app leaves the screen, to cover files written since it opened.
