@@ -28,6 +28,9 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     /// Setup checks shown before and between swings.
     var lightOK = true
     var steady = true
+    /// How far the phone leans, in degrees (see `SetupGuide.lean`).
+    var leanSide = 0.0
+    var leanBack = 0.0
     var micOn = false
 
     let session = AVCaptureSession()
@@ -60,6 +63,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var lightCounter = 0
     @ObservationIgnored private var lastLightOK = true
     @ObservationIgnored private var lastSteady = true
+    @ObservationIgnored private var lastLean = (side: 0.0, back: 0.0)
+    @ObservationIgnored private var notedLean = false
     @ObservationIgnored private var sawFrame = false
     @ObservationIgnored private var sawGolfer = false
     /// The phone took the camera away (another app in front, a call). It gives it back by itself.
@@ -173,6 +178,19 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             if still != self.lastSteady {
                 self.lastSteady = still
                 self.ui { self.steady = still }
+            }
+            // A phone leaning sideways turns every posture angle by the same amount.
+            let lean = SetupGuide.lean(gravityX: d.gravity.x, gravityY: d.gravity.y, gravityZ: d.gravity.z)
+            if abs(lean.side - self.lastLean.side) > 0.5 || abs(lean.back - self.lastLean.back) > 2 {
+                self.lastLean = lean
+                self.ui {
+                    self.leanSide = lean.side
+                    self.leanBack = lean.back
+                }
+            }
+            if still, !self.notedLean {
+                self.notedLean = true
+                Diagnostics.note(String(format: "Range: phone leans %.1f° sideways, %.0f° back", lean.side, lean.back))
             }
         }
     }
@@ -370,7 +388,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             // Noted once per start: people walk in and out of the picture all session.
             if visible, !sawGolfer {
                 sawGolfer = true
-                Diagnostics.note("Range: golfer in view")
+                Diagnostics.note("Range: golfer in view, framing \(SetupGuide.framing(live))")
             }
             ui { self.bodyVisible = visible }
         }
@@ -542,6 +560,30 @@ struct CameraPreview: UIViewRepresentable {
     func updateUIView(_ uiView: PreviewView, context: Context) {}
 }
 
+/// Corner marks around the part of the camera picture the golfer should stand in.
+struct SetupZone: Shape {
+    /// Where the camera picture sits on screen.
+    var picture: CGRect
+
+    func path(in rect: CGRect) -> Path {
+        let zone = CGRect(x: picture.minX + picture.width * SetupGuide.zoneLeft,
+                          y: picture.minY + picture.height * SetupGuide.zoneTop,
+                          width: picture.width * (SetupGuide.zoneRight - SetupGuide.zoneLeft),
+                          height: picture.height * (SetupGuide.zoneBottom - SetupGuide.zoneTop))
+        let arm = min(zone.width, zone.height) * 0.12
+        var path = Path()
+        for (corner, dx, dy) in [(CGPoint(x: zone.minX, y: zone.minY), 1.0, 1.0),
+                                 (CGPoint(x: zone.maxX, y: zone.minY), -1.0, 1.0),
+                                 (CGPoint(x: zone.minX, y: zone.maxY), 1.0, -1.0),
+                                 (CGPoint(x: zone.maxX, y: zone.maxY), -1.0, -1.0)] {
+            path.move(to: CGPoint(x: corner.x + arm * dx, y: corner.y))
+            path.addLine(to: corner)
+            path.addLine(to: CGPoint(x: corner.x, y: corner.y + arm * dy))
+        }
+        return path
+    }
+}
+
 /// Prop the phone up, hit balls, and every swing is clipped, measured and replayed in slow motion.
 struct RangeModeView: View {
     @Environment(\.modelContext) private var context
@@ -599,6 +641,19 @@ struct RangeModeView: View {
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
+            }
+
+            // Where to stand, shown only until the golfer is framed well.
+            if framing != .good, lastSwing == nil || replay == nil {
+                GeometryReader { geo in
+                    let rect = AVMakeRect(aspectRatio: CGSize(width: session.videoAspect, height: 1),
+                                          insideRect: CGRect(origin: .zero, size: geo.size))
+                    SetupZone(picture: rect)
+                        .stroke(Theme.watch.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
 
             VStack(spacing: 12) {
@@ -821,27 +876,22 @@ struct RangeModeView: View {
 
     // MARK: Setup checks
 
-    private var bodyInFrame: Bool {
-        guard let f = session.liveFrame, let head = f.point(.nose) ?? f.point(.neck), head.y > 0.04 else { return false }
-        let needed: [Joint] = [.leftAnkle, .rightAnkle, .leftShoulder, .rightShoulder]
-        return needed.allSatisfy { joint in
-            guard let p = f.point(joint) else { return false }
-            return p.x > 0.03 && p.x < 0.97 && p.y < 0.97
-        }
-    }
+    private var framing: SetupGuide.Framing { SetupGuide.framing(session.liveFrame) }
 
     @ViewBuilder
     private var setupChecks: some View {
-        let body = bodyInFrame
+        let framing = framing
+        let lean = SetupGuide.message(side: session.leanSide, back: session.leanBack)
         let problems: [String] = [
-            body ? nil : "Stand so your whole body is in the picture, head to feet.",
+            SetupGuide.message(for: framing),
             session.steady ? nil : "The phone is moving. Prop it somewhere solid.",
+            lean,
             session.lightOK ? nil : "It's dim here, so the picture will be grainy and tracking less reliable."
         ].compactMap { $0 }
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                checkChip("Body", body)
-                checkChip("Steady", session.steady)
+                checkChip("Body", framing == .good)
+                checkChip("Phone", session.steady && lean == nil)
                 checkChip("Light", session.lightOK)
                 checkChip("Sound", session.micOn)
                 if headphones, headphoneCoach {

@@ -19,6 +19,7 @@ struct SwingDetailView: View {
     @State private var show3D = false
     @State private var recorder = LessonRecorder()
     @State private var showLessonShare = false
+    @State private var linesURL: URL?
     @State private var working: String?
     @State private var notice: String?
     @State private var importer = SwingImporter()
@@ -116,6 +117,10 @@ struct SwingDetailView: View {
                         Button { showSequence = true } label: {
                             Label("Swing sequence image", systemImage: "rectangle.split.3x1")
                         }
+                        Button { exportWithLines() } label: {
+                            Label("Export with body lines", systemImage: "figure.stand.line.dotted.figure.stand")
+                        }
+                        .disabled(working != nil)
                         Button { recorder.start() } label: {
                             Label("Record voice-over", systemImage: "mic.circle")
                         }
@@ -134,6 +139,12 @@ struct SwingDetailView: View {
         .sheet(isPresented: $showLessonShare) {
             if let url = recorder.outputURL {
                 LessonShareSheet(url: url)
+            }
+        }
+        .sheet(isPresented: Binding(get: { linesURL != nil }, set: { if !$0 { linesURL = nil } })) {
+            if let url = linesURL {
+                LessonShareSheet(url: url, title: "Clip with body lines ready",
+                                 message: "The lines are drawn into the picture and there is no sound. Your original clip is unchanged.")
             }
         }
         .onChange(of: recorder.outputURL) { _, url in
@@ -223,6 +234,32 @@ struct SwingDetailView: View {
         }
         .card()
         .sheet(isPresented: $showAccess) { AccessSheet() }
+    }
+
+    // MARK: Export
+
+    /// Makes a copy of the clip with the body lines drawn into the picture and offers to share it.
+    private func exportWithLines() {
+        guard working == nil else { return }
+        guard let track, !track.frames.isEmpty else {
+            notice = "This clip has no body tracking to draw."
+            return
+        }
+        working = "Drawing body lines…"
+        let url = swing.videoURL
+        Task {
+            do {
+                let made = try await Task.detached(priority: .userInitiated) {
+                    try await OverlayExport.make(url: url, track: track) { _ in }
+                }.value
+                working = nil
+                linesURL = made
+            } catch {
+                working = nil
+                Diagnostics.note("Export with body lines failed: \(error.localizedDescription)")
+                notice = "Couldn't make the clip. \(error.localizedDescription)"
+            }
+        }
     }
 
     // MARK: Experimental tracking

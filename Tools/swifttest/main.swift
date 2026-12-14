@@ -591,5 +591,68 @@ do {
     print("golfer chosen in \(picked.count) of \(crowd.count) frames with a bigger bystander present")
 }
 
+print("\n== Setting up the phone: framing and lean ==")
+do {
+    /// A standing figure: head at `top`, ankles at `bottom`, centred on `x`.
+    func figure(top: Double, bottom: Double, x: Double = 0.5) -> PoseFrame {
+        let h = bottom - top
+        func p(_ dx: Double, _ share: Double) -> JointPoint { JointPoint(x: x + dx * h, y: top + share * h, c: 0.9) }
+        return PoseFrame(t: 0, joints: [
+            "nose": p(0, 0), "neck": p(0, 0.1), "leftShoulder": p(-0.1, 0.15), "rightShoulder": p(0.1, 0.15),
+            "leftHip": p(-0.07, 0.5), "rightHip": p(0.07, 0.5), "leftAnkle": p(-0.08, 1), "rightAnkle": p(0.08, 1)
+        ])
+    }
+    check(SetupGuide.framing(nil) == .nobody, "no body should read as nobody")
+    check(SetupGuide.framing(figure(top: 0.2, bottom: 0.9)) == .good, "a well-placed golfer should be good")
+    check(SetupGuide.framing(figure(top: 0.2, bottom: 0.99)) == .cutOff, "feet out of the picture should be cut off")
+    check(SetupGuide.framing(figure(top: 0.02, bottom: 0.7)) == .cutOff, "head at the very top should be cut off")
+    check(SetupGuide.framing(figure(top: 0.4, bottom: 0.7)) == .tooFar, "a small golfer should be too far")
+    check(SetupGuide.framing(figure(top: 0.07, bottom: 0.95)) == .tooClose, "no headroom should be too close")
+    check(SetupGuide.framing(figure(top: 0.2, bottom: 0.9, x: 0.15)) == .offCentre, "a golfer at the edge should be off centre")
+    var noFeet = figure(top: 0.2, bottom: 0.9)
+    noFeet.joints["leftAnkle"] = nil
+    check(SetupGuide.framing(noFeet) == .cutOff, "a missing ankle should be cut off")
+    check(SetupGuide.message(for: .good) == nil && SetupGuide.message(for: .tooFar) != nil, "only problems get a message")
+
+    let upright = SetupGuide.lean(gravityX: 0, gravityY: -1, gravityZ: 0)
+    check(abs(upright.side) < 0.01 && abs(upright.back) < 0.01, "an upright phone has no lean")
+    let rolled = SetupGuide.lean(gravityX: sin(5 * .pi / 180), gravityY: -cos(5 * .pi / 180), gravityZ: 0)
+    check(abs(rolled.side - 5) < 0.01 && abs(rolled.back) < 0.01, "five degrees to the right, got \(rolled)")
+    let tipped = SetupGuide.lean(gravityX: 0, gravityY: -cos(30 * .pi / 180), gravityZ: -sin(30 * .pi / 180))
+    check(abs(tipped.back - 30) < 0.01 && abs(tipped.side) < 0.01, "thirty degrees back, got \(tipped)")
+    check(SetupGuide.message(side: 1, back: 5) == nil, "a nearly upright phone needs no message")
+    check(SetupGuide.message(side: -5, back: 0)?.contains("5°") == true, "a leaning phone is told how far")
+    check(SetupGuide.message(side: 0, back: 30)?.contains("back") == true, "a tipped phone is told which way")
+    print("framing and lean checks done")
+}
+
+print("\n== Drawing body lines into a stored video frame ==")
+do {
+    func near(_ p: (x: Double, y: Double)?, _ x: Double, _ y: Double) -> Bool {
+        guard let p else { return false }
+        return abs(p.x - x) < 1e-6 && abs(p.y - y) < 1e-6
+    }
+    // A clip stored the right way up.
+    let plain = OverlayGeometry(width: 1920, height: 1080)
+    check(near(plain.stored(x: 0, y: 0), 0, 0) && near(plain.stored(x: 1, y: 1), 1920, 1080), "an upright clip maps straight across")
+    check(plain.uprightSize.width == 1920 && plain.uprightSize.height == 1080, "upright size of a plain clip")
+
+    // A portrait phone clip: stored lying on its side, turned a quarter turn for viewing.
+    let portrait = OverlayGeometry(width: 1920, height: 1080, a: 0, b: 1, c: -1, d: 0, tx: 1080, ty: 0)
+    check(portrait.uprightSize.width == 1080 && portrait.uprightSize.height == 1920, "a portrait clip is tall once upright")
+    check(near(portrait.stored(x: 0, y: 0), 0, 1080), "top-left of the upright picture is bottom-left of the stored frame")
+    check(near(portrait.stored(x: 1, y: 0), 0, 0), "top-right of the upright picture is top-left of the stored frame")
+    check(near(portrait.stored(x: 0.5, y: 0.5), 960, 540), "the middle stays the middle")
+    check(near(portrait.stored(x: 0, y: 1), 1920, 1080), "bottom-left of the upright picture is bottom-right of the stored frame")
+
+    // The same turn written without the shift some files leave out, and an upside-down clip.
+    let unshifted = OverlayGeometry(width: 1920, height: 1080, a: 0, b: 1, c: -1, d: 0)
+    check(near(unshifted.stored(x: 0, y: 0), 0, 1080), "a missing shift makes no difference")
+    let flipped = OverlayGeometry(width: 1920, height: 1080, a: -1, b: 0, c: 0, d: -1, tx: 1920, ty: 1080)
+    check(near(flipped.stored(x: 0, y: 0), 1920, 1080), "an upside-down clip maps corner to opposite corner")
+    check(OverlayGeometry(width: 100, height: 100, a: 0, b: 0, c: 0, d: 0).stored(x: 0, y: 0) == nil, "a broken turn gives nothing rather than a wrong place")
+    print("stored-frame mapping checks done")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

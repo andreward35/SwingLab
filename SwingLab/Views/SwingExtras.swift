@@ -166,13 +166,16 @@ final class LessonRecorder {
 
 struct LessonShareSheet: View {
     let url: URL
+    var title = "Voice-over recorded"
+    var message = "Send it to your coach or save it to Photos."
 
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(Theme.good)
-            Text("Voice-over recorded").font(.headline).foregroundStyle(Theme.text)
-            Text("Send it to your coach or save it to Photos.")
+            Text(title).font(.headline).foregroundStyle(Theme.text)
+            Text(message)
                 .font(.subheadline).foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
             ShareLink(item: url) {
                 Label("Share video", systemImage: "square.and.arrow.up")
             }

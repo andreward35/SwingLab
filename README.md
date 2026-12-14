@@ -243,6 +243,14 @@ is inside the slowed section.
 - **Swings stay out of backups** and measurements get the same file protection as video (see
   Privacy below).
 - **TestFlight** from the cloud build: `Docs/testflight-setup.md`.
+- **Finds the golfer, not the biggest person.** Everybody in the picture is followed through the
+  clip and the golfer is the one who swings, so a playing partner or someone in the next bay no
+  longer takes over the measurements.
+- **Setup guides in range mode:** corner marks show where to stand until you are framed well,
+  and the "Phone" check warns when the phone leans to one side (each degree of lean is a degree
+  of error in posture). Not tried on a phone.
+- **Export with body lines** (swing screen, ••• menu): a copy of the clip with the lines drawn
+  into the picture, without sound, to send to a coach. Not tried on real video.
 - **Range mode picks up where it left off** after a call or a look at another app, instead of
   stopping with an error. It also restarts its rolling recording less often while a golfer is
   standing over the ball, so fewer swings are saved with their start missing. Neither has been
