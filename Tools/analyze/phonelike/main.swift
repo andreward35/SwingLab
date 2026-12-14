@@ -128,10 +128,14 @@ let size = (try? await newTrack.load(.naturalSize)) ?? .zero
 let turn = (try? await newTrack.load(.preferredTransform)) ?? .identity
 let rate = (try? await newTrack.load(.nominalFrameRate)) ?? 0
 let length = (try? await result.load(.duration).seconds) ?? 0
-var codec = "?"
+var codec = "?", colour = "?", depth = "?"
 if let format = (try? await newTrack.load(.formatDescriptions))?.first {
     let code = CMFormatDescriptionGetMediaSubType(format)
     codec = String(bytes: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }, encoding: .ascii) ?? "?"
+    // Whether the HDR-style file really is one: its colour curve and how many bits each colour gets.
+    let extras = (CMFormatDescriptionGetExtensions(format) as? [String: Any]) ?? [:]
+    colour = (extras[kCMFormatDescriptionExtension_TransferFunction as String] as? String) ?? "not said"
+    depth = (extras["BitsPerComponent"] as? Int).map { String($0) } ?? "not said"
 }
 let bytes = ((try? FileManager.default.attributesOfItem(atPath: outURL.path))?[.size] as? Int) ?? 0
 
@@ -170,8 +174,8 @@ if let before = await greys(source, at: length / 2 + (first?.seconds ?? 0), padd
    let after = await greys(result, at: length / 2, padded: false) {
     match = alike(before, after)
 }
-print(String(format: "phonelike %@: %d pictures, %.2f s, %.0f fps, stored %.0f x %.0f, codec %@, turn note (%.0f %.0f %.0f %.0f), %.1f MB, looks like the original %.2f",
-             mode, written, length, Double(rate), size.width, size.height, codec, turn.a, turn.b, turn.c, turn.d, Double(bytes) / 1_048_576, match))
+print(String(format: "phonelike %@: %d pictures, %.2f s, %.0f fps, stored %.0f x %.0f, codec %@, turn note (%.0f %.0f %.0f %.0f), colour curve %@, bits %@, %.1f MB, looks like the original %.2f",
+             mode, written, length, Double(rate), size.width, size.height, codec, turn.a, turn.b, turn.c, turn.d, colour, depth, Double(bytes) / 1_048_576, match))
 if match < 0.8 {
     print("phonelike: the new file does not show the same picture as the clip it came from")
     exit(1)
