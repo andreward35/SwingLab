@@ -44,6 +44,7 @@ swing that has it), phone-quality video, and the club-steepening limit.
 
 - Films down the line; face-on is secondary. Main use is at the range, between shots.
 - Home screen leads with "Start a range session". Results are a short scorecard that expands.
+  Options that rarely change live in the Settings sheet (gear on the home screen).
 - Sessions must be as non-disruptive as possible: quiet one-line results, voice only when
   something is off, spoken coaching every swing when headphones are connected, summary at the end.
 - Privacy is paramount: everything stays on the phone. The only network request allowed is the
@@ -52,7 +53,7 @@ swing that has it), phone-quality video, and the club-steepening limit.
   only. Invites are personal codes signed by the owner for one phone (Ed25519, no server). The
   owner accepts the App Store review risk of this model.
 - App icon: "Posture" in the "Night" colourway (`Design/AppIcon.svg`). The owner leans to the dark
-  app style; a light theme stays available through the theme switch.
+  app style, so dark is the default; a light theme stays available in Settings.
 - GolfDB is fine to use for testing and for setting limits. It is licensed for non-commercial use
   (CC BY-NC 4.0); revisit if the app ever charges money. Its video is never stored in this
   repository, only numbers derived from it, with credit (`Tools/baseline/CREDITS.md`).
@@ -71,7 +72,10 @@ swing that has it), phone-quality video, and the club-steepening limit.
 1. Owner: create the private `SwingLab-videos` repo and upload 3 to 5 real swing videos; then move
    `analyze.yml` there, run the real pipeline, and fix what real footage breaks.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
-3. Rebuild the real screens to match the dark mockups (the app still looks like default iOS).
+3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
+   blocks from there, not stock iOS colours). The original mockups were never in the repository,
+   so it was designed from the icon's colours. Still stock-looking: the 3D body sheet, sequence
+   and tempo-trainer sheets. Nothing has been seen on a real phone.
 4. Offered, not yet requested: burned-in overlay export, address guides in the live camera view,
    stronger anti-tamper (DeviceCheck plus a small server, App Attest), TestFlight.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead

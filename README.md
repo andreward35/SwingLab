@@ -219,6 +219,18 @@ is inside the slowed section.
 - `Docs/swing-knowledge.md` explains what makes a good swing, what ruins it, which of those the
   app can see, and the professionals' numbers.
 
+## Version 8: the dark look
+
+- **One style for the whole app**, taken from the app icon: near-black background, off-white
+  type, a lime accent. It lives in `SwingLab/Views/Theme.swift`. Dark is the default; Light and
+  System are under Settings.
+- **The home screen leads with "Start a range session".** Recording a single clip and importing
+  from Photos sit under it, then the club, what you're working on and the camera angle.
+- **A swing opens as a short scorecard**: one verdict on what you're working on, one line for
+  each other area. "Full feedback and drills" opens the explanations, drills and every number.
+- **Settings** (the gear on the home screen) holds what rarely changes: spoken results,
+  headphone coaching, left-handed, theme, membership and privacy.
+
 ## Privacy
 
 - Video, sound and measurements stay on the phone. There is no server, account, analytics or ads.
