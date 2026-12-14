@@ -77,7 +77,10 @@ struct SyntheticSwing {
             case "waggle":
                 hands = (address.x + 0.02 * sin(u * 4 * .pi), address.y - 0.03 * abs(sin(u * 2 * .pi)))
             case "back":
-                let e = ease(u)
+                // Real backswings start gently: in the professional reference swings the arms and
+                // shoulders have only just visibly moved about 30% of the way through (25% seen
+                // face-on). These exponents give the simulated swing the same slow start.
+                let e = ease(pow(u, faceOn ? 1.21 : 1.385))
                 backProg = e
                 hands = (address.x + (top.x - address.x) * e - 0.05 * sin(.pi * e), address.y + (top.y - address.y) * e)
             case "down":

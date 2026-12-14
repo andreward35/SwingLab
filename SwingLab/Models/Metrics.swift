@@ -19,7 +19,7 @@ struct Finding: Codable, Identifiable, Sendable {
 /// Everything measured from one swing. Angles are degrees; "pct" values are % of torso length.
 struct SwingMetrics: Codable, Sendable {
     /// Bumped whenever the analysis changes, so older swings get re-measured when opened.
-    static let currentVersion = 6
+    static let currentVersion = 7
     var version: Int?
 
     var addressTime: Double?
@@ -86,6 +86,9 @@ struct Drawing: Codable, Identifiable, Equatable {
 
 extension SwingMetrics {
     /// Baked-in slow motion stretches the clock, so real-time comparisons don't apply.
+    /// Face-on clips are the only ones with these two readings.
+    var filmedFaceOn: Bool { swayPct != nil || hipShiftImpactPct != nil }
+
     var looksSlowMotion: Bool {
         guard let b = backswingDuration, let d = downswingDuration else { return false }
         return b + d > 2.0
@@ -107,7 +110,9 @@ extension SwingMetrics {
         guard let frames = tempoFrames else { return nil }
         let total = frames.back + frames.down
         let nearest = Self.tourPatterns.min { abs($0.back + $0.down - total) < abs($1.back + $1.down - total) } ?? (24, 8)
-        return String(format: "In 30 fps video frames that's %d/%d; the closest tour pattern in overall speed is %d/%d. Takeaway to impact took %.2f s (tour players: roughly 0.93–1.20 s, with downswings around 0.23–0.30 s).",
-                      frames.back, frames.down, nearest.back, nearest.down, b + d)
+        return String(format: "In 30 fps video frames that's %d/%d; the closest tour pattern in overall speed is %d/%d. Takeaway to impact took %.2f s (tour players: mostly %.1f–%.1f s, with downswings around %.1f–%.1f s).",
+                      frames.back, frames.down, nearest.back, nearest.down, b + d,
+                      Reference.swingSeconds.lowerBound, Reference.swingSeconds.upperBound,
+                      Reference.downswingSeconds.lowerBound, Reference.downswingSeconds.upperBound)
     }
 }

@@ -70,7 +70,7 @@ extension FocusArea {
         case .earlyExtension, .sway, .clubPlane: return max(0, v)
         case .posture: return max(0, -v)
         case .head: return abs(v)
-        case .tempo: return abs(v - (usualTempo ?? 3.0))
+        case .tempo: return abs(v - (usualTempo ?? Reference.tempo.typical))
         }
     }
 
@@ -299,7 +299,7 @@ enum Coaching {
         case .head: return "Next swing, keep your eyes on the back of the ball."
         case .tempo:
             guard let t = m.tempoRatio else { return nil }
-            return t < 2.4 ? "Next swing, take the club back slower." : "Next swing, keep the backswing moving."
+            return t < Reference.tempo.typical ? "Next swing, take the club back slower." : "Next swing, keep the backswing moving."
         case .sway: return "Next swing, turn around your trail hip instead of sliding."
         case .clubPlane: return "Next swing, let your hands drop before you turn."
         }

@@ -43,14 +43,14 @@ enum TrendMetric: String, CaseIterable, Identifiable {
     /// The band the feedback treats as "good".
     var target: ClosedRange<Double> {
         switch self {
-        case .tempo: return 2.4...3.6
-        case .spine: return 25...50
-        case .posture: return -5...5
-        case .hips: return -6...6
-        case .head: return 0...15
-        case .steepening: return -15...8
-        case .sway: return -10...10
-        case .shift: return 2...30
+        case .tempo: return Reference.tempo.range(openLow: 0, openHigh: 10)
+        case .spine: return Reference.spineAtAddress.range(openLow: 0, openHigh: 60)
+        case .posture: return Reference.postureChange.range(openLow: -11, openHigh: 8)
+        case .hips: return Reference.hipsTowardBall.range(openLow: -12, openHigh: 12)
+        case .head: return Reference.headTravel.range(openLow: 0, openHigh: 38)
+        case .steepening: return Reference.clubSteepening.range(openLow: -15, openHigh: 8)
+        case .sway: return Reference.sway.range(openLow: -10, openHigh: 18)
+        case .shift: return Reference.hipShiftAtImpact.range(openLow: 0, openHigh: 30)
         }
     }
 

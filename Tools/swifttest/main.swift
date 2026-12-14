@@ -68,11 +68,16 @@ run("Quick 2:1 swing", { $0.back = 0.6; $0.down = 0.3 }) { m, _ in
     check((m.tempoRatio ?? 9) < 2.4, "2:1 swing should read under 2.4")
     check(m.findings.contains { $0.title.contains("quick backswing") }, "2:1 swing should be flagged quick")
 }
-run("Slow 4:1 swing", { $0.back = 1.2; $0.down = 0.3 }) { m, _ in
-    check((m.tempoRatio ?? 0) > 3.6, "4:1 swing should read above 3.6")
+run("4:1 swing (normal for a tour player)", { $0.back = 1.2; $0.down = 0.3 }) { m, _ in
+    check(abs((m.tempoRatio ?? 0) - 4) < 0.5, "4:1 swing should read about 4")
+    check(!m.findings.contains { $0.title.contains("slow backswing") }, "4:1 is inside the tour range and should not be flagged")
 }
-run("Early extension 20% + standing up", { $0.earlyExtension = 0.2; $0.standUp = 0.3 }) { m, _ in
-    check(abs((m.hipDriftPct ?? 0) - 20) < 5, "hip drift should be about 20%, got \(m.hipDriftPct ?? -99)")
+run("Very slow 6:1 swing", { $0.back = 1.8; $0.down = 0.3 }) { m, _ in
+    check((m.tempoRatio ?? 0) > 5.5, "6:1 swing should read above 5.5")
+    check(m.findings.contains { $0.title.contains("slow backswing") }, "6:1 swing should be flagged slow")
+}
+run("Early extension 30% + standing up", { $0.earlyExtension = 0.3; $0.standUp = 0.3 }) { m, _ in
+    check(abs((m.hipDriftPct ?? 0) - 30) < 5, "hip drift should be about 30%, got \(m.hipDriftPct ?? -99)")
     check(m.findings.contains { $0.title == "Early extension" && $0.drill != nil }, "early extension finding with drill missing")
     check((m.postureChange ?? 0) < -5, "posture change should be clearly negative, got \(m.postureChange ?? -99)")
 }
@@ -82,14 +87,14 @@ run("Clean swing, no faults", { _ in }) { m, _ in
     check((m.spineAngleAddress ?? 0) > 30 && (m.spineAngleAddress ?? 0) < 50, "address spine angle should be about 40°")
     check(!m.findings.contains { $0.severity == .fault }, "clean swing should have no faults")
 }
-run("Wrong handedness switch on a right-handed clip (app should detect and ignore it)", { $0.earlyExtension = 0.2 }, leftHanded: true) { m, _ in
+run("Wrong handedness switch on a right-handed clip (app should detect and ignore it)", { $0.earlyExtension = 0.3 }, leftHanded: true) { m, _ in
     check(m.detectedLeftHanded == false, "should detect a right-handed swing")
-    check(abs((m.hipDriftPct ?? 0) - 20) < 5, "hip drift should still read about +20%, got \(m.hipDriftPct ?? -99)")
+    check(abs((m.hipDriftPct ?? 0) - 30) < 5, "hip drift should still read about +30%, got \(m.hipDriftPct ?? -99)")
     check((m.spineAngleAddress ?? 0) > 30, "spine angle sign should be right despite the switch")
 }
-run("Mirrored clip (left-handed golfer), switch left off", { $0.earlyExtension = 0.2; $0.mirrored = true }) { m, _ in
+run("Mirrored clip (left-handed golfer), switch left off", { $0.earlyExtension = 0.3; $0.mirrored = true }) { m, _ in
     check(m.detectedLeftHanded == true, "should detect a left-handed swing")
-    check(abs((m.hipDriftPct ?? 0) - 20) < 5, "left-hander hip drift should read about +20%, got \(m.hipDriftPct ?? -99)")
+    check(abs((m.hipDriftPct ?? 0) - 30) < 5, "left-hander hip drift should read about +30%, got \(m.hipDriftPct ?? -99)")
     check(m.findings.contains { $0.title == "Early extension" }, "left-hander early extension finding missing")
 }
 run("Camera sliding sideways 15% during a clean swing", { $0.cameraDrift = 0.15 }) { m, _ in
@@ -104,8 +109,8 @@ run("Checkpoints and tempo wording", { _ in }) { m, truth in
     check(m.tempoFrames?.back == 27 && m.tempoFrames?.down == 9, "0.9 s / 0.3 s should read 27/9, got \(String(describing: m.tempoFrames))")
     print("  tempo note: \(m.tempoDescription ?? "none")")
 }
-run("Face-on with 25% sway", { $0.faceOn = true; $0.sway = 0.25 }) { m, _ in
-    check(abs((m.swayPct ?? 0) - 25) < 6, "sway should be about 25%, got \(m.swayPct ?? -99)")
+run("Face-on with 35% sway", { $0.faceOn = true; $0.sway = 0.35 }) { m, _ in
+    check(abs((m.swayPct ?? 0) - 35) < 6, "sway should be about 35%, got \(m.swayPct ?? -99)")
     check(m.findings.contains { $0.title == "Sway off the ball" }, "sway finding missing")
     check(m.spineAngleAddress == nil, "face-on clips should not report down-the-line spine angle")
 }
@@ -221,7 +226,7 @@ do {
     check(far.impactSoundTime == nil, "a sound far from the swing should be ignored")
 }
 do {
-    var g = SyntheticSwing(); g.earlyExtension = 0.2; g.standUp = 0.3
+    var g = SyntheticSwing(); g.earlyExtension = 0.3; g.standUp = 0.3
     var bad = SwingAnalyzer(track: g.make().track, leftHanded: false).analyze()
     let good = SwingAnalyzer(track: SyntheticSwing().make().track, leftHanded: false).analyze()
     check(FocusArea.mostCommonFault(in: [bad, bad, good]) == .earlyExtension, "automatic focus should pick early extension")
@@ -373,9 +378,9 @@ do {
         return m
     }
     // Ten swings: hips move in seven of them; the head is off once.
-    let hips: [Double] = [14, 3, 15, 13, 2, 16, 12, 14, 4, 13]
+    let hips: [Double] = [24, 3, 25, 23, 2, 26, 22, 24, 4, 23]
     var session = hips.map { swing(hips: $0) }
-    session[4].headMoveImpactPct = 30
+    session[4].headMoveImpactPct = 50
     let summary = SessionSummary.make(swings: session)
     print("ten swings: \(summary.headline). \(summary.detail)")
     check(summary.mainFault?.area == .earlyExtension, "the repeating fault should be early extension")
@@ -385,25 +390,25 @@ do {
     check(summary.drill != nil, "a repeating fault should come with one drill")
 
     // One bad swing in six is a one-off, not a pattern.
-    let oneOff = SessionSummary.make(swings: [3, 2, 14, 4, 3, 2].map { swing(hips: $0) })
+    let oneOff = SessionSummary.make(swings: [3, 2, 24, 4, 3, 2].map { swing(hips: $0) })
     print("one bad swing in six: \(oneOff.headline). \(oneOff.detail)")
     check(oneOff.mainFault == nil, "a single bad swing must not become the main fault")
     check(SessionSummary.isRepeating(flagged: 2, of: 6) == false && SessionSummary.isRepeating(flagged: 3, of: 6), "repeating needs half the swings and at least three in a session of six")
     check(SessionSummary.isRepeating(flagged: 1, of: 1) == false && SessionSummary.isRepeating(flagged: 2, of: 3), "repeating in short sessions")
 
     // Edge cases: one swing, no swings, clips saved without measurements.
-    check(SessionSummary.make(swings: [swing(hips: 20)]).mainFault == nil, "one swing can't be a pattern")
+    check(SessionSummary.make(swings: [swing(hips: 30)]).mainFault == nil, "one swing can't be a pattern")
     check(SessionSummary.make(swings: []).headline == "No swings measured", "empty session")
     check(SessionSummary.make(swings: [SwingMetrics(), SwingMetrics()]).measuredCount == 0, "unmeasured clips aren't counted as measured")
     check(SessionSummary.make(swings: [swing(hips: 2, struck: false), swing(hips: 3)]).practiceCount == 1, "practice swings are counted")
 
-    // Personal baseline: this golfer usually moves 14%. A 6% swing is better for them, 22% worse, 15% about usual.
-    let history = [13, 15, 14, 12, 16, 14, 13, 15].map { swing(hips: $0, tempo: 2.5) }
+    // Personal baseline: this golfer usually moves 24%. A 16% swing is better for them, 32% worse, 25% about usual.
+    let history = [23, 25, 24, 22, 26, 24, 23, 25].map { swing(hips: $0, tempo: 2.5) }
     let baseline = PersonalBaseline.make(from: history)
-    check(abs((baseline.areas[.earlyExtension]?.usual ?? 0) - 14) < 0.01, "usual hip movement should be 14")
-    check(baseline.standing(.earlyExtension, swing(hips: 6)) == .better, "6% should be better than a usual 14%")
-    check(baseline.standing(.earlyExtension, swing(hips: 22)) == .worse, "22% should be worse than a usual 14%")
-    check(baseline.standing(.earlyExtension, swing(hips: 15)) == .usual, "15% should be about a usual 14%")
+    check(abs((baseline.areas[.earlyExtension]?.usual ?? 0) - 24) < 0.01, "usual hip movement should be 24")
+    check(baseline.standing(.earlyExtension, swing(hips: 16)) == .better, "16% should be better than a usual 24%")
+    check(baseline.standing(.earlyExtension, swing(hips: 32)) == .worse, "32% should be worse than a usual 24%")
+    check(baseline.standing(.earlyExtension, swing(hips: 25)) == .usual, "25% should be about a usual 24%")
     // Tempo is judged against the golfer's own 2.5 : 1, not against 3 : 1.
     check(abs((baseline.usualTempo ?? 0) - 2.5) < 0.01, "usual tempo should be 2.5")
     check(baseline.standing(.tempo, swing(hips: 3, tempo: 2.5)) != .worse, "their own usual tempo must not read as worse")
@@ -414,9 +419,9 @@ do {
     // Unmeasured clips don't count toward the baseline.
     check(PersonalBaseline.make(from: Array(history.prefix(4)) + [SwingMetrics(), SwingMetrics()]).areas.isEmpty, "unmeasured clips must not count toward the baseline")
     // A session compared with the baseline.
-    let improved = SessionSummary.make(swings: [8, 7, 9, 8].map { swing(hips: $0) }, baseline: baseline)
+    let improved = SessionSummary.make(swings: [14, 13, 15, 14].map { swing(hips: $0) }, baseline: baseline)
     print("improved session: \(improved.headline). \(improved.comparison ?? "-")")
-    check(improved.mainFault?.standing == .better && improved.comparison == "That's better than your usual.", "an 8% session against a usual 14% should read as better")
+    check(improved.mainFault?.standing == .better && improved.comparison == "That's better than your usual.", "a 14% session against a usual 24% should read as better")
 
     // Sessions split on gaps longer than 45 minutes.
     let t0 = Date(timeIntervalSince1970: 1_000_000)
@@ -427,23 +432,23 @@ do {
 
     // Quiet voice: silent when the focus area was fine or no swing was found, brief when it was off.
     check(VoiceMode.whenOff.line(for: swing(hips: 3), focus: .earlyExtension) == nil, "a good swing should be silent")
-    let said = VoiceMode.whenOff.line(for: swing(hips: 14), focus: .earlyExtension)
+    let said = VoiceMode.whenOff.line(for: swing(hips: 24), focus: .earlyExtension)
     print("quiet voice, hips moved: \(said ?? "(silent)")")
-    check(said == "Hips moved toward the ball. 14 percent.", "an off swing should get one short line")
+    check(said == "Hips moved toward the ball. 24 percent.", "an off swing should get one short line")
     check(VoiceMode.whenOff.line(for: SwingMetrics(), focus: .earlyExtension) == nil, "no swing found should be silent")
-    check(VoiceMode.never.line(for: swing(hips: 14), focus: .earlyExtension) == nil, "never means never")
+    check(VoiceMode.never.line(for: swing(hips: 24), focus: .earlyExtension) == nil, "never means never")
     check(VoiceMode.always.line(for: swing(hips: 3), focus: .earlyExtension)?.contains("Hips stayed back") == true, "every-swing voice still speaks on good swings")
 
     // Headphone coaching: a verdict and one pointer after every swing.
-    let off = Coaching.line(for: swing(hips: 14), focus: .earlyExtension)
+    let off = Coaching.line(for: swing(hips: 24), focus: .earlyExtension)
     let fine = Coaching.line(for: swing(hips: 3), focus: .earlyExtension)
-    let fineButHead = Coaching.line(for: swing(hips: 3, head: 30), focus: .earlyExtension)
-    let progress = Coaching.line(for: swing(hips: 8), focus: .earlyExtension, baseline: baseline)
+    let fineButHead = Coaching.line(for: swing(hips: 3, head: 50), focus: .earlyExtension)
+    let progress = Coaching.line(for: swing(hips: 14), focus: .earlyExtension, baseline: baseline)
     print("headphones, hips moved:   \(off)")
     print("headphones, clean swing:  \(fine)")
     print("headphones, head moved:   \(fineButHead)")
     print("headphones, improving:    \(progress)")
-    check(off == "Hips moved toward the ball, 14 percent. Next swing, keep your backside back through the ball.", "an off swing gets the verdict and one pointer")
+    check(off == "Hips moved toward the ball, 24 percent. Next swing, keep your backside back through the ball.", "an off swing gets the verdict and one pointer")
     check(fine == "Good. Hips stayed back. Same again.", "a clean swing gets a short confirmation")
     check(fineButHead == "Good. Hips stayed back. Watch this: head moved a lot.", "a clean focus area with another fault mentions that fault")
     check(progress.contains("Still better than your usual."), "an off swing that beats the golfer's usual should say so")
@@ -452,8 +457,52 @@ do {
     check(Coaching.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo).contains("take the club back slower"), "a quick backswing gets the slow-down pointer")
     check(Coaching.line(for: swing(hips: 3), focus: .sway) == "Swing saved.", "no reading for the focus area and nothing else wrong")
     for area in FocusArea.measured {
-        check(Coaching.line(for: swing(hips: 14, posture: -12, head: 30, tempo: 2.0), focus: area).split(separator: " ").count <= 22, "\(area.rawValue): coaching line should stay short")
+        check(Coaching.line(for: swing(hips: 24, posture: -17, head: 50, tempo: 2.0), focus: area).split(separator: " ").count <= 22, "\(area.rawValue): coaching line should stay short")
     }
+}
+
+print("\n== Limits taken from professional swings ==")
+do {
+    // A swing with the numbers a typical tour player measures must not be criticised anywhere.
+    var pro = SwingMetrics()
+    pro.addressTime = 0; pro.topTime = 0.85; pro.impactTime = 1.1
+    pro.tempoRatio = Reference.tempo.typical
+    pro.spineAngleAddress = Reference.spineAtAddress.typical
+    pro.postureChange = Reference.postureChange.typical
+    pro.hipDriftPct = Reference.hipsTowardBall.typical
+    pro.headMoveImpactPct = Reference.headTravel.typical
+    pro.headRisePct = Reference.headRise.typical
+    let rows = FocusArea.measured.compactMap { $0.row(pro) }
+    print("typical tour numbers: " + rows.map { "\($0.name) \($0.value) \($0.severity.rawValue)" }.joined(separator: ", "))
+    check(rows.count >= 4 && rows.allSatisfy { $0.severity == .good }, "a typical tour swing should read as good everywhere")
+
+    // The edge of the tour range is still fine; beyond it is not.
+    check(Reference.tempo.severity(2.5) == .good && Reference.tempo.severity(4.8) == .good, "2.5 and 4.8 are tour tempos")
+    check(Reference.tempo.severity(2.0) == .watch && Reference.tempo.severity(6.0) == .watch, "2.0 and 6.0 are outside the tour range")
+    check(Reference.postureChange.severity(-8) == .good && Reference.postureChange.severity(-13) == .watch
+          && Reference.postureChange.severity(-18) == .fault, "posture limits")
+    check(Reference.hipsTowardBall.severity(10) == .good && Reference.hipsTowardBall.severity(15) == .watch
+          && Reference.hipsTowardBall.severity(25) == .fault, "hip limits")
+    check(Reference.sway.severity(12) == .good && Reference.sway.severity(22) == .watch && Reference.sway.severity(30) == .fault, "sway limits")
+    check(Reference.hipShiftAtImpact.severity(15) == .good && Reference.hipShiftAtImpact.severity(-3) == .watch, "hip shift limits")
+
+    // The head: sinking is normal, lifting is the fault, and a lot of travel is flagged either way.
+    check(Reference.head(travel: 22, rise: -16) == (.good, .none), "a head that sinks a little is steady")
+    check(Reference.head(travel: 12, rise: 8) == (.watch, .lifting), "a head that comes up is flagged even if it moved little")
+    check(Reference.head(travel: 20, rise: 15) == (.fault, .lifting), "a head that lifts a lot is a fault")
+    check(Reference.head(travel: 50, rise: -10) == (.fault, .travelling), "a lot of head travel is a fault")
+    check(Reference.head(travel: 30, rise: -40) == (.watch, .dropping), "sinking a very long way is worth watching")
+    check(Reference.head(travel: 30, rise: nil) == (.good, .none), "face-on clips judge travel only")
+    var lifter = pro
+    lifter.headRisePct = 9
+    check(FocusArea.head.row(lifter)?.headline == "Head came up a little", "the scorecard should name a lifting head")
+    var faceOn = pro
+    faceOn.swayPct = 6; faceOn.headRisePct = 9
+    check(FocusArea.head.row(faceOn)?.severity == .good, "head rise is not judged on face-on clips")
+
+    // Chart bands follow the same limits.
+    check(Reference.tempo.range(openLow: 0, openHigh: 10) == 2.4...5.5, "tempo chart band")
+    check(Reference.hipsTowardBall.range(openLow: -12, openHigh: 99) == -12.0...12.0, "hip chart band")
 }
 
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")

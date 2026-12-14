@@ -43,42 +43,48 @@ enum FocusArea: String, CaseIterable, Identifiable {
             return nil
         case .earlyExtension:
             guard let v = m.hipDriftPct else { return nil }
-            let s: Severity = v > 12 ? .fault : (v > 6 ? .watch : .good)
+            let s = Reference.hipsTowardBall.severity(v)
             let head = s == .good ? "Hips stayed back" : (s == .watch ? "Hips crept toward the ball" : "Hips moved toward the ball")
             let (text, spoken) = pct(max(0, v))
             return ScoreRow(name: "Hips toward ball", value: text, spokenValue: spoken, severity: s, headline: head,
-                            note: "Hip movement toward the ball by impact. Goal: under 6%.")
+                            note: "Hip movement toward the ball by impact. Tour players are nearly always under 12%.")
         case .posture:
             guard let v = m.postureChange else { return nil }
-            let s: Severity = v < -10 ? .fault : (v < -5 ? .watch : .good)
+            let s = Reference.postureChange.severity(v)
             let head = s == .good ? "Posture held" : (s == .watch ? "Came up a little" : "Stood up through impact")
             let (text, spoken) = deg(v)
             return ScoreRow(name: "Posture", value: text, spokenValue: spoken, severity: s, headline: head,
-                            note: "Forward bend at impact compared with address. Within 5° is held.")
+                            note: "Forward bend at impact compared with address. Tour players lose about 3° and rarely more than 11°.")
         case .head:
             guard let v = m.headMoveImpactPct else { return nil }
-            let s: Severity = v > 25 ? .fault : (v > 15 ? .watch : .good)
-            let head = s == .good ? "Head steady" : (s == .watch ? "Some head movement" : "Head moved a lot")
+            let (s, issue) = Reference.head(travel: v, rise: m.filmedFaceOn ? nil : m.headRisePct)
+            let head: String
+            switch issue {
+            case .none: head = "Head steady"
+            case .lifting: head = s == .fault ? "Head lifted" : "Head came up a little"
+            case .travelling: head = s == .fault ? "Head moved a lot" : "Some head movement"
+            case .dropping: head = "Head dropped a long way"
+            }
             let (text, spoken) = pct(v)
             return ScoreRow(name: "Head", value: text, spokenValue: spoken, severity: s, headline: head,
-                            note: "Head travel from address to impact. Under 15% is steady.")
+                            note: "Head travel from address to impact. Tour players average 21%, mostly from sinking a little; lifting is what to avoid.")
         case .tempo:
             guard let v = m.tempoRatio else { return nil }
-            let s: Severity = (v < 2.4 || v > 3.6) ? .watch : .good
-            let head = s == .good ? "Tempo on rhythm" : (v < 2.4 ? "Quick backswing" : "Slow backswing")
+            let s = Reference.tempo.severity(v)
+            let head = s == .good ? "Tempo on rhythm" : (v < Reference.tempo.typical ? "Quick backswing" : "Slow backswing")
             return ScoreRow(name: "Tempo", value: String(format: "%.1f : 1", v),
                             spokenValue: String(format: "%.1f to 1", v), severity: s, headline: head,
-                            note: "Backswing time against downswing time. Tour players sit near 3 : 1.")
+                            note: "Backswing time against downswing time. Tour players average 3.3 : 1 and nearly all sit between 2.4 and 5.5.")
         case .sway:
             guard let v = m.swayPct else { return nil }
-            let s: Severity = v > 18 ? .fault : (v > 10 ? .watch : .good)
+            let s = Reference.sway.severity(v)
             let head = s == .good ? "Stayed centred" : (s == .watch ? "Some sway" : "Swayed off the ball")
             let (text, spoken) = pct(max(0, v))
             return ScoreRow(name: "Sway", value: text, spokenValue: spoken, severity: s, headline: head,
-                            note: "Hips sliding away from the target in the backswing. Goal: under 10%.")
+                            note: "Hips sliding away from the target in the backswing. Tour players average 6% and are nearly always under 18%.")
         case .clubPlane:
             guard let v = m.shaftSteepeningDeg else { return nil }
-            let s: Severity = v > 8 ? .watch : .good
+            let s = Reference.clubSteepening.severity(v)
             let head = s == .good ? "Club on plane" : "Club steepened"
             let (text, spoken) = deg(v)
             return ScoreRow(name: "Club coming down", value: text, spokenValue: spoken, severity: s, headline: head,
