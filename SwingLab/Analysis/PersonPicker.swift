@@ -14,6 +14,10 @@ struct CrowdFrame: Sendable {
 /// the one whose hands go from hip height to shoulder height and back. If nobody swings, the
 /// biggest person who is there for most of the clip is used.
 ///
+/// The tracker also loses people for a moment, or reports one person as two bodies in a frame,
+/// and the same golfer then carries on under a second entry with half a swing in each. Entries
+/// that stand in the same place and are hardly ever seen in the same frame are joined into one.
+///
 /// Pure maths, so it is tested on simulated crowds and measured on the reference swings.
 enum PersonPicker {
 
@@ -33,10 +37,56 @@ enum PersonPicker {
         var cx: Double
         var cy: Double
         var height: Double
-        var members: [(frame: Int, body: Int)] = []
-        var heights: [Double] = []
-        var up = 0
-        var down = 0
+        var members: [(frame: Int, body: Int, seen: Body)] = []
+
+        var typicalHeight: Double { middle(members.map { $0.seen.height }) }
+        var place: (x: Double, y: Double) { (middle(members.map { $0.seen.cx }), middle(members.map { $0.seen.cy })) }
+        /// Hands seen both up and down: this person swings.
+        var swings: Bool {
+            var up = 0, down = 0
+            for member in members {
+                guard let h = member.seen.handHeight else { continue }
+                if h >= PersonPicker.handsUp { up += 1 }
+                if h <= PersonPicker.handsDown { down += 1 }
+            }
+            return up >= 3 && down >= 3
+        }
+    }
+
+    private static func middle(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+    }
+
+    /// Joins entries that are one person: the same place and size, and together in no more than
+    /// a tenth of the frames of the one seen less. Nearest pairs are joined first.
+    private static func joined(_ people: [Person]) -> [Person] {
+        var people = people.filter { !$0.members.isEmpty }
+        while true {
+            var best: (distance: Double, a: Int, b: Int)?
+            let places = people.map { $0.place }
+            let heights = people.map { $0.typicalHeight }
+            let frames = people.map { Set($0.members.map { $0.frame }) }
+            for a in people.indices {
+                for b in people.indices where b > a {
+                    let together = frames[a].intersection(frames[b]).count
+                    let fewer = min(frames[a].count, frames[b].count)
+                    guard Double(together) <= max(2, 0.1 * Double(fewer)), heights[b] > 0 else { continue }
+                    let ratio = heights[a] / heights[b]
+                    let d = ((places[a].x - places[b].x) * (places[a].x - places[b].x)
+                             + (places[a].y - places[b].y) * (places[a].y - places[b].y)).squareRoot()
+                    guard ratio > 0.5, ratio < 2, d <= 0.35 * max(heights[a], heights[b]) else { continue }
+                    if d < (best?.distance ?? .infinity) { best = (d, a, b) }
+                }
+            }
+            guard let pair = best else { return people }
+            // Where both were seen in a frame, the one seen more often is kept.
+            let keep = people[pair.a].members.count >= people[pair.b].members.count ? pair.a : pair.b
+            let drop = keep == pair.a ? pair.b : pair.a
+            let extra = people[drop].members.filter { !frames[keep].contains($0.frame) }
+            people[keep].members = (people[keep].members + extra).sorted { $0.frame < $1.frame }
+            people.remove(at: drop)
+        }
     }
 
     private static func describe(_ joints: [String: JointPoint], aspect: Double) -> Body? {
@@ -104,24 +154,19 @@ enum PersonPicker {
                 people[k].cy = body.cy
                 // A person's size changes slowly; a half-seen body shouldn't shrink it at once.
                 people[k].height = people[k].members.isEmpty ? body.height : 0.8 * people[k].height + 0.2 * body.height
-                people[k].members.append((f, b))
-                people[k].heights.append(body.height)
-                if let h = body.handHeight {
-                    if h >= handsUp { people[k].up += 1 }
-                    if h <= handsDown { people[k].down += 1 }
-                }
+                people[k].members.append((f, b, body))
             }
         }
+        people = joined(people)
 
         var best: Int?
         var bestScore = -Double.infinity
         for (k, person) in people.enumerated() {
-            let heights = person.heights.sorted()
-            let typical = heights[heights.count / 2]
+            let typical = person.typicalHeight
             let presence = Double(person.members.count) / Double(max(1, frames.count))
             // Size times how much of the clip they are in; anyone who swings beats anyone who doesn't.
             var score = typical * presence
-            if person.up >= 3, person.down >= 3 { score += 100 }
+            if person.swings { score += 100 }
             if score > bestScore {
                 bestScore = score
                 best = k

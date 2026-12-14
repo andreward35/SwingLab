@@ -180,8 +180,8 @@ Forward bend depends on the club: about 28° with a driver and 34° with an iron
 ### How far to trust one swing's numbers
 
 - **Finding the swing.** Down the line the app finds the swing and agrees with the hand-marked
-  top and impact on 99% of clips. Face-on it is 89%; most misses are clips where the tracker
-  loses a wrist in these small pictures.
+  top and impact on 99% of clips. Face-on it is 94%; most misses are clips with several people
+  in the picture, or where the tracker loses a wrist in these small pictures.
 - **Tempo** on one swing differs from the hand-marked value by about 14% for the middle swing.
   Two people marking the same swing differ by about 7%, so some of that is the marking. Read
   tempo to the nearest half (3.0, 3.5, 4.0), and trust a session's middle value over one swing.

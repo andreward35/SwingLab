@@ -584,6 +584,27 @@ do {
     let chosen = PersonPicker.pick(Array(waiting), aspect: aspect)
     check(chosen.count == 60 && chosen[0].joints["nose"]?.x == bystander["nose"]?.x, "with nobody swinging, the biggest person is chosen")
 
+    // For one frame at the top the tracker reports the golfer as two bodies, and from then on
+    // the golfer is nearest the second one: the swing used to be cut in half at that frame.
+    let cut = golfer.frames.firstIndex { $0.t >= truth.top } ?? golfer.frames.count / 2
+    var doubled: [CrowdFrame] = []
+    for (i, frame) in golfer.frames.enumerated() {
+        if i < cut {
+            doubled.append(CrowdFrame(t: frame.t, bodies: [bystander, frame.joints]))
+        } else if i == cut {
+            doubled.append(CrowdFrame(t: frame.t, bodies: [bystander, moved(frame.joints, scale: 1, dx: 0.03), moved(frame.joints, scale: 1, dx: -0.08)]))
+        } else {
+            doubled.append(CrowdFrame(t: frame.t, bodies: [bystander, moved(frame.joints, scale: 1, dx: -0.06)]))
+        }
+    }
+    let whole = PersonPicker.pick(doubled, aspect: aspect)
+    check(whole.count == golfer.frames.count, "a golfer seen double for one frame should stay one person (got \(whole.count) of \(golfer.frames.count) frames)")
+    let wholeTempo = SwingAnalyzer(track: PoseTrack(aspect: aspect, frames: whole), leftHanded: false).analyze().tempoRatio
+    check(wholeTempo != nil && abs((wholeTempo ?? 0) - truth.tempo) < 0.6, "and the whole swing should still be measured (tempo \(wholeTempo.map { String(format: "%.2f", $0) } ?? "none") against \(String(format: "%.2f", truth.tempo)))")
+    // Two people standing side by side all the way through are never joined.
+    let pair = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [moved($0.joints, scale: 1, dx: 0.12), $0.joints]) }
+    check(PersonPicker.pick(pair, aspect: aspect).count == golfer.frames.count, "two people side by side stay two people")
+
     // One person alone comes through untouched, and an empty clip gives nothing.
     let alone = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [$0.joints]) }
     check(sameFrames(PersonPicker.pick(alone, aspect: aspect), golfer.frames), "one person alone should be passed through unchanged")

@@ -77,8 +77,12 @@ for view in ["down-the-line", "face-on"]:
     for m in group:
         for f in m.get("findings", []):
             if f["severity"] != "good":
-                title = f["title"].split(" (")[0].split(" —")[0]
-                title = "Tempo" + title.split("—")[-1] if title.startswith("Tempo") else title
+                title = f["title"].split(" (")[0]
+                if title.startswith("Tempo"):
+                    # "Tempo 2.3:1 — quick backswing": drop the number so the same finding is counted together.
+                    title = "Tempo" + (" —" + title.split("—")[-1] if "—" in title else " outside the tour range")
+                else:
+                    title = title.split(" —")[0]
                 flagged[(f["severity"], title)] = flagged.get((f["severity"], title), 0) + 1
     print("  How often today's app would criticise these professionals:")
     for (severity, title), n in sorted(flagged.items(), key=lambda kv: -kv[1]):

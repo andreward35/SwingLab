@@ -110,6 +110,8 @@ swing that has it), phone-quality video, and the club-steepening limit.
 6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked;
    tighten the limits once phone footage shows how much less noisy it is. The golfer is now
    chosen by `SwingLab/Analysis/PersonPicker.swift` (the person who swings, not the biggest
-   body), and the saved tracking keeps every person in each frame, so a better way of choosing
-   can be measured with `Tools/baseline/evaluate` without tracking the clips again. The live
+   body; a golfer the tracker splits into two entries is joined back into one), and the saved
+   tracking keeps every person in each frame, so a better way of choosing can be measured with
+   `Tools/baseline/evaluate` without tracking the clips again. The 7 face-on clips where no
+   swing is found are crowded broadcast pictures. The live
    camera view still shows the biggest body (`PoseExtractor.bestBody`).

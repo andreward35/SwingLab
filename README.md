@@ -110,7 +110,7 @@ every swing by hand. The tracking is saved as numbers (no video), and each build
 again with the current analysis (`Tools/baseline`). On those swings:
 
 - Down the line, the app finds the swing and agrees with the hand-marked top and impact on 99%
-  of clips. Face-on it is 89%.
+  of clips. Face-on it is 94%.
 - Tempo on a single swing differs from the hand-marked value by about 14% for the middle swing,
   leaning less than 5% either way overall. Two people marking the same swing differ by about 7%. Treat
   differences smaller than about 0.5 between two swings as noise.
