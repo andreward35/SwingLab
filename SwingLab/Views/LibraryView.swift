@@ -359,9 +359,12 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("At the range").eyebrow()
-                Text("Prop the phone up behind you and swing. Each swing is measured hands-free, with one quiet line between shots.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
+                // The explanation is for a first visit; once there are swings it makes room for them.
+                if swings.isEmpty {
+                    Text("Prop the phone up behind you and swing. Each swing is measured hands-free, with one quiet line between shots.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                }
             }
 
             Button {
@@ -428,7 +431,7 @@ struct SettingsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Speak results", selection: $voiceRaw) {
+                    Picker("Voice", selection: $voiceRaw) {
                         ForEach(VoiceMode.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     Toggle("Coach me through headphones", isOn: $headphoneCoach)

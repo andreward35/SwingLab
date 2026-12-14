@@ -86,7 +86,7 @@ filter (arXiv 2012.09393).
 ## Added in version 5: hands-free at the range
 
 - **Spoken scorecard.** After each swing the phone says the verdict on what you're working
-  on, then at most one other thing that's off. "Speak results" chooses between never, only when something's off (the default) and after every swing.
+  on, then at most one other thing that's off. The "Voice" setting chooses between never, only when something's off (the default) and after every swing.
 - **Focus.** "Working on" sets the area the scorecard and voice lead with. Automatic picks
   the fault flagged most often in your last ten swings.
 - **Setup checks.** Range mode shows Body, Steady, Light and Sound ticks and tells you what
@@ -202,7 +202,7 @@ is inside the slowed section.
 - **Headphone coaching** (on by default). When wired or Bluetooth headphones are connected in
   range mode, every swing gets a spoken verdict and one pointer for the next swing, heard only by
   you. It follows measuring, so it arrives a few seconds after the swing. Without headphones the
-  "Speak results" setting applies.
+  "Voice" setting applies.
 
 ## Version 7: limits taken from professional swings
 

@@ -50,7 +50,7 @@ struct SwingDetailView: View {
                                showHandPath: showHandPath,
                                club: club, ball: ball, showClub: showClub, faceOn: swing.isFaceOn,
                                drawings: $drawings, tool: tool)
-                        .frame(height: geo.size.height * 0.5)
+                        .frame(height: geo.size.height * 0.46)
                         .overlay(alignment: .bottom) {
                             if let working {
                                 HStack(spacing: 8) {
@@ -65,7 +65,7 @@ struct SwingDetailView: View {
                         }
                     TransportBar(controller: controller, metrics: metrics)
                 } else {
-                    Color.black.frame(height: geo.size.height * 0.5)
+                    Color.black.frame(height: geo.size.height * 0.46)
                 }
 
                 ScrollView {
@@ -89,6 +89,8 @@ struct SwingDetailView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        // The tabs make way for the video and the scorecard while a swing is open.
+        .toolbar(.hidden, for: .tabBar)
         .navigationTitle(swing.club)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
