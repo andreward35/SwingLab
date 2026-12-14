@@ -116,4 +116,19 @@ enum VideoStore {
     static func delete(_ fileName: String) {
         try? FileManager.default.removeItem(at: url(for: fileName))
     }
+
+    /// Empties the app's temporary folder: copies made to share (a clip with body lines, a
+    /// voice-over), a video on its way in from Photos, range-mode footage not yet saved. These
+    /// don't have the protection saved clips have, so none should outlive its use. Called when
+    /// the app opens, before any of them can be in use, and by "Delete everything".
+    @discardableResult
+    static func clearTemporaryFiles() -> Int {
+        let folder = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+        var removed = 0
+        for file in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            if (try? FileManager.default.removeItem(at: file)) != nil { removed += 1 }
+        }
+        return removed
+    }
 }

@@ -15,19 +15,24 @@ enum AccessRules {
     /// private key, which is kept outside the app (as the INVITE_PRIVATE_KEY secret on GitHub).
     static let invitePublicKey = "d7xIIxhAY142HEEB2UVnkqowbcIKpUPbV45fIGP1Gm8="
 
-    static func monthKey(_ date: Date, calendar: Calendar = .current) -> String {
+    /// Months are always counted on the ordinary Western calendar, in the phone's time zone. A
+    /// phone set to another calendar (Buddhist, Japanese) would otherwise write years that sort
+    /// far ahead of the real one, and the free allowance would stop renewing if the setting changed.
+    static var months: Calendar { Calendar(identifier: .gregorian) }
+
+    static func monthKey(_ date: Date, calendar: Calendar = AccessRules.months) -> String {
         let parts = calendar.dateComponents([.year, .month], from: date)
         return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
     }
 
     /// When the free allowance next resets: the first moment of next month.
-    static func nextReset(after date: Date, calendar: Calendar = .current) -> Date {
+    static func nextReset(after date: Date, calendar: Calendar = AccessRules.months) -> Date {
         let start = calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
         return calendar.date(byAdding: .month, value: 1, to: start) ?? date
     }
 
     /// The first day of the month after a "2026-12" style key.
-    static func resetDate(afterMonth key: String, calendar: Calendar = .current) -> Date? {
+    static func resetDate(afterMonth key: String, calendar: Calendar = AccessRules.months) -> Date? {
         let parts = key.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 2, let start = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 1)) else { return nil }
         return calendar.date(byAdding: .month, value: 1, to: start)
@@ -40,18 +45,18 @@ enum AccessRules {
     // has seen the real date from the internet.
 
     /// First run: start from the phone's month, provisionally, until an online check confirms it.
-    static func begin(_ clock: inout ClockGuard, now: Date, calendar: Calendar = .current) {
+    static func begin(_ clock: inout ClockGuard, now: Date, calendar: Calendar = AccessRules.months) {
         if clock.confirmedMonth.isEmpty { clock.confirmedMonth = monthKey(now, calendar: calendar) }
     }
 
     /// True when the phone says a new month has started but the app hasn't confirmed it online yet.
-    static func awaitingOnlineCheck(_ clock: ClockGuard, now: Date, calendar: Calendar = .current) -> Bool {
+    static func awaitingOnlineCheck(_ clock: ClockGuard, now: Date, calendar: Calendar = AccessRules.months) -> Bool {
         monthKey(now, calendar: calendar) > clock.confirmedMonth
     }
 
     /// Apply the real date from the internet.
     static func confirm(_ clock: inout ClockGuard, usage: inout UsageRecord, networkNow: Date,
-                        calendar: Calendar = .current) {
+                        calendar: Calendar = AccessRules.months) {
         let real = monthKey(networkNow, calendar: calendar)
         if real > clock.confirmedMonth {
             clock.confirmedMonth = real             // a genuine new month: the count starts again

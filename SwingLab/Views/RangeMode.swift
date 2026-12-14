@@ -32,6 +32,12 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     var leanSide = 0.0
     var leanBack = 0.0
     var micOn = false
+    /// False until the camera's first picture arrives, and again whenever the phone takes the camera away.
+    var cameraLive = false
+    /// A short message about the last swing that the screen shows for a few seconds.
+    var notice: String?
+    /// How many swings were seen but not kept because their beginning wasn't recorded.
+    var missedStarts = 0
 
     let session = AVCaptureSession()
     @ObservationIgnored var onClip: ((URL) -> Void)?
@@ -76,6 +82,18 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var restartedAfterError = false
     /// A recording has been asked for and its file has not been handed back yet.
     @ObservationIgnored private var fileOpen = false
+    /// Recordings that ended in an error one after another; the session carries on until the third.
+    @ObservationIgnored private var failuresInARow = 0
+    /// The screen has closed. Nothing may start after this.
+    @ObservationIgnored private var closed = false
+    @ObservationIgnored private var pictureCheck = 0
+    @ObservationIgnored private var stillness = Stillness()
+    // Counted for Diagnostics, so a swing that wasn't caught leaves a trace.
+    @ObservationIgnored private var poseChecks = 0
+    @ObservationIgnored private var handsUpNoSwing = 0
+    @ObservationIgnored private var swingsSpotted = 0
+    @ObservationIgnored private var missedStartCount = 0
+    @ObservationIgnored private var idleRestarts = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     private let motion = CMMotionManager()
     private let motionQueue = OperationQueue()
@@ -96,11 +114,14 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             // The microphone is optional: with it, clips carry sound, so impact can be timed by ear.
             AVCaptureDevice.requestAccess(for: .audio) { micGranted in
                 self.queue.async {
+                    // The screen was closed while the permission question was up.
+                    guard !self.closed else { return }
                     self.micAllowed = micGranted
                     do {
                         try self.configure(targetFPS: targetFPS)
                         if !self.session.isRunning { self.session.startRunning() }
                         self.running = true
+                        self.expectPictures()
                         self.beginRecording()
                     } catch {
                         let message = error.localizedDescription
@@ -114,6 +135,18 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         watchForInterruptions()
     }
 
+    /// A camera that started but sends nothing would otherwise look like "Step into frame" for ever.
+    private func expectPictures() {
+        pictureCheck += 1
+        let asked = pictureCheck
+        queue.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, self.pictureCheck == asked, self.running, !self.interrupted, !self.sawFrame else { return }
+            let state = self.session.isRunning ? "running" : "not running"
+            Diagnostics.note("Range: no camera pictures 6 s after starting (camera \(state))")
+            self.ui { self.errorMessage = "The camera isn't sending pictures. Close range mode and open it again." }
+        }
+    }
+
     /// The phone takes the camera away whenever another app comes to the front or a call arrives,
     /// and hands it back afterwards. Without this the session would sit on an error until reopened.
     private func watchForInterruptions() {
@@ -125,9 +158,14 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             self?.queue.async {
                 guard let self else { return }
                 self.interrupted = true
+                self.lastBodyVisible = false
                 Diagnostics.note("Range: camera taken away by the phone (reason \(reason))")
-                if self.running {
-                    self.ui { self.status = "Paused — camera is busy" }
+                self.ui {
+                    // Nothing is being watched: don't leave the last body lines frozen on screen.
+                    self.cameraLive = false
+                    self.liveFrame = nil
+                    self.bodyVisible = false
+                    if self.running { self.status = "Paused — camera is busy" }
                 }
             }
         })
@@ -141,7 +179,11 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 if self.micAllowed { try? AVAudioSession.sharedInstance().setActive(true) }
                 if !self.session.isRunning { self.session.startRunning() }
                 self.sawFrame = false
-                self.ui { self.errorMessage = nil }
+                self.ui {
+                    self.errorMessage = nil
+                    self.status = "Starting camera…"
+                }
+                self.expectPictures()
                 // If the camera isn't delivering yet, recording starts with its first picture instead.
                 self.beginRecording()
             }
@@ -158,6 +200,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 self.restartedAfterError = true
                 if !self.session.isRunning { self.session.startRunning() }
                 Diagnostics.note(self.session.isRunning ? "Range: camera started again" : "Range: camera would not start again")
+                self.sawFrame = false
+                self.expectPictures()
                 self.beginRecording()
             }
         })
@@ -171,6 +215,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     /// Watches the phone's own motion sensors: a phone that is moving can't measure hip or head movement.
     private func startSteadyCheck() {
         guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        // One reading at a time: the values below are only ever touched from this queue.
+        motionQueue.maxConcurrentOperationCount = 1
         motion.deviceMotionUpdateInterval = 0.1
         motion.startDeviceMotionUpdates(to: motionQueue) { [weak self] data, _ in
             guard let self, let d = data else { return }
@@ -201,12 +247,21 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     func stop() {
         queue.async {
+            let wasOpen = !self.closed
+            self.closed = true
             self.running = false
             if self.movieOutput.isRecording {
                 self.discard = true
                 self.movieOutput.stopRecording()
             }
             if self.session.isRunning { self.session.stopRunning() }
+            // Let go of the screen, which would otherwise be kept alive by this for good. A clip
+            // already being cut out keeps its own way back.
+            if !self.fileOpen { self.onClip = nil }
+            guard wasOpen else { return }
+            // Hand the sound back, so music another app paused can carry on.
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            Diagnostics.note("Range: closed after \(self.swingsSpotted) swings spotted, \(self.missedStartCount) without their start, hands up without a swing \(self.handsUpNoSwing) times, \(self.idleRestarts) idle restarts")
         }
         motion.stopDeviceMotionUpdates()
         stopWatchingForInterruptions()
@@ -214,15 +269,25 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     func changeFPS(_ fps: Int) {
         queue.async {
-            if self.movieOutput.isRecording {
+            guard !self.closed else { return }
+            if self.fileOpen {
+                // The camera can't change while a file is being written, or is just opening:
+                // the change is made when that file has been handed back.
                 self.pendingFPS = fps
-                self.discard = true
-                self.stopping = true
-                self.movieOutput.stopRecording()
+                if self.movieOutput.isRecording, !self.stopping {
+                    self.discard = true
+                    self.stopping = true
+                    self.movieOutput.stopRecording()
+                }
             } else {
+                // Also the way out after recording has stopped with an error.
                 try? self.configure(targetFPS: fps)
                 self.running = true
+                self.failuresInARow = 0
+                if !self.interrupted, !self.session.isRunning { self.session.startRunning() }
+                self.sawFrame = false
                 self.ui { self.errorMessage = nil }
+                self.expectPictures()
                 self.beginRecording()
             }
         }
@@ -252,17 +317,35 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             guard session.canAddInput(input) else { throw RangeError.setup }
             session.addInput(input)
             camera = device
+            let audio = AVAudioSession.sharedInstance()
+            var microphoneAdded = false
             if micAllowed, let mic = AVCaptureDevice.default(for: .audio),
                let micInput = try? AVCaptureDeviceInput(device: mic), session.canAddInput(micInput) {
                 // Set the audio route ourselves so spoken results come out of the loudspeaker
-                // (or AirPods) instead of the quiet earpiece.
+                // (or AirPods) instead of the quiet earpiece. Music from another app carries on.
                 session.automaticallyConfiguresApplicationAudioSession = false
-                let audio = AVAudioSession.sharedInstance()
-                try? audio.setCategory(.playAndRecord, mode: .videoRecording,
-                                       options: [.defaultToSpeaker, .allowBluetoothA2DP])
-                try? audio.setActive(true)
+                do {
+                    try audio.setCategory(.playAndRecord, mode: .videoRecording,
+                                          options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
+                    // Without this the phone mutes the "got it" tick whenever the microphone is on.
+                    try audio.setAllowHapticsAndSystemSoundsDuringRecording(true)
+                    try audio.setActive(true)
+                } catch {
+                    Diagnostics.note("Range: sound setup failed: \(error.localizedDescription)")
+                }
                 session.addInput(micInput)
+                microphoneAdded = true
                 ui { self.micOn = true }
+            }
+            if !microphoneAdded {
+                // No microphone: spoken results would otherwise follow the ring/silent switch and
+                // go unheard at the range, while with the microphone on they are always heard.
+                do {
+                    try audio.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                    try audio.setActive(true)
+                } catch {
+                    Diagnostics.note("Range: sound setup failed: \(error.localizedDescription)")
+                }
             }
             guard session.canAddOutput(movieOutput) else { throw RangeError.setup }
             session.addOutput(movieOutput)
@@ -323,6 +406,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         sawFrame = false
         sawGolfer = false
         follower = LiveFollower()
+        stillness = Stillness()
         followAspect = aspect
         ui {
             self.activeFPS = shown
@@ -339,6 +423,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         pendingSpan = nil
         discard = false
         stopping = false
+        poseChecks = 0
         movieOutput.startRecording(to: url, recordingDelegate: self)
         ui { self.status = "Watching for your swing" }
     }
@@ -352,12 +437,19 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             sawFrame = true
             Diagnostics.note(movieOutput.isRecording ? "Range: camera pictures arriving while recording"
                              : "Range: camera pictures arriving, not recording yet")
+            let recovering = running
+            ui {
+                self.cameraLive = true
+                // Clears "the camera isn't sending pictures" if they turned up late after all.
+                if recovering { self.errorMessage = nil }
+            }
         }
         // Pictures are arriving but nothing is being recorded (the camera has just come back).
         if running, !interrupted, !stopping, !fileOpen { beginRecording() }
         guard t.isFinite, t - lastPoseTime >= 1.0 / 20.0,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastPoseTime = t
+        poseChecks += 1
 
         // The sensor delivers landscape frames; `.right` tells Vision the phone is upright.
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .right, options: [:])
@@ -377,6 +469,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if follower.changes != movedBefore {
             // Somebody else is being watched now: what the last person's hands did doesn't count.
             if case .hit = phase {} else { phase = .waiting }
+            stillness = Stillness()
         }
 
         // Publish the whole skeleton so the screen can draw it over the live camera picture.
@@ -385,6 +478,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
         var best: (hands: Double, shoulders: Double, hips: Double)?
         var bestSize = 0.0
+        var hipsAcross: Double?
         if let joints {
             func y(_ names: [Joint]) -> Double? {
                 let ys = names.compactMap { name -> Double? in
@@ -398,6 +492,11 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                let hips = y([.leftHip, .rightHip]) {
                 bestSize = hips - shoulders
                 best = (hands, shoulders, hips)
+                let xs = [Joint.leftHip, .rightHip].compactMap { name -> Double? in
+                    guard let p = joints[name.rawValue], p.c > 0.15 else { return nil }
+                    return Double(p.x)
+                }
+                if !xs.isEmpty { hipsAcross = xs.reduce(0, +) / Double(xs.count) }
             }
         }
 
@@ -410,6 +509,14 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 Diagnostics.note("Range: golfer in view, framing \(SetupGuide.framing(live)), \(peopleInView) people in the picture")
             }
             ui { self.bodyVisible = visible }
+        }
+
+        // Standing in one place, as a golfer over the ball does, or moving about between shots.
+        var standingStill = false
+        if let best, visible, let hipsAcross {
+            standingStill = stillness.update(x: hipsAcross * followAspect, y: best.hips, torso: bestSize, t: t)
+        } else {
+            stillness = Stillness()
         }
 
         if let best, visible {
@@ -435,17 +542,26 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
         // Throw away idle footage so the file never gets large. Starting a fresh file loses the
         // moments before it, so a swing begun right after one is saved without its address. With
-        // nobody set up to swing that costs nothing; with a golfer standing over the ball it is
-        // put off for longer, since most shots at the range come within 45 seconds of the last.
+        // nobody set up to swing that costs nothing. With a golfer in the picture it waits 45
+        // seconds (most shots at the range come sooner than that after the last), and then for a
+        // moment when they are moving about rather than standing still over the ball. A swing
+        // that still loses its start is not measured (see `step`).
         if !stopping, movieOutput.isRecording {
             let recorded = movieOutput.recordedDuration.seconds
+            var restart = pendingFPS != nil       // a new frame rate was chosen while the file was opening
             switch phase {
-            case .waiting where recorded > 20, .ready where recorded > (visible ? 45 : 20):
+            case .waiting where recorded > 20,
+                 .ready where recorded > (visible ? (standingStill ? 90 : 45) : 20):
+                restart = true
+            default:
+                break
+            }
+            if case .hit = phase { restart = false }
+            if restart {
+                if pendingFPS == nil { idleRestarts += 1 }
                 discard = true
                 stopping = true
                 movieOutput.stopRecording()
-            default:
-                break
             }
         }
     }
@@ -460,24 +576,53 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         case .up(let first, let last):
             if t - first > 8 {
                 phase = .waiting                        // resting the club on a shoulder, not swinging
+                handsUpNoSwing += 1
             } else if high {
                 phase = .up(firstHigh: first, lastHigh: t)
             } else if low {
                 // A real downswing gets from shoulder height to hip height in about 0.1-0.2 s.
                 // 0.3 s lets slower swings through but rejects lowering the club or a lazy rehearsal.
-                phase = (t - last < 0.3) ? .hit(firstHigh: first, impact: t) : .ready
+                if t - last < 0.3 {
+                    phase = .hit(firstHigh: first, impact: t)
+                } else {
+                    phase = .ready
+                    handsUpNoSwing += 1
+                }
             } else if t - last > 3 {
                 phase = .waiting
+                handsUpNoSwing += 1
             }
         case .hit(let first, let impact):
             if t - impact >= 1.2 {
                 let wanted = (t - first) + 2.5          // keep 2.5 s before the hands reached the top
-                pendingSpan = wanted
                 let recorded = movieOutput.recordedDuration.seconds
-                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s of %.1f s recorded%@; %d people in the picture, watched person changed %d times",
-                                        wanted, recorded, recorded < wanted ? " (start of the swing may be missing)" : "",
-                                        peopleInView, follower.changes))
+                // How long the file had been recording when the hands first went up. The backswing
+                // takes most of a second to get them there, so under 1.2 s means the golfer was
+                // never recorded standing still at address, and tempo would be measured from a
+                // start that isn't the start.
+                let lead = recorded - (t - first)
+                let rate = Double(poseChecks) / max(recorded, 1)
+                swingsSpotted += 1
+                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s of %.1f s recorded%@; %d people in the picture, watched person changed %d times, body checked %.0f times a second, hands up without a swing %d times so far",
+                                        wanted, recorded, lead < 1.2 ? " (start missing: not measured)" : (recorded < wanted ? " (short lead-in)" : ""),
+                                        peopleInView, follower.changes, rate, handsUpNoSwing))
                 stopping = true
+                if lead < 1.2 {
+                    // Not saved and not counted against the month's analyses.
+                    discard = true
+                    missedStartCount += 1
+                    movieOutput.stopRecording()
+                    let text = "Missed the start of that swing — the next one will count"
+                    ui {
+                        self.missedStarts += 1
+                        self.notice = text
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                            if self.notice == text { self.notice = nil }
+                        }
+                    }
+                    return
+                }
+                pendingSpan = wanted
                 movieOutput.stopRecording()
                 ui {
                     self.status = "Got it — measuring…"
@@ -501,30 +646,46 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         queue.async {
             let span = self.pendingSpan
             let discard = self.discard
+            let callback = self.onClip
             self.pendingSpan = nil
             self.fileOpen = false
+            self.stopping = false
+            if self.closed { self.onClip = nil }
 
             // The phone took the camera (another app, a call): not a fault, and nothing to keep.
-            // Recording starts again by itself when the camera comes back.
-            if failed, self.interrupted || self.session.isInterrupted {
+            // Recording starts again by itself when the camera comes back. The error codes are
+            // checked too, because this can arrive before the notice that the camera has gone.
+            let cameraAway = self.interrupted || self.session.isInterrupted
+                || code == AVError.Code.sessionWasInterrupted.rawValue
+            if failed, cameraAway {
                 Diagnostics.note("Range: recording cut short while the camera was away")
                 try? FileManager.default.removeItem(at: outputFileURL)
-                self.stopping = false
                 return
             }
 
             if failed {
                 Diagnostics.note("Range: recording failed (error \(code)): \(message)")
                 try? FileManager.default.removeItem(at: outputFileURL)
-                if self.running {
-                    self.running = false
-                    self.ui {
-                        self.errorMessage = "Recording stopped (\(message)). Try a lower frame rate from the fps menu."
-                        self.status = "Paused"
-                    }
+                guard self.running else { return }
+                self.failuresInARow += 1
+                if self.failuresInARow <= 2 {
+                    // One bad file must not end a session on a phone propped three metres away.
+                    if !self.session.isRunning { self.session.startRunning() }
+                    Diagnostics.note("Range: recording again after a failure (\(self.failuresInARow) in a row), camera \(self.session.isRunning ? "running" : "not running")")
+                    self.sawFrame = false
+                    self.expectPictures()
+                    self.beginRecording()
+                    return
+                }
+                self.running = false
+                Diagnostics.note("Range: gave up after \(self.failuresInARow) failed recordings in a row")
+                self.ui {
+                    self.errorMessage = "Recording stopped (\(message)). Choose a lower frame rate from the fps menu to start again."
+                    self.status = "Paused"
                 }
                 return
             }
+            self.failuresInARow = 0
 
             if let fps = self.pendingFPS {
                 self.pendingFPS = nil
@@ -536,7 +697,6 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 try? FileManager.default.removeItem(at: outputFileURL)
                 return
             }
-            let callback = self.onClip
             Task {
                 let clip = await RangeSession.trim(outputFileURL, lastSeconds: span)
                 Diagnostics.note(clip == nil ? "Range: clip could not be cut out of the recording" : "Range: clip cut out")
@@ -655,36 +815,19 @@ struct RangeModeView: View {
             Color.black.ignoresSafeArea()
             CameraPreview(session: session.session).ignoresSafeArea()
 
-            // Body lines drawn over the live camera picture, updated about 20 times a second.
-            if showBodyLines, let frame = session.liveFrame {
-                GeometryReader { geo in
-                    let rect = AVMakeRect(aspectRatio: CGSize(width: session.videoAspect, height: 1),
-                                          insideRect: CGRect(origin: .zero, size: geo.size))
-                    Canvas { context, _ in
-                        OverlayRenderer.drawSkeleton(&context, frame: frame, rect: rect)
-                    }
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+            // The parts that follow the live picture are views of their own: they redraw about 20
+            // times a second, and the rest of this screen (menus, the result card) must not.
+            if showBodyLines {
+                LiveBodyLines(session: session)
             }
-
-            // Where to stand, shown only until the golfer is framed well.
-            if framing != .good, lastSwing == nil || replay == nil {
-                GeometryReader { geo in
-                    let rect = AVMakeRect(aspectRatio: CGSize(width: session.videoAspect, height: 1),
-                                          insideRect: CGRect(origin: .zero, size: geo.size))
-                    SetupZone(picture: rect)
-                        .stroke(Theme.watch.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .transition(.opacity)
+            if lastSwing == nil || replay == nil {
+                LiveSetupZone(session: session)
             }
 
             VStack(spacing: 12) {
                 topBar
                 statusChip
-                setupChecks
+                LiveSetupChecks(session: session, coaching: headphones && headphoneCoach)
                 HStack {
                     Spacer()
                     Button { showBodyLines.toggle() } label: {
@@ -705,7 +848,7 @@ struct RangeModeView: View {
         // Everything here sits over the camera picture, so it keeps the dark colours in either theme.
         .environment(\.colorScheme, .dark)
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            ScreenAwake.hold()
             baseline = PersonalBaseline.make(from: history.prefix(PersonalBaseline.window).compactMap { $0.metrics })
             session.onClip = { url in enqueue(url) }
             session.start(targetFPS: fps)
@@ -718,13 +861,20 @@ struct RangeModeView: View {
             try? await Task.sleep(for: .seconds(1))
             headphones = Speaker.headphonesConnected
         }
+        // Things that go wrong are said aloud: the phone is propped up out of reading distance.
+        .onChange(of: session.missedStarts) { _, _ in
+            if voice != .never { speaker.say("Missed the start of that swing.") }
+        }
+        .onChange(of: session.errorMessage) { _, message in
+            if message != nil, voice != .never { speaker.say("Something is wrong with the camera. Check the phone.") }
+        }
         .sheet(isPresented: $showSummary, onDismiss: { dismiss() }) {
             SessionSummarySheet(summary: SessionSummary.make(swings: sessionMetrics, baseline: baseline)) {
                 showSummary = false
             }
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            ScreenAwake.release()
             session.stop()
             replay?.teardown()
         }
@@ -785,14 +935,21 @@ struct RangeModeView: View {
                 Circle()
                     .fill(session.bodyVisible ? Theme.good : Theme.watch)
                     .frame(width: 10, height: 10)
-                Text(processing ? "Measuring your swing…"
-                     : (session.bodyVisible ? session.status : "Step into frame — whole body visible"))
+                Text(statusText)
                     .font(.subheadline.bold())
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(.ultraThinMaterial, in: Capsule())
             .foregroundStyle(.white)
         }
+    }
+
+    private var statusText: String {
+        if processing { return "Measuring your swing…" }
+        if let notice = session.notice { return notice }
+        // "Starting camera…" or "Paused": said as it is, not hidden behind "Step into frame".
+        if !session.cameraLive { return session.status }
+        return session.bodyVisible ? session.status : "Step into frame — whole body visible"
     }
 
     // MARK: Processing clips one at a time
@@ -804,6 +961,8 @@ struct RangeModeView: View {
         Task {
             while !pending.isEmpty {
                 let next = pending.removeFirst()
+                // One clip that couldn't be saved shouldn't leave its message up all session.
+                importer.errorMessage = nil
                 if let swing = await importer.importVideo(from: next, club: club, leftHanded: leftHanded,
                                                           faceOn: cameraAngle == "faceOn", context: context) {
                     if onlyShots, swing.metrics?.ballStruck == false {
@@ -909,55 +1068,6 @@ struct RangeModeView: View {
             PhoneWatchLink.shared.sendVerdict(headline: top?.headline ?? (m.tempoRatio == nil ? "No swing found" : "Swing saved"),
                                               value: top?.value ?? "", severity: top?.severity)
         }
-    }
-
-    // MARK: Setup checks
-
-    private var framing: SetupGuide.Framing { SetupGuide.framing(session.liveFrame) }
-
-    @ViewBuilder
-    private var setupChecks: some View {
-        let framing = framing
-        let lean = SetupGuide.message(side: session.leanSide, back: session.leanBack)
-        let problems: [String] = [
-            SetupGuide.message(for: framing),
-            session.steady ? nil : "The phone is moving. Prop it somewhere solid.",
-            lean,
-            session.lightOK ? nil : "It's dim here, so the picture will be grainy and tracking less reliable."
-        ].compactMap { $0 }
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                checkChip("Body", framing == .good)
-                checkChip("Phone", session.steady && lean == nil)
-                checkChip("Light", session.lightOK)
-                checkChip("Sound", session.micOn)
-                if headphones, headphoneCoach {
-                    Label("Coaching", systemImage: "headphones")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                }
-                Spacer()
-            }
-            if let first = problems.first {
-                Text(first)
-                    .font(.footnote.bold())
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            }
-        }
-        .foregroundStyle(.white)
-    }
-
-    private func checkChip(_ title: String, _ ok: Bool) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? Theme.good : Theme.watch)
-            Text(title)
-        }
-        .font(.caption.bold())
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
     }
 
     // MARK: Scorecard
@@ -1079,6 +1189,98 @@ struct RangeModeView: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
         .foregroundStyle(.white)
         .id(swing.id)
+    }
+}
+
+// MARK: Parts that follow the live picture
+
+/// Body lines drawn over the live camera picture, updated about 20 times a second.
+private struct LiveBodyLines: View {
+    let session: RangeSession
+
+    var body: some View {
+        if let frame = session.liveFrame {
+            GeometryReader { geo in
+                let rect = AVMakeRect(aspectRatio: CGSize(width: session.videoAspect, height: 1),
+                                      insideRect: CGRect(origin: .zero, size: geo.size))
+                Canvas { context, _ in
+                    OverlayRenderer.drawSkeleton(&context, frame: frame, rect: rect)
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Where to stand, shown only until the golfer is framed well.
+private struct LiveSetupZone: View {
+    let session: RangeSession
+
+    var body: some View {
+        if SetupGuide.framing(session.liveFrame) != .good {
+            GeometryReader { geo in
+                let rect = AVMakeRect(aspectRatio: CGSize(width: session.videoAspect, height: 1),
+                                      insideRect: CGRect(origin: .zero, size: geo.size))
+                SetupZone(picture: rect)
+                    .stroke(Theme.watch.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+}
+
+/// The setup checks shown before and between swings: body in the picture, phone steady and
+/// upright, enough light, sound on.
+private struct LiveSetupChecks: View {
+    let session: RangeSession
+    /// Headphones are in and spoken coaching is on.
+    let coaching: Bool
+
+    var body: some View {
+        let framing = SetupGuide.framing(session.liveFrame)
+        let lean = SetupGuide.message(side: session.leanSide, back: session.leanBack)
+        let problems: [String] = [
+            SetupGuide.message(for: framing),
+            session.steady ? nil : "The phone is moving. Prop it somewhere solid.",
+            lean,
+            session.lightOK ? nil : "It's dim here, so the picture will be grainy and tracking less reliable."
+        ].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                checkChip("Body", framing == .good)
+                checkChip("Phone", session.steady && lean == nil)
+                checkChip("Light", session.lightOK)
+                checkChip("Sound", session.micOn)
+                if coaching {
+                    Label("Coaching", systemImage: "headphones")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                Spacer()
+            }
+            if let first = problems.first {
+                Text(first)
+                    .font(.footnote.bold())
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func checkChip(_ title: String, _ ok: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(ok ? Theme.good : Theme.watch)
+            Text(title)
+        }
+        .font(.caption.bold())
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
     }
 }
 

@@ -20,8 +20,14 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     var lastWrist: WristReading?
     var watchPaired = false
 
+    @ObservationIgnored private var activated = false
+
+    /// A message that waited in the queue longer than this is about a swing long gone.
+    static let freshFor = 30.0
+
     func activate() {
-        guard WCSession.isSupported() else { return }
+        guard WCSession.isSupported(), !activated else { return }
+        activated = true
         WCSession.default.delegate = self
         WCSession.default.activate()
     }
@@ -32,7 +38,8 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
             "kind": "verdict",
             "headline": headline,
             "value": value,
-            "severity": severity?.rawValue ?? "none"
+            "severity": severity?.rawValue ?? "none",
+            "sent": Date().timeIntervalSince1970
         ]
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(message, replyHandler: nil, errorHandler: nil)
@@ -41,7 +48,23 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         }
     }
 
-    private func handle(_ message: [String: Any]) {
+    /// `queued` messages were held until the phone could be reached, which can be hours later:
+    /// they are dropped once stale, so an old swing is never shown or recorded as if it were new.
+    private func handle(_ message: [String: Any], queued: Bool) {
+        if queued {
+            guard let sent = message["sent"] as? Double,
+                  abs(Date().timeIntervalSince1970 - sent) < Self.freshFor else { return }
+        }
+        if message["kind"] as? String == "watchStatus" {
+            // Only these fixed words are recorded, never free text.
+            let known = ["workoutStarted": "workout running, so it keeps going with the wrist down",
+                         "workoutFailed": "workout could not start, so it only works with the screen on",
+                         "workoutEnded": "workout was ended by the watch, so it only works with the screen on"]
+            if let event = message["event"] as? String, let meaning = known[event] {
+                Diagnostics.note("Watch: \(meaning)")
+            }
+            return
+        }
         guard message["kind"] as? String == "wristSwing", let tempo = message["tempo"] as? Double else { return }
         let reading = WristReading(tempo: tempo,
                                    backswing: message["backswing"] as? Double ?? 0,
@@ -66,10 +89,10 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        handle(message)
+        handle(message, queued: false)
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        handle(userInfo)
+        handle(userInfo, queued: true)
     }
 }

@@ -124,6 +124,20 @@ jobs:
           [ "$(read_key "$APP" ITSAppUsesNonExemptEncryption)" = "false" ] || { echo "CHECK FAILED: the encryption answer for Apple is missing"; fail=1; }
           read_key "$APP" NSCameraUsageDescription >/dev/null || { echo "CHECK FAILED: no camera explanation"; fail=1; }
           read_key "$APP" NSMicrophoneUsageDescription >/dev/null || { echo "CHECK FAILED: no microphone explanation"; fail=1; }
+          # Without this one the app is closed by iOS when "Save Video" is chosen after Share.
+          read_key "$APP" NSPhotoLibraryAddUsageDescription >/dev/null || { echo "CHECK FAILED: no explanation for saving to Photos"; fail=1; }
+          if [ -d "$WATCH" ]; then
+            # The watch app is closed by watchOS on "Start" without the first two, and stops
+            # feeling swings when its screen sleeps without the last.
+            read_key "$WATCH" NSHealthUpdateUsageDescription >/dev/null || { echo "CHECK FAILED: watch app has no explanation for starting a workout"; fail=1; }
+            read_key "$WATCH" NSHealthShareUsageDescription >/dev/null || { echo "CHECK FAILED: watch app has no explanation for reading Health"; fail=1; }
+            read_key "$WATCH" NSMotionUsageDescription >/dev/null || { echo "CHECK FAILED: watch app has no explanation for the motion sensors"; fail=1; }
+            [ "$(read_key "$WATCH" WKBackgroundModes:0)" = "workout-processing" ] || { echo "CHECK FAILED: the watch app may not keep running during a workout"; fail=1; }
+            [ "$(read_key "$WATCH" ITSAppUsesNonExemptEncryption)" = "false" ] || { echo "CHECK FAILED: the encryption answer is missing from the watch app"; fail=1; }
+            if [ "$REHEARSAL" != "true" ]; then
+              codesign -d --entitlements - "$WATCH" 2>/dev/null | grep -q "com.apple.developer.healthkit" || { echo "CHECK FAILED: the signed watch app lacks the HealthKit permission"; fail=1; }
+            fi
+          fi
           [ -f "$APP/PrivacyInfo.xcprivacy" ] || { echo "CHECK FAILED: no privacy manifest in the iPhone app"; fail=1; }
           [ -f "$APP/Assets.car" ] || { echo "CHECK FAILED: no app icon catalogue"; fail=1; }
           echo "App size: $(du -sh "$APP" | cut -f1)"

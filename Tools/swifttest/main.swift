@@ -323,6 +323,12 @@ do {
     for _ in 0..<3 { usage.add(in: AccessRules.monthKey(december, calendar: calendar)) }
     check(usage.used(in: AccessRules.monthKey(december, calendar: calendar)) == 3, "three analyses in December should count as three")
     check(usage.used(in: AccessRules.monthKey(january, calendar: calendar)) == 0, "the count should reset in January")
+
+    // Months are counted on the Western calendar whatever the phone is set to.
+    check(AccessRules.months.identifier == .gregorian, "membership months use the Western calendar")
+    let someDay = Date(timeIntervalSince1970: 1_797_000_000)        // December 2026
+    check(AccessRules.monthKey(someDay) == "2026-12", "the month is written with the Western year (\(AccessRules.monthKey(someDay)))")
+    check(AccessRules.monthKey(someDay, calendar: Calendar(identifier: .buddhist)) != "2026-12", "a Buddhist calendar would have written a different year")
     usage.add(in: AccessRules.monthKey(january, calendar: calendar))
     check(usage == UsageRecord(month: "2027-01", count: 1), "January should start again from one")
     check(AccessRules.nextReset(after: december, calendar: calendar) == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!, "reset should be the first of next month")
@@ -666,6 +672,34 @@ do {
     check((firstOnOther ?? 0) > 3.4 && (firstOnOther ?? 99) < 3.7, "live: when the golfer leaves, the next person is taken up after a wait (at \(firstOnOther.map { String(format: "%.1f", $0) } ?? "never") s)")
     var nobody = LiveFollower()
     check(nobody.follow([], t: 0, aspect: aspect) == nil, "live: an empty picture gives nobody")
+
+    // Standing still (over the ball) against moving about (between shots). Positions in picture heights.
+    var address = Stillness()
+    var stillAt: Double?
+    for i in 0..<60 {
+        let t = Double(i) / 20
+        // A golfer over the ball: the hips wander by a couple of percent of torso length.
+        let wobble = 0.004 * sin(Double(i))
+        if address.update(x: 0.28 + wobble, y: 0.55 - wobble, torso: 0.2, t: t), stillAt == nil { stillAt = t }
+    }
+    check((stillAt ?? 0) >= 1.5 && (stillAt ?? 99) < 1.7, "still: a golfer over the ball counts as standing still after a second and a half (at \(stillAt.map { String(format: "%.2f", $0) } ?? "never") s)")
+    var walking = Stillness()
+    var everStill = false
+    for i in 0..<60 {
+        let t = Double(i) / 20
+        // Walking across the picture: a torso length every two seconds.
+        if walking.update(x: 0.1 + 0.1 * t, y: 0.55, torso: 0.2, t: t) { everStill = true }
+    }
+    check(!everStill, "still: somebody walking across the picture never does")
+    var stepIn = Stillness()
+    var afterStep: [Bool] = []
+    for i in 0..<80 {
+        let t = Double(i) / 20
+        // Still for two seconds, one step to the ball (half a torso), then still again.
+        afterStep.append(stepIn.update(x: t < 2 ? 0.2 : 0.3, y: 0.55, torso: 0.2, t: t))
+    }
+    check(afterStep[39] && !afterStep[40] && !afterStep[60] && afterStep[75],
+          "still: stepping up to the ball counts as moving, and standing still starts again from there")
 
     // One person alone comes through untouched, and an empty clip gives nothing.
     let alone = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [$0.joints]) }

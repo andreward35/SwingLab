@@ -3,12 +3,32 @@ import SwiftData
 
 @main
 struct SwingLabApp: App {
+    init() {
+        // Switched on at launch, not when the first screen appears: the watch can start the
+        // phone app in the background to hand over a message, and nothing is on screen then.
+        PhoneWatchLink.shared.activate()
+    }
+
     var body: some Scene {
         WindowGroup {
             // The saved swings are opened here, not at launch, so a launch while the phone is
             // locked doesn't touch them.
             StoreGate()
         }
+    }
+}
+
+/// Tidying done once each time the app opens, when nothing can be in use yet.
+@MainActor
+enum Housekeeping {
+    private static var done = false
+
+    static func runOnce() {
+        guard !done else { return }
+        done = true
+        let removed = VideoStore.clearTemporaryFiles()
+        if removed > 0 { Diagnostics.note("Start-up: removed \(removed) left-over temporary files") }
+        Task { await SoundRemover.retryWaiting() }
     }
 }
 
@@ -43,6 +63,7 @@ struct RootView: View {
         .tint(Theme.accent)
         .task {
             PhoneWatchLink.shared.activate()
+            Housekeeping.runOnce()
             await AccessStore.shared.checkDateOnline()
             if UserDefaults.standard.bool(forKey: "demoSwings") {
                 DemoData.seedIfEmpty(context)

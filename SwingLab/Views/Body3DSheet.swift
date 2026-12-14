@@ -62,16 +62,27 @@ struct Body3DSheet: View {
         working = true
         let url = swing.videoURL
         let times = Pose3DExtractor.sampleTimes(address: a, top: t, impact: i)
-        let result = try? await Task.detached(priority: .userInitiated) {
+        ScreenAwake.hold()
+        defer { ScreenAwake.release() }
+        // Closing the sheet stops the work instead of leaving it running unseen.
+        let job = Task.detached(priority: .userInitiated) {
             try await Pose3DExtractor.extract(url: url, times: times) { p in
                 Task { @MainActor in self.progress = p }
             }
-        }.value
+        }
+        let result = await withTaskCancellationHandler {
+            try? await job.value
+        } onCancel: {
+            job.cancel()
+        }
         working = false
-        if let result, !result.frames.isEmpty {
+        guard !Task.isCancelled, swing.modelContext != nil, !swing.isDeleted else { return }
+        // Kept only if it reaches impact: half a model would show the wrong position as "Impact".
+        if let result, let last = result.frames.last?.t, last >= i - 0.02 {
             swing.pose3DData = try? JSONEncoder().encode(result)
             track = result
         } else {
+            if let result { Diagnostics.note("3D body view: stopped short, \(result.frames.count) pictures read") }
             failed = true
         }
     }

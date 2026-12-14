@@ -37,12 +37,20 @@ final class SwingImporter {
         isWorking = true
         progress = 0
         status = "Saving video…"
-        defer { isWorking = false }
+        // A phone that locks itself halfway makes the clip unreadable and the measuring fail.
+        ScreenAwake.hold()
+        defer {
+            isWorking = false
+            ScreenAwake.release()
+        }
         do {
             let fileName = try VideoStore.adopt(tempURL)
             let swing = Swing(club: club, videoFileName: fileName, isLeftHanded: leftHanded,
                               cameraAngle: faceOn ? "faceOn" : "dtl")
             context.insert(swing)
+            // Saved before measuring starts, so a clip is never left on the phone without its entry
+            // if the app is closed or stops partway.
+            try? context.save()
             // If the allowance is used up but the phone says a new month has begun, confirm that online first.
             if !AccessStore.shared.canAnalyse, AccessStore.shared.awaitingOnlineCheck {
                 status = "Checking the date…"
@@ -55,11 +63,31 @@ final class SwingImporter {
             }
             try? context.save()
             return swing
+        } catch is CancellationError {
+            // The swing was deleted while it was being measured: nothing to report.
+            Diagnostics.note("Measuring stopped: the swing was deleted")
+            return nil
         } catch {
             Diagnostics.note("Import failed: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
+            // The clip itself is kept (it can be measured again later); only a copy that never
+            // reached the store is removed.
+            try? context.save()
+            try? FileManager.default.removeItem(at: tempURL)
             return nil
         }
+    }
+
+    /// Shows the progress box while Photos hands the video over, which can take a while for a
+    /// long clip or one that has to come down from iCloud.
+    func beginFetching() {
+        isWorking = true
+        progress = 0
+        status = "Getting the video from Photos…"
+    }
+
+    func endFetching() {
+        isWorking = false
     }
 
     /// Measures a swing that was saved without analysis (for example after an invite is entered).
@@ -67,10 +95,16 @@ final class SwingImporter {
         guard AccessStore.shared.canAnalyse, !isWorking else { return }
         isWorking = true
         progress = 0
-        defer { isWorking = false }
+        ScreenAwake.hold()
+        defer {
+            isWorking = false
+            ScreenAwake.release()
+        }
         do {
             try await runAnalysis(swing)
             try? context.save()
+        } catch is CancellationError {
+            Diagnostics.note("Measuring stopped: the swing was deleted")
         } catch {
             Diagnostics.note("Measuring failed: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
@@ -90,6 +124,8 @@ final class SwingImporter {
             }
         }.value
 
+        // The swing may have been deleted while its clip was being read.
+        guard swing.modelContext != nil, !swing.isDeleted else { throw CancellationError() }
         status = "Measuring your swing…"
         var metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn).analyze()
         let span = (track.frames.last?.t ?? 0) - (track.frames.first?.t ?? 0)
@@ -97,6 +133,10 @@ final class SwingImporter {
                                 Date().timeIntervalSince(began), faceOn ? "face-on" : "down the line"))
         if let tempo = metrics.tempoRatio, let back = metrics.backswingDuration, let down = metrics.downswingDuration {
             Diagnostics.note(String(format: "Swing found: tempo %.1f, backswing %.2f s, downswing %.2f s", tempo, back, down))
+            // A slow-motion video from Photos can arrive with its slow section stretched out.
+            if back > 2.5 || down > 0.8 {
+                Diagnostics.note("That swing is far slower than any real one: the clip may be a slow-motion video played back stretched")
+            }
         } else {
             Diagnostics.note("No full swing found in the clip")
         }
@@ -132,6 +172,7 @@ final class SwingImporter {
                 }
             }.value
             Diagnostics.note(club == nil ? "Club tracking: nothing found" : "Club tracking: found")
+            guard swing.modelContext != nil, !swing.isDeleted else { throw CancellationError() }
             if let found = club {
                 swing.clubData = try? JSONEncoder().encode(found)
                 metrics = SwingAnalyzer(track: track, leftHanded: leftHanded, faceOn: faceOn, club: found,
@@ -145,8 +186,8 @@ final class SwingImporter {
         // clip, so nearby conversations aren't stored. If that fails the clip is left as it was.
         if !UserDefaults.standard.bool(forKey: "keepClipSound") {
             status = "Removing sound…"
-            let silent = await SoundRemover.strip(fileName: swing.videoFileName)
-            Diagnostics.note(silent ? "Sound removal: done" : "Sound removal: failed, clip left as it was")
+            let silent = await SoundRemover.stripOrRemember(fileName: swing.videoFileName)
+            Diagnostics.note(silent ? "Sound removal: done" : "Sound removal: failed, will be tried again when the app next opens")
         }
 
         // A free analysis is only used up when a swing was actually found and measured.
@@ -302,14 +343,22 @@ struct LibraryView: View {
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
                 pickerItem = nil
+                guard !importer.isWorking else { return }
+                importer.beginFetching()
                 Task {
                     do {
                         if let movie = try await item.loadTransferable(type: PickedMovie.self) {
                             await importer.importVideo(from: movie.url, club: defaultClub,
                                                        leftHanded: leftHanded, faceOn: cameraAngle == "faceOn",
                                                        context: context)
+                        } else {
+                            importer.endFetching()
+                            Diagnostics.note("Import from Photos: nothing was handed over")
+                            notice = "Photos didn't hand over that video. Try again, or pick another clip."
                         }
                     } catch {
+                        importer.endFetching()
+                        Diagnostics.note("Import from Photos failed: \(error.localizedDescription)")
                         importer.errorMessage = error.localizedDescription
                     }
                 }
@@ -356,13 +405,18 @@ struct LibraryView: View {
             }
             .overlay {
                 if importer.isWorking {
-                    VStack(spacing: 12) {
-                        ProgressView(value: importer.progress)
-                            .frame(width: 200)
-                        Text(importer.status).font(.subheadline).foregroundStyle(Theme.text)
+                    ZStack {
+                        // Covers the screen so nothing underneath can be tapped or swiped away
+                        // while a clip is being measured.
+                        Color.black.opacity(0.45).ignoresSafeArea()
+                        VStack(spacing: 12) {
+                            ProgressView(value: importer.progress)
+                                .frame(width: 200)
+                            Text(importer.status).font(.subheadline).foregroundStyle(Theme.text)
+                        }
+                        .padding(24)
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                     }
-                    .padding(24)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                 }
             }
             .alert("Something went wrong",

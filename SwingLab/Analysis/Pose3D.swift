@@ -56,15 +56,22 @@ enum Pose3DExtractor {
 
         let request = VNDetectHumanBodyPose3DRequest()
         var frames: [Pose3DFrame] = []
+        var unreadable = 0
 
         for k in 0..<count {
             try Task.checkCancellation()
             let time = times[k]
             guard let result = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)) else {
+                // A few pictures may fail; many means the clip stopped being readable (the phone
+                // locked, say), and half a model must not be kept as if it were the whole swing.
+                unreadable += 1
+                if unreadable > max(3, count / 10) {
+                    throw PoseExtractorError.readerFailed("the clip could not be read all the way through")
+                }
                 continue
             }
             let handler = VNImageRequestHandler(cgImage: result.image, options: [:])
-            try? handler.perform([request])
+            guard (try? handler.perform([request])) != nil else { continue }
             if let observation = request.results?.first {
                 var out: [String: [Float]] = [:]
                 for (name, key) in joints {

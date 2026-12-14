@@ -46,6 +46,8 @@ enum PoseExtractor {
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         ])
         output.alwaysCopiesSampleData = false
+        // A track the phone can't decode can't be added; adding it anyway stops the app.
+        guard reader.canAdd(output) else { throw PoseExtractorError.readerFailed("this kind of video can't be decoded") }
         reader.add(output)
         guard reader.startReading() else {
             throw PoseExtractorError.readerFailed(reader.error?.localizedDescription ?? "unknown error")
@@ -66,7 +68,9 @@ enum PoseExtractor {
 
             autoreleasepool {
                 let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
-                try? handler.perform([request])
+                // Only a pass that worked counts: after a failed one the request may still hold
+                // the bodies from the picture before.
+                guard (try? handler.perform([request])) != nil else { return }
                 let seen = bodies(in: request.results ?? [])
                 if !seen.isEmpty { frames.append(CrowdFrame(t: t, bodies: seen)) }
             }
@@ -118,10 +122,25 @@ enum PoseExtractor {
         (.leftAnkle, .leftAnkle), (.rightAnkle, .rightAnkle)
     ]
 
+    /// How many quarter turns clockwise a stored picture needs to stand upright: 0 none,
+    /// 1 portrait, 2 upside down, 3 portrait the other way. Numbers are compared loosely,
+    /// because videos from other phones and editing apps carry rotations that are not exact.
+    static func quarterTurns(for t: CGAffineTransform) -> Int {
+        func near(_ value: CGFloat, _ target: CGFloat) -> Bool { abs(value - target) < 0.05 }
+        if near(t.a, 0), near(t.d, 0) {
+            if near(t.b, 1), near(t.c, -1) { return 1 }
+            if near(t.b, -1), near(t.c, 1) { return 3 }
+        }
+        if near(t.a, -1), near(t.d, -1), near(t.b, 0), near(t.c, 0) { return 2 }
+        return 0
+    }
+
     static func imageOrientation(for t: CGAffineTransform) -> CGImagePropertyOrientation {
-        if t.a == 0, t.b == 1, t.c == -1, t.d == 0 { return .right }   // portrait
-        if t.a == 0, t.b == -1, t.c == 1, t.d == 0 { return .left }    // portrait, upside down
-        if t.a == -1, t.d == -1 { return .down }                       // landscape, flipped
-        return .up
+        switch quarterTurns(for: t) {
+        case 1: return .right      // portrait
+        case 3: return .left       // portrait, upside down
+        case 2: return .down       // landscape, flipped
+        default: return .up
+        }
     }
 }

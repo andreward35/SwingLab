@@ -259,6 +259,36 @@ is inside the slowed section.
   standing over the ball, so fewer swings are saved with their start missing. Neither has been
   tried on a phone.
 
+## Before the first real phone: a read-through for what a simulator can't show
+
+Three independent reviews read the camera, video and plumbing code for things that would only
+go wrong on a real iPhone or watch. What was fixed as a result (built by the cloud, but like
+everything else here never run on a phone):
+
+- **Range mode keeps going.** One failed recording used to end the session until the screen was
+  reopened; it now starts again by itself, and gives up, aloud, only after three in a row. A
+  camera that sends no pictures says so instead of showing "Step into frame".
+- **A swing that lost its beginning is not measured.** Idle footage is thrown away now and then,
+  and a swing begun in that moment was being measured from mid-backswing. It is now skipped with
+  "Missed the start of that swing", and costs no free analysis. The throwing-away also waits for
+  a moment when the golfer is moving about rather than standing over the ball.
+- **Sound in range mode.** Music from another app carries on, the "got it" tick is heard with the
+  microphone on, and spoken results are heard with the ring switch on silent whether or not the
+  microphone is allowed.
+- **The screen stays awake** while a clip is measured, exported or turned into the 3D view. A
+  phone locking itself halfway made the clip unreadable.
+- **Nothing left lying around.** Copies made for sharing are deleted when the share sheet closes,
+  the app's temporary folder is emptied when it opens and by "Delete everything", and a clip
+  whose sound could not be removed is tried again next time the app opens.
+- **Saving a shared clip to Photos no longer closes the app** (a permission text was missing).
+- **"Your swings are locked"** now says so only when the phone really is locked; otherwise it says
+  the swings couldn't be opened, and either way offers the Diagnostics text.
+- **Apple Watch:** old results no longer arrive in a burst when the watch app is opened later,
+  and the watch says so if the workout that keeps it running has stopped.
+- **Smaller things:** dragging through a clip no longer stutters, a half-built 3D view is not
+  kept, the monthly count uses one calendar whatever the phone is set to, and the date check
+  keeps no cookies.
+
 ## Version 10: start from your miss
 
 - **"My miss is…"** in the "Working on" menu: pick slice, hook, fat or thin and the scorecard

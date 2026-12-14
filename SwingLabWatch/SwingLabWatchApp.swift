@@ -43,6 +43,12 @@ struct WatchHomeView: View {
                 Text("\(session.swings) swings")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                if !session.keepsRunning {
+                    Text("Only works while the screen is on. End and start again.")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
+                }
                 Button("End", role: .destructive) { session.stop() }
                     .padding(.top, 4)
             }

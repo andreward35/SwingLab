@@ -113,9 +113,12 @@ enum LumaReader {
         let t = try await track.load(.preferredTransform)
 
         var orientation = BufferOrientation.up
-        if t.a == 0, t.b == 1, t.c == -1, t.d == 0 { orientation = .right }
-        else if t.a == 0, t.b == -1, t.c == 1, t.d == 0 { orientation = .left }
-        else if t.a == -1, t.d == -1 { orientation = .down }
+        switch PoseExtractor.quarterTurns(for: t) {
+        case 1: orientation = .right
+        case 3: orientation = .left
+        case 2: orientation = .down
+        default: break
+        }
 
         let s = max(0, start ?? 0)
         let e = min(duration, end ?? duration)
@@ -128,6 +131,7 @@ enum LumaReader {
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         ])
         output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { throw PoseExtractorError.readerFailed("this kind of video can't be decoded") }
         reader.add(output)
         guard reader.startReading() else {
             throw PoseExtractorError.readerFailed(reader.error?.localizedDescription ?? "unknown error")
@@ -166,6 +170,10 @@ enum LumaReader {
                 reader.cancelReading()
                 break
             }
+        }
+        // A read that stopped partway (the phone locked, say) must not pass as a whole clip.
+        if reader.status == .failed {
+            throw PoseExtractorError.readerFailed(reader.error?.localizedDescription ?? "reading stopped partway")
         }
     }
 }

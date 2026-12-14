@@ -16,6 +16,10 @@ final class PlayerController {
     var loopRange: ClosedRange<Double>?
 
     @ObservationIgnored private var timeObserver: Any?
+    // Dragging the scrubber asks for a new position many times a second, and an exact jump takes
+    // longer than that. Only one jump runs at a time; the newest position asked for goes next.
+    @ObservationIgnored private var wanted: Double?
+    @ObservationIgnored private var jumpBegan: Date?
 
     init(url: URL) {
         let item = AVPlayerItem(url: url)
@@ -28,6 +32,9 @@ final class PlayerController {
             let seconds = time.seconds
             Task { @MainActor [weak self] in
                 guard let self, seconds.isFinite else { return }
+                // While a jump is under way the player still reports where it was, which would
+                // make the scrubber flick back under the finger.
+                if self.jumpBegan != nil || self.wanted != nil { return }
                 self.currentTime = seconds
                 if let loop = self.loopRange, self.duration > 0,
                    seconds >= min(loop.upperBound, self.duration - 0.1) {
@@ -85,7 +92,24 @@ final class PlayerController {
     func seek(to time: Double) {
         let t = max(0, duration > 0 ? min(time, duration) : time)
         currentTime = t
-        player.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        wanted = t
+        jump()
+    }
+
+    private func jump() {
+        // A jump that hasn't reported back within a second is not waited for any longer.
+        if let began = jumpBegan, Date().timeIntervalSince(began) < 1 { return }
+        guard let target = wanted else { return }
+        wanted = nil
+        jumpBegan = Date()
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.jumpBegan = nil
+                self.jump()
+            }
+        }
     }
 
     func step(_ frames: Int) {

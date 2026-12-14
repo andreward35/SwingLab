@@ -75,7 +75,9 @@ public. Once the secrets are saved, delete the `.p8` file or keep it somewhere p
 
 1. On GitHub open the **Actions** tab and choose **Send to TestFlight**.
 2. Press **Run workflow**, leave "Rehearsal" unticked, and press the green button.
-3. It takes about ten minutes. A green tick means Apple accepted the upload.
+3. It takes about ten minutes. A green tick means the upload reached Apple. Apple then checks
+   the build by itself for a few minutes more, and emails you if it refuses it; forward that
+   email's text if one arrives.
 
 ## Step 6: install it
 
@@ -104,6 +106,13 @@ Either way they still get three free analyses a month unless you give them an in
 
 Send the name of the failed step. Likely first-time problems:
 
+- **"No devices" during "Build and sign".** Likely on a brand-new account. Signing may insist
+  that at least one iPhone is registered with the account, and nothing has registered yours.
+  The fix is to add it by hand: developer.apple.com/account, **Certificates, IDs & Profiles**,
+  **Devices**, **+**, and enter a name and the phone's identifier (a long code Apple calls the
+  UDID; on a Windows PC the "Apple Devices" app shows it when you click the phone's serial
+  number). If the error mentions the watch as well, the Apple Watch is added the same way.
+  Then run the build again.
 - The key's access level was not Admin, so it could not create signing certificates.
 - The app entry in step 2 was not created, or uses a different identifier.
 - The watch app's identifier or its HealthKit permission was not registered automatically.

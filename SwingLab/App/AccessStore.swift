@@ -7,6 +7,7 @@ import SwiftUI
 /// Falls back to ordinary settings storage if the Keychain isn't available.
 enum SecureStore {
     private static let service = "SwingLab.access"
+    private static var notedFailure = false
 
     static func read(_ key: String) -> Data? {
         let query: [String: Any] = [
@@ -33,8 +34,14 @@ enum SecureStore {
         var add = query
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        if SecItemAdd(add as CFDictionary, nil) != errSecSuccess {
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status != errSecSuccess {
             UserDefaults.standard.set(data, forKey: "access." + key)
+            // Without the Keychain the count doesn't survive deleting the app. Said once per start.
+            if !notedFailure {
+                notedFailure = true
+                Diagnostics.note("Keychain would not save (status \(status)); kept in ordinary settings instead")
+            }
         }
     }
 }
@@ -129,7 +136,14 @@ enum NetworkClock {
         guard let url = URL(string: "https://www.apple.com/") else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 6)
         request.httpMethod = "HEAD"
-        guard let (_, response) = try? await URLSession.shared.data(for: request),
+        // A session of its own that keeps nothing: no cookies sent or stored, nothing cached on disk.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.urlCache = nil
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (_, response) = try? await session.data(for: request),
               let http = response as? HTTPURLResponse,
               let header = http.value(forHTTPHeaderField: "Date") else { return nil }
         let formatter = DateFormatter()

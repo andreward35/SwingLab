@@ -8,7 +8,7 @@ import Observation
 /// Runs a range session on the watch: keeps the app awake, reads the wrist sensors,
 /// sends each swing to the phone and shows the phone's verdict with a tap on the wrist.
 @Observable
-final class WatchSession: NSObject, WCSessionDelegate, @unchecked Sendable {
+final class WatchSession: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate, @unchecked Sendable {
     // Shown on screen; only changed on the main thread.
     var running = false
     var swings = 0
@@ -17,6 +17,9 @@ final class WatchSession: NSObject, WCSessionDelegate, @unchecked Sendable {
     var value = ""
     var severity = "none"           // "good", "watch", "fault" or "none"
     var phoneReachable = false
+    /// False when the workout that keeps the app running with the wrist down isn't running:
+    /// swings are then only felt while the screen is on.
+    var keepsRunning = true
 
     @ObservationIgnored private var workout: HKWorkoutSession?
     private let health = HKHealthStore()
@@ -36,6 +39,7 @@ final class WatchSession: NSObject, WCSessionDelegate, @unchecked Sendable {
     func start() {
         guard !running else { return }
         running = true
+        keepsRunning = true
         headline = "Watching"
         value = ""
         severity = "none"
@@ -48,8 +52,16 @@ final class WatchSession: NSObject, WCSessionDelegate, @unchecked Sendable {
             configuration.activityType = .golf
             configuration.locationType = .outdoor
             if let session = try? HKWorkoutSession(healthStore: self.health, configuration: configuration) {
-                session.startActivity(with: Date())
-                DispatchQueue.main.async { self.workout = session }
+                session.delegate = self
+                DispatchQueue.main.async {
+                    // "End" may have been pressed while the permission question was up.
+                    guard self.running else { return }
+                    self.workout = session
+                    session.startActivity(with: Date())
+                    self.tellPhone("workoutStarted")
+                }
+            } else {
+                DispatchQueue.main.async { self.workoutLost("workoutFailed") }
             }
         }
 
@@ -75,21 +87,60 @@ final class WatchSession: NSObject, WCSessionDelegate, @unchecked Sendable {
         severity = "none"
     }
 
+    // MARK: The workout that keeps the watch app running
+
+    /// Another workout starting (Apple's Workout app, a golf GPS app) ends this one, and it can
+    /// fail to start at all. Either way the screen has to say so, or it would go on showing
+    /// "Watching" while feeling nothing once the screen sleeps.
+    private func workoutLost(_ event: String) {
+        guard running else { return }
+        workout = nil
+        keepsRunning = false
+        tellPhone(event)
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
+                        from fromState: HKWorkoutSessionState, date: Date) {
+        guard toState == .ended || toState == .stopped else { return }
+        DispatchQueue.main.async {
+            // Our own "End" clears `workout` first, so this is only true when the watch ended it.
+            guard self.workout === workoutSession else { return }
+            self.workoutLost("workoutEnded")
+        }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        DispatchQueue.main.async {
+            guard self.workout === workoutSession else { return }
+            self.workoutLost("workoutFailed")
+        }
+    }
+
+    private func send(_ message: [String: Any]) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        var message = message
+        message["sent"] = Date().timeIntervalSince1970
+        if WCSession.default.isReachable {
+            WCSession.default.sendMessage(message, replyHandler: nil, errorHandler: nil)
+        } else {
+            // Held until the phone can be reached; the phone ignores it if that takes too long.
+            WCSession.default.transferUserInfo(message)
+        }
+    }
+
+    /// One fixed word about the workout, for the phone's Diagnostics record.
+    private func tellPhone(_ event: String) {
+        send(["kind": "watchStatus", "event": event])
+    }
+
     private func report(_ swing: WristSwing) {
-        let message: [String: Any] = [
+        send([
             "kind": "wristSwing",
             "tempo": swing.tempo,
             "backswing": swing.backswing,
             "downswing": swing.downswing,
             "peakRate": swing.peakRate
-        ]
-        if WCSession.default.activationState == .activated {
-            if WCSession.default.isReachable {
-                WCSession.default.sendMessage(message, replyHandler: nil, errorHandler: nil)
-            } else {
-                WCSession.default.transferUserInfo(message)
-            }
-        }
+        ])
         DispatchQueue.main.async {
             self.swings += 1
             self.wristTempo = swing.tempo
@@ -102,12 +153,19 @@ final class WatchSession: NSObject, WCSessionDelegate, @unchecked Sendable {
 
     // MARK: Messages from the phone
 
-    private func handle(_ message: [String: Any]) {
+    /// `queued` messages were held until the watch app could be reached. Without the checks
+    /// below, opening the watch app after a session would replay every verdict it missed.
+    private func handle(_ message: [String: Any], queued: Bool) {
         guard message["kind"] as? String == "verdict" else { return }
+        if queued {
+            guard let sent = message["sent"] as? Double,
+                  abs(Date().timeIntervalSince1970 - sent) < 30 else { return }
+        }
         let headline = message["headline"] as? String ?? ""
         let value = message["value"] as? String ?? ""
         let severity = message["severity"] as? String ?? "none"
         DispatchQueue.main.async {
+            guard self.running else { return }
             self.headline = headline
             self.value = value
             self.severity = severity
@@ -127,10 +185,10 @@ final class WatchSession: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        handle(message)
+        handle(message, queued: false)
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        handle(userInfo)
+        handle(userInfo, queued: true)
     }
 }

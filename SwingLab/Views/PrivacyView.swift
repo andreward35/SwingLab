@@ -16,8 +16,13 @@ enum SoundRemover {
               let transform = try? await video.load(.preferredTransform) else { return false }
 
         let composition = AVMutableComposition()
+        // Kept at the time it had in the original, so the moments already measured (address,
+        // top, impact, every body position) still point at the same pictures.
+        if range.start.seconds > 0.001 {
+            Diagnostics.note(String(format: "Sound removal: the picture starts %.3f s into the clip", range.start.seconds))
+        }
         guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              (try? track.insertTimeRange(range, of: video, at: .zero)) != nil else { return false }
+              (try? track.insertTimeRange(range, of: video, at: range.start)) != nil else { return false }
         track.preferredTransform = transform
 
         guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else { return false }
@@ -41,6 +46,33 @@ enum SoundRemover {
         }
         VideoStore.protect(fileName)
         return true
+    }
+
+    private static let pendingKey = "soundStillToRemove"
+
+    /// Removes the sound, and if that fails remembers the clip so it is tried again later.
+    /// Without this a clip whose sound couldn't be removed once would keep it for good.
+    @MainActor
+    static func stripOrRemember(fileName: String) async -> Bool {
+        let done = await strip(fileName: fileName)
+        var waiting = UserDefaults.standard.stringArray(forKey: pendingKey) ?? []
+        waiting.removeAll { $0 == fileName }
+        if !done { waiting.append(fileName) }
+        UserDefaults.standard.set(waiting, forKey: pendingKey)
+        return done
+    }
+
+    /// Tries again for clips whose sound couldn't be removed last time. Called when the app opens.
+    @MainActor
+    static func retryWaiting() async {
+        let waiting = UserDefaults.standard.stringArray(forKey: pendingKey) ?? []
+        guard !waiting.isEmpty, !UserDefaults.standard.bool(forKey: "keepClipSound") else { return }
+        var still: [String] = []
+        for fileName in waiting where FileManager.default.fileExists(atPath: VideoStore.url(for: fileName).path) {
+            if await strip(fileName: fileName) == false { still.append(fileName) }
+        }
+        UserDefaults.standard.set(still, forKey: pendingKey)
+        Diagnostics.note("Sound removal: tried \(waiting.count) waiting clips again, \(still.count) still waiting")
     }
 }
 
@@ -113,6 +145,7 @@ struct PrivacyView: View {
                 for swing in swings { context.delete(swing) }
                 try? context.save()
                 VideoStore.deleteAll()
+                VideoStore.clearTemporaryFiles()
             }
         }
     }

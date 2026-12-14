@@ -72,6 +72,7 @@ final class ClubDetector {
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         ])
         output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else { return nil }
         reader.add(output)
         guard reader.startReading() else { return nil }
 

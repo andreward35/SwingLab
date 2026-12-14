@@ -1,5 +1,28 @@
 import Foundation
 
+/// Tells a golfer standing in one place, as over the ball, from one moving about between shots.
+/// Range mode uses it to pick a moment to start a fresh recording that isn't the start of a swing.
+struct Stillness {
+    /// How far the hips may drift, as a share of torso length, and still be "in the same place".
+    static let slack = 0.25
+    /// Seconds in one place before it counts as standing still.
+    static let settle = 1.5
+
+    private var place: (x: Double, y: Double)?
+    private var since = 0.0
+
+    /// Give it the middle of the hips, with `x`, `y` and `torso` all in picture heights.
+    /// Returns true once the hips have stayed in one place for `settle` seconds.
+    mutating func update(x: Double, y: Double, torso: Double, t: Double) -> Bool {
+        if let place, ((x - place.x) * (x - place.x) + (y - place.y) * (y - place.y)).squareRoot() <= Self.slack * torso {
+            return t - since >= Self.settle
+        }
+        place = (x, y)
+        since = t
+        return false
+    }
+}
+
 /// Decides, picture by picture, which person the live camera should be watching.
 ///
 /// At a driving range there are golfers in the bays on either side, about the same size in the

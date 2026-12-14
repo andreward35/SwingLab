@@ -63,7 +63,9 @@ final class SwingStore {
             PrivateStorage.protectContents(of: folder)
             Diagnostics.note("Saved swings opened")
         } catch {
-            Diagnostics.note("Saved swings could not be opened: \(error.localizedDescription)")
+            // The full error, not its one-line summary, which for this kind of store says nothing.
+            let detail = error as NSError
+            Diagnostics.note("Saved swings could not be opened: \(detail.domain) \(detail.code): \(String("\(error)".prefix(200)))")
         }
     }
 
@@ -88,19 +90,29 @@ struct StoreGate: View {
                 RootView()
                     .modelContainer(container)
             } else {
+                // Locked is the expected reason. If the phone says its files are readable, something
+                // else is wrong, and saying "locked" would send the owner the wrong way.
+                let locked = !UIApplication.shared.isProtectedDataAvailable
                 VStack(spacing: 16) {
-                    Image(systemName: "lock.fill")
+                    Image(systemName: locked ? "lock.fill" : "exclamationmark.triangle.fill")
                         .font(.largeTitle)
                         .foregroundStyle(Theme.secondaryText)
-                    Text("Your swings are locked")
+                    Text(locked ? "Your swings are locked" : "Your swings couldn't be opened")
                         .font(.title3.bold())
                         .foregroundStyle(Theme.text)
-                    Text("Swings can only be read while the iPhone is unlocked. If you have just unlocked it, try again.")
+                    Text(locked
+                         ? "Swings can only be read while the iPhone is unlocked. If you have just unlocked it, try again."
+                         : "The iPhone is unlocked, so something else is wrong. Nothing has been deleted. Try again; if it stays like this, share the diagnostics.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondaryText)
                         .multilineTextAlignment(.center)
                     Button("Try again") { store.open() }
                         .buttonStyle(PrimaryButtonStyle())
+                    // The Diagnostics screen sits behind this one, so it is offered here too.
+                    ShareLink(item: Diagnostics.text()) {
+                        Label("Share diagnostics", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
                 .padding(32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -110,6 +122,10 @@ struct StoreGate: View {
         .onChange(of: phase) { _, now in
             if now == .active { store.open() }
             if now == .background { store.protectNewFiles() }
+        }
+        // The phone says when its files become readable after an unlock.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            store.open()
         }
     }
 }

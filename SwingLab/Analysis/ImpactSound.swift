@@ -73,6 +73,7 @@ enum ImpactSound {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false
         ])
+        guard reader.canAdd(output) else { return .noAudio }
         reader.add(output)
         guard reader.startReading() else { return .noAudio }
 
@@ -101,6 +102,9 @@ enum ImpactSound {
                 i += channels
             }
         }
+        // A read cut short is "couldn't listen", not "no strike": range mode throws away clips
+        // with no strike when asked to keep real shots only.
+        if reader.status == .failed { return .noAudio }
         guard samples.count > Int(sampleRate * 0.05), let firstTime else { return .noAudio }
         if let hit = find(in: samples, sampleRate: sampleRate, startTime: firstTime) {
             return .hit(hit)

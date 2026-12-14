@@ -136,12 +136,21 @@ struct SwingDetailView: View {
         .sheet(isPresented: $show3D) {
             Body3DSheet(swing: swing)
         }
-        .sheet(isPresented: $showLessonShare) {
+        .sheet(isPresented: $showLessonShare, onDismiss: {
+            // The recording was only ever a copy to share; don't leave it on the phone.
+            if let url = recorder.outputURL { try? FileManager.default.removeItem(at: url) }
+            recorder.outputURL = nil
+        }) {
             if let url = recorder.outputURL {
                 LessonShareSheet(url: url)
             }
         }
-        .sheet(isPresented: Binding(get: { linesURL != nil }, set: { if !$0 { linesURL = nil } })) {
+        .sheet(isPresented: Binding(get: { linesURL != nil }, set: { shown in
+            if !shown {
+                if let url = linesURL { try? FileManager.default.removeItem(at: url) }
+                linesURL = nil
+            }
+        })) {
             if let url = linesURL {
                 LessonShareSheet(url: url, title: "Clip with body lines ready",
                                  message: "The lines are drawn into the picture and there is no sound. Your original clip is unchanged.")
@@ -248,6 +257,8 @@ struct SwingDetailView: View {
         working = "Drawing body lines…"
         let url = swing.videoURL
         Task {
+            ScreenAwake.hold()
+            defer { ScreenAwake.release() }
             do {
                 let made = try await Task.detached(priority: .userInitiated) {
                     try await OverlayExport.make(url: url, track: track) { _ in }
@@ -273,10 +284,14 @@ struct SwingDetailView: View {
         working = "Tracking the club…"
         let url = swing.videoURL
         Task {
+            ScreenAwake.hold()
+            defer { ScreenAwake.release() }
             let result = try? await Task.detached(priority: .userInitiated) {
                 try await ClubTracker.track(url: url, pose: track, metrics: metrics)
             }.value
             working = nil
+            // The swing may have been deleted while its clip was being read.
+            guard swing.modelContext != nil, !swing.isDeleted else { return }
             if let found = result {
                 swing.clubData = try? JSONEncoder().encode(found)
                 club = found
@@ -309,11 +324,14 @@ struct SwingDetailView: View {
         let faceOn = swing.isFaceOn
         let leftHanded = swing.metrics?.detectedLeftHanded ?? swing.isLeftHanded
         Task {
+            ScreenAwake.hold()
+            defer { ScreenAwake.release() }
             let result = try? await Task.detached(priority: .userInitiated) {
                 try await BallTracer.trace(url: url, start: start, impactTime: impact, pose: pose,
                                            faceOn: faceOn, leftHanded: leftHanded)
             }.value
             working = nil
+            guard swing.modelContext != nil, !swing.isDeleted else { return }
             if let result, result.points.count >= 4 {
                 swing.ballData = try? JSONEncoder().encode(result)
                 ball = result
