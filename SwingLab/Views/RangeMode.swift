@@ -62,6 +62,12 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var lastSteady = true
     @ObservationIgnored private var sawFrame = false
     @ObservationIgnored private var sawGolfer = false
+    /// The phone took the camera away (another app in front, a call). It gives it back by itself.
+    @ObservationIgnored private var interrupted = false
+    @ObservationIgnored private var restartedAfterError = false
+    /// A recording has been asked for and its file has not been handed back yet.
+    @ObservationIgnored private var fileOpen = false
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
     private let motion = CMMotionManager()
     private let motionQueue = OperationQueue()
 
@@ -96,6 +102,61 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
         }
         startSteadyCheck()
+        watchForInterruptions()
+    }
+
+    /// The phone takes the camera away whenever another app comes to the front or a call arrives,
+    /// and hands it back afterwards. Without this the session would sit on an error until reopened.
+    private func watchForInterruptions() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVCaptureSession.wasInterruptedNotification,
+                                            object: session, queue: nil) { [weak self] note in
+            let reason = (note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? NSNumber)?.intValue ?? 0
+            self?.queue.async {
+                guard let self else { return }
+                self.interrupted = true
+                Diagnostics.note("Range: camera taken away by the phone (reason \(reason))")
+                if self.running {
+                    self.ui { self.status = "Paused — camera is busy" }
+                }
+            }
+        })
+        observers.append(center.addObserver(forName: AVCaptureSession.interruptionEndedNotification,
+                                            object: session, queue: nil) { [weak self] _ in
+            self?.queue.async {
+                guard let self else { return }
+                self.interrupted = false
+                Diagnostics.note("Range: camera given back")
+                guard self.running else { return }
+                if self.micAllowed { try? AVAudioSession.sharedInstance().setActive(true) }
+                if !self.session.isRunning { self.session.startRunning() }
+                self.sawFrame = false
+                self.ui { self.errorMessage = nil }
+                // If the camera isn't delivering yet, recording starts with its first picture instead.
+                self.beginRecording()
+            }
+        })
+        observers.append(center.addObserver(forName: AVCaptureSession.runtimeErrorNotification,
+                                            object: session, queue: nil) { [weak self] note in
+            let code = (note.userInfo?[AVCaptureSessionErrorKey] as? NSError)?.code ?? 0
+            self?.queue.async {
+                guard let self else { return }
+                Diagnostics.note("Range: camera stopped with error \(code)")
+                // One fresh start per session: enough for the phone's media service restarting,
+                // without looping on a fault that keeps coming back.
+                guard self.running, !self.interrupted, !self.restartedAfterError else { return }
+                self.restartedAfterError = true
+                if !self.session.isRunning { self.session.startRunning() }
+                Diagnostics.note(self.session.isRunning ? "Range: camera started again" : "Range: camera would not start again")
+                self.beginRecording()
+            }
+        })
+    }
+
+    private func stopWatchingForInterruptions() {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers.removeAll()
     }
 
     /// Watches the phone's own motion sensors: a phone that is moving can't measure hip or head movement.
@@ -126,6 +187,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             if self.session.isRunning { self.session.stopRunning() }
         }
         motion.stopDeviceMotionUpdates()
+        stopWatchingForInterruptions()
     }
 
     func changeFPS(_ fps: Int) {
@@ -245,7 +307,9 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     }
 
     private func beginRecording() {
-        guard running, !movieOutput.isRecording else { return }
+        // While the phone has the camera, recording can't start; it starts when the camera comes back.
+        guard running, !interrupted, session.isRunning, !fileOpen, !movieOutput.isRecording else { return }
+        fileOpen = true
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("range-\(UUID().uuidString).mov")
         phase = .waiting
         pendingSpan = nil
@@ -265,6 +329,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             Diagnostics.note(movieOutput.isRecording ? "Range: camera pictures arriving while recording"
                              : "Range: camera pictures arriving, not recording yet")
         }
+        // Pictures are arriving but nothing is being recorded (the camera has just come back).
+        if running, !interrupted, !stopping, !fileOpen { beginRecording() }
         guard t.isFinite, t - lastPoseTime >= 1.0 / 20.0,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastPoseTime = t
@@ -326,10 +392,14 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
         }
 
-        // Throw away idle footage so the file never gets large.
-        if !stopping, movieOutput.isRecording, movieOutput.recordedDuration.seconds > 20 {
+        // Throw away idle footage so the file never gets large. Starting a fresh file loses the
+        // moments before it, so a swing begun right after one is saved without its address. With
+        // nobody set up to swing that costs nothing; with a golfer standing over the ball it is
+        // put off for longer, since most shots at the range come within 45 seconds of the last.
+        if !stopping, movieOutput.isRecording {
+            let recorded = movieOutput.recordedDuration.seconds
             switch phase {
-            case .waiting, .ready:
+            case .waiting where recorded > 20, .ready where recorded > (visible ? 45 : 20):
                 discard = true
                 stopping = true
                 movieOutput.stopRecording()
@@ -360,8 +430,11 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
         case .hit(let first, let impact):
             if t - impact >= 1.2 {
-                pendingSpan = (t - first) + 2.5         // keep 2.5 s before the hands reached the top
-                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s", (t - first) + 2.5))
+                let wanted = (t - first) + 2.5          // keep 2.5 s before the hands reached the top
+                pendingSpan = wanted
+                let recorded = movieOutput.recordedDuration.seconds
+                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s of %.1f s recorded%@",
+                                        wanted, recorded, recorded < wanted ? " (start of the swing may be missing)" : ""))
                 stopping = true
                 movieOutput.stopRecording()
                 ui {
@@ -381,14 +454,25 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             failed = (nsError.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool) != true
         }
         let message = error?.localizedDescription ?? ""
+        let code = (error as NSError?)?.code ?? 0
 
         queue.async {
             let span = self.pendingSpan
             let discard = self.discard
             self.pendingSpan = nil
+            self.fileOpen = false
+
+            // The phone took the camera (another app, a call): not a fault, and nothing to keep.
+            // Recording starts again by itself when the camera comes back.
+            if failed, self.interrupted || self.session.isInterrupted {
+                Diagnostics.note("Range: recording cut short while the camera was away")
+                try? FileManager.default.removeItem(at: outputFileURL)
+                self.stopping = false
+                return
+            }
 
             if failed {
-                Diagnostics.note("Range: recording failed: \(message)")
+                Diagnostics.note("Range: recording failed (error \(code)): \(message)")
                 try? FileManager.default.removeItem(at: outputFileURL)
                 if self.running {
                     self.running = false

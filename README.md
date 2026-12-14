@@ -243,6 +243,10 @@ is inside the slowed section.
 - **Swings stay out of backups** and measurements get the same file protection as video (see
   Privacy below).
 - **TestFlight** from the cloud build: `Docs/testflight-setup.md`.
+- **Range mode picks up where it left off** after a call or a look at another app, instead of
+  stopping with an error. It also restarts its rolling recording less often while a golfer is
+  standing over the ball, so fewer swings are saved with their start missing. Neither has been
+  tried on a phone.
 
 ## Privacy
 
