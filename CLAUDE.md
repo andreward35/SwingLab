@@ -22,6 +22,11 @@ feature list by version, and its Accuracy and Privacy sections.
   the owner's Apple Developer account and uploads. It is run by hand. A push that changes that
   file on a `claude/**` branch runs only its rehearsal (device build, no signing, no secrets).
   The owner's steps are in `Docs/testflight-setup.md`.
+- Apple only accepts uploads built with Xcode 26 or later, so `build.yml` and `testflight.yml`
+  pick the newest Xcode 26 on the machine in their first step (its default is older). The
+  screenshots are therefore taken on iOS 26. The command-line jobs (`baseline.yml`,
+  `analyze.yml`, `train-test.yml`) stay on the machine's default so the saved body tracking
+  keeps matching what produced it.
 - Downloading Actions artifacts may be blocked; read results from logs (`gh run view --log`) and
   from the `ci-screenshots` and `ci-results` branches instead.
 - The Xcode project is hand-written and uses synchronized folders (objectVersion 77): new files
@@ -47,6 +52,18 @@ recovery after a call or app switch, its setup guides (framing marks, phone-lean
 export of a clip with body lines. The `invite.yml` job has only ever run as far as reporting
 that its secret is missing. Signing and uploading to TestFlight have never run (no Apple
 Developer account yet); only the unsigned device build has.
+
+Three read-throughs of the phone-only code (camera, clips, plumbing) led to fixes that compile
+and pass the cloud build but have never run where they matter: range mode starting again after
+a failed recording, the "no camera pictures" warning, skipping a swing whose start was not
+recorded, waiting for the golfer to move before throwing idle footage away, the sound settings
+(music carries on, voice heard on silent), the watch's "only works while the screen is on"
+notice and its dropping of stale messages, the temporary-file sweep, the retry of sound removal
+and the "couldn't be opened" version of the locked screen. Questions those reviews could not
+settle by reading, to look for in the first Diagnostics text from a phone: whether camera
+pictures arrive while recording at 240 fps, whether a recording cut off by a call is reported
+as failed, and whether speaking a result makes the phone take the camera away ("camera taken
+away" right after a result).
 
 Body tracking and swing timing have been checked on real footage, but only on small broadcast
 clips of professionals. Not checked: amateur swings (so no fault has ever been seen on a real
@@ -99,6 +116,10 @@ swing that has it), phone-quality video, and the club-steepening limit.
    been seen on a real phone.
 3a. Owner: enrol in the Apple Developer Program, then follow `Docs/testflight-setup.md`. The
    first real "Send to TestFlight" run will need fixing; nothing past the device build is tested.
+   Expected first failure: signing may refuse an account with no registered iPhone (the guide's
+   "If it fails" section says how to add one). If that proves awkward for the owner, the
+   alternative is signing with a distribution certificate and App Store profiles made through
+   Apple's API, which needs no devices but is a bigger change to `testflight.yml`.
    The app identifier is `com.andreward35.swinglab` (changeable until the first upload).
 4. Offered, not yet requested: stronger anti-tamper (DeviceCheck plus a small server, App
    Attest). Built after looking at GolfFix: "My miss is…" (`SwingLab/Models/Miss.swift`), tempo in
@@ -109,6 +130,10 @@ swing that has it), phone-quality video, and the club-steepening limit.
    be run on. CaddieSet (numbers only) showed body movement barely predicts one shot's ball
    flight; see "What amateur data exists" in `Docs/swing-knowledge.md`. The owner's own videos
    remain the only route to seeing a fault on a real swing.
+4b. Known and left alone: a swing that starts in the half second after range mode throws idle
+   footage away is skipped ("Missed the start"), not rescued; a real cure means recording
+   through a rolling buffer instead of one movie file. Replaying a clip that kept its sound may
+   pause the owner's music.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
 6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked;

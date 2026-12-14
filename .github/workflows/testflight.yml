@@ -34,8 +34,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode version
-        run: xcodebuild -version
+      - name: Choose Xcode
+        run: |
+          # Apple only accepts uploads built with Xcode 26 or later (since 28 April 2026), and
+          # this machine's own default is older. The newest Xcode 26 on the machine is used, for
+          # the tests and screenshots as well as the upload, so what is checked is what is sent.
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "No Xcode 26 on this machine"; ls /Applications | grep -i xcode; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
 
       - name: Check the Apple account details are set
         if: env.REHEARSAL != 'true'

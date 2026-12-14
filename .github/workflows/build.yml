@@ -16,8 +16,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode version
-        run: xcodebuild -version
+      - name: Choose Xcode
+        run: |
+          # Apple only accepts uploads built with Xcode 26 or later (since 28 April 2026), and
+          # this machine's own default is older. The newest Xcode 26 on the machine is used, for
+          # the tests and screenshots as well as the upload, so what is checked is what is sent.
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -n "$XCODE" ] || { echo "No Xcode 26 on this machine"; ls /Applications | grep -i xcode; exit 1; }
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
 
       - name: Swing math tests (the app's real analysis code on simulated swings)
         run: |
@@ -84,8 +91,12 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           devices = json.load(sys.stdin)['devices']
-          phones = [d for runtime, group in devices.items() if 'iOS' in runtime for d in group if d['name'].startswith('iPhone')]
-          preferred = [d for d in phones if d['name'].startswith('iPhone 16')] or phones
+          def version(runtime):
+              return [int(x) for x in runtime.split('iOS-')[-1].split('-') if x.isdigit()]
+          # The newest iOS on the machine, so the screenshots show what a current iPhone shows.
+          newest = max((r for r in devices if 'iOS' in r and any(d['name'].startswith('iPhone') for d in devices[r])), key=version)
+          phones = [d for d in devices[newest] if d['name'].startswith('iPhone')]
+          preferred = [d for d in phones if d['name'] in ('iPhone 17', 'iPhone 16')] or phones
           print(preferred[0]['udid'])")
           xcrun simctl list devices available | grep "$UDID" || true
           xcrun simctl boot "$UDID"
@@ -145,7 +156,10 @@ jobs:
           WUDID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           devices = json.load(sys.stdin)['devices']
-          watches = [d for runtime, group in devices.items() if 'watchOS' in runtime for d in group if 'Apple Watch' in d['name']]
+          def version(runtime):
+              return [int(x) for x in runtime.split('watchOS-')[-1].split('-') if x.isdigit()]
+          runtimes = sorted((r for r in devices if 'watchOS' in r), key=version, reverse=True)
+          watches = [d for r in runtimes for d in devices[r] if 'Apple Watch' in d['name']]
           print(watches[0]['udid'] if watches else '')")
           [ -n "$WUDID" ] || { echo "WATCH: no watch simulator on this machine"; exit 0; }
           xcrun simctl boot "$WUDID"
