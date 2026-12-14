@@ -13,7 +13,7 @@ struct ScoreRow: Identifiable {
 
 /// What the golfer has chosen to work on. The scorecard, the voice and the home screen follow it.
 enum FocusArea: String, CaseIterable, Identifiable {
-    case auto, earlyExtension, posture, head, tempo, sway, clubPlane
+    case auto, earlyExtension, posture, head, tempo, sway, weightShift, overTheTop, clubPlane
 
     var id: String { rawValue }
 
@@ -25,6 +25,8 @@ enum FocusArea: String, CaseIterable, Identifiable {
         case .head: return "Steady head"
         case .tempo: return "Tempo"
         case .sway: return "Sway (face-on)"
+        case .weightShift: return "Weight shift (face-on)"
+        case .overTheTop: return "Over the top"
         case .clubPlane: return "Club plane (experimental)"
         }
     }
@@ -82,6 +84,20 @@ enum FocusArea: String, CaseIterable, Identifiable {
             let (text, spoken) = pct(max(0, v))
             return ScoreRow(name: "Sway", value: text, spokenValue: spoken, severity: s, headline: head,
                             note: "Hips sliding away from the target in the backswing. Tour players average 6% and are nearly always under 18%.")
+        case .weightShift:
+            guard let v = m.hipShiftImpactPct else { return nil }
+            let s = Reference.hipShiftAtImpact.severity(v)
+            let (text, spoken) = pct(v)
+            return ScoreRow(name: "Weight shift", value: text, spokenValue: spoken, severity: s,
+                            headline: s == .good ? "Weight moved forward" : "Hung back at impact",
+                            note: "How far your hips have moved toward the target by impact. Tour players average 15% and are almost never behind where they started.")
+        case .overTheTop:
+            guard let v = m.handPathShiftPct else { return nil }
+            let s = Reference.handPathOutside.severity(v)
+            let spoken = String(format: "%.0f percent %@", abs(v), v < 0 ? "inside" : "outside")
+            return ScoreRow(name: "Hand path", value: String(format: "%+.0f%%", v), spokenValue: spoken, severity: s,
+                            headline: s == .good ? "Hands came down on path" : "Hands came down outside",
+                            note: "How far your hands come down outside (+) the path they went back on. Tour players average 9% and are nearly always under 40%. One swing can read 10 either way, so judge it over several.")
         case .clubPlane:
             guard let v = m.shaftSteepeningDeg else { return nil }
             let s = Reference.clubSteepening.severity(v)
@@ -92,7 +108,7 @@ enum FocusArea: String, CaseIterable, Identifiable {
         }
     }
 
-    static let measured: [FocusArea] = [.earlyExtension, .posture, .head, .tempo, .sway, .clubPlane]
+    static let measured: [FocusArea] = [.earlyExtension, .posture, .head, .tempo, .sway, .weightShift, .overTheTop, .clubPlane]
 
     /// For Automatic: the area flagged most often in recent swings (faults count double).
     static func mostCommonFault(in recent: [SwingMetrics]) -> FocusArea {

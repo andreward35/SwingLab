@@ -191,6 +191,8 @@ struct ScorecardCard: View {
     let metrics: SwingMetrics
     let focus: FocusArea
     var standing: String? = nil
+    /// For a golfer working on a miss: how the verdict ties to it.
+    var note: String? = nil
     @Binding var expanded: Bool
 
     var body: some View {
@@ -214,6 +216,9 @@ struct ScorecardCard: View {
                     Text(top.value)
                         .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(Theme.text)
+                }
+                if let note {
+                    Text(note).font(.footnote).foregroundStyle(Theme.text)
                 }
                 if expanded {
                     Text(top.note).font(.footnote).foregroundStyle(Theme.secondaryText)

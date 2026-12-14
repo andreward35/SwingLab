@@ -3,12 +3,14 @@ import SwiftData
 import Charts
 
 enum TrendMetric: String, CaseIterable, Identifiable {
-    case tempo, spine, posture, hips, head, steepening, sway, shift
+    case tempo, pause, spine, posture, hips, head, handPath, steepening, sway, shift
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .tempo: return "Tempo ratio"
+        case .pause: return "Pause at the top (share of the swing)"
+        case .handPath: return "Hand path coming down"
         case .spine: return "Spine angle at address"
         case .posture: return "Posture change at impact"
         case .hips: return "Hips toward ball"
@@ -22,6 +24,8 @@ enum TrendMetric: String, CaseIterable, Identifiable {
     var short: String {
         switch self {
         case .tempo: return "Tempo"
+        case .pause: return "Pause"
+        case .handPath: return "Hands"
         case .spine: return "Spine"
         case .posture: return "Posture"
         case .hips: return "Hips"
@@ -36,7 +40,7 @@ enum TrendMetric: String, CaseIterable, Identifiable {
         switch self {
         case .tempo: return ":1"
         case .spine, .posture, .steepening: return "°"
-        case .hips, .head, .sway, .shift: return "%"
+        case .hips, .head, .sway, .shift, .pause, .handPath: return "%"
         }
     }
 
@@ -44,6 +48,8 @@ enum TrendMetric: String, CaseIterable, Identifiable {
     var target: ClosedRange<Double> {
         switch self {
         case .tempo: return Reference.tempo.range(openLow: 0, openHigh: 10)
+        case .pause: return Reference.topPauseShare.range(openLow: 0, openHigh: 30)
+        case .handPath: return Reference.handPathOutside.range(openLow: -24, openHigh: 40)
         case .spine: return Reference.spineAtAddress.range(openLow: 0, openHigh: 60)
         case .posture: return Reference.postureChange.range(openLow: -11, openHigh: 8)
         case .hips: return Reference.hipsTowardBall.range(openLow: -12, openHigh: 12)
@@ -57,6 +63,8 @@ enum TrendMetric: String, CaseIterable, Identifiable {
     func value(_ m: SwingMetrics) -> Double? {
         switch self {
         case .tempo: return m.tempoRatio
+        case .pause: return m.topPauseShare
+        case .handPath: return m.handPathShiftPct
         case .spine: return m.spineAngleAddress
         case .posture: return m.postureChange
         case .hips: return m.hipDriftPct

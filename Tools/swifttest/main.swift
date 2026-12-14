@@ -654,5 +654,89 @@ do {
     print("stored-frame mapping checks done")
 }
 
+print("\n== My miss, over the top and tempo in four parts ==")
+do {
+    // The pause at the top: a swing that holds still for 0.2 s reads about 0.2 s longer.
+    func analyse(_ configure: (inout SyntheticSwing) -> Void) -> SwingMetrics {
+        var g = SyntheticSwing()
+        configure(&g)
+        return SwingAnalyzer(track: g.make().track, leftHanded: false, faceOn: g.faceOn).analyze()
+    }
+    let plain = analyse { _ in }
+    let held = analyse { $0.topPause = 0.2 }
+    print("pause at the top: \(fmt(plain.topPauseDuration ?? -1)) s without a hold, \(fmt(held.topPauseDuration ?? -1)) s with a 0.2 s hold")
+    check(plain.topPauseDuration != nil && held.topPauseDuration != nil, "the pause at the top should be measured")
+    if let a = plain.topPauseDuration, let b = held.topPauseDuration {
+        check(a > 0.03 && a < 0.4, "a flowing swing still spends a moment near the top, got \(fmt(a))")
+        check(abs((b - a) - 0.2) < 0.06, "a 0.2 s hold should add about 0.2 s, added \(fmt(b - a))")
+    }
+    if let t = held.tempoRatio { check(abs(t - 1.0 / 0.4) < 0.5, "with a hold, half of it counts to each side: expected about 2.5, got \(fmt(t))") }
+    check(plain.tempoParts.map { $0.name } == ["Tempo", "Backswing", "Pause at the top", "Downswing"], "tempo should come in four parts")
+    check(plain.topPauseDescription?.contains("tour players") == true, "the pause should be put next to the professionals' range")
+    let slow = analyse { $0.fps = 30; $0.timeScale = 8 }
+    if let part = slow.tempoParts.first(where: { $0.name == "Pause at the top" }) {
+        check(part.value.contains("% of the swing"), "slow motion shows the pause as a share, not seconds: \(part.value)")
+    }
+    check(plain.findings.allSatisfy { $0.severity == .good } || !plain.findings.contains { $0.title.contains("pause") },
+          "the pause is never a finding of its own")
+
+    // Over the top: hands thrown outward on the way down.
+    let outside = analyse { $0.handsOutside = 0.6 }
+    print("hand path: \(fmt(plain.handPathShiftPct ?? -99, 0))% on a clean swing, \(fmt(outside.handPathShiftPct ?? -99, 0))% with the hands thrown 60% outward")
+    check(abs((plain.handPathShiftPct ?? 99) - 8) < 8, "clean swing hand path should be near the professionals' middle")
+    check(abs((outside.handPathShiftPct ?? 0) - 60) < 10, "hands thrown outward should read about 60%, got \(outside.handPathShiftPct ?? -99)")
+    check(outside.findings.contains { $0.title.contains("over the top") && $0.severity == .watch && $0.drill != nil }, "over-the-top finding missing")
+    check(!outside.findings.contains { $0.title.contains("over the top") && $0.severity == .fault }, "over the top is never a fault from one swing")
+    check(plain.findings.contains { $0.title == "Hands come down on path" }, "a clean swing's hand path should read as fine")
+    check(FocusArea.overTheTop.row(outside)?.severity == .watch && FocusArea.overTheTop.row(plain)?.severity == .good, "hand path scorecard line")
+    check(FocusArea.overTheTop.row(value: 39)?.severity == .good && FocusArea.overTheTop.row(value: 41)?.severity == .watch, "hand path limit is 40%")
+    let faceOn = analyse { $0.faceOn = true }
+    check(faceOn.handPathShiftPct == nil && FocusArea.overTheTop.row(faceOn) == nil, "hand path is only judged down the line")
+    check(FocusArea.weightShift.row(faceOn) != nil && FocusArea.weightShift.row(plain) == nil, "weight shift is only judged face-on")
+    check(FocusArea.weightShift.row(value: -3)?.headline == "Hung back at impact", "hanging back wording")
+
+    // My miss: the scorecard leads with the usual cause that showed up.
+    func made(_ set: (inout SwingMetrics) -> Void) -> SwingMetrics {
+        var m = SwingMetrics()
+        m.addressTime = 0; m.topTime = 0.75; m.impactTime = 1; m.tempoRatio = 3
+        m.hipDriftPct = 2; m.postureChange = -2; m.headMoveImpactPct = 18; m.headRisePct = -14; m.handPathShiftPct = 10
+        set(&m)
+        return m
+    }
+    let clean = made { _ in }
+    let slicer = made { $0.handPathShiftPct = 55 }
+    check(Miss.slice.lead(slicer).area == .overTheTop && Miss.slice.lead(slicer).found, "a slicer who comes over the top leads with the hand path")
+    check(Miss.slice.lead(slicer).note.hasPrefix("For your slice:"), "the note ties the verdict to the slice")
+    check(Miss.slice.lead(clean).area == .overTheTop && !Miss.slice.lead(clean).found, "nothing off: still show the first cause's number")
+    check(Miss.slice.lead(clean).note.contains("clubface"), "nothing off: point at what the camera can't see")
+    // Early extension is a hook and thin-shot cause, not a slice cause.
+    let extender = made { $0.hipDriftPct = 25 }
+    check(Miss.hook.lead(extender).area == .earlyExtension && Miss.slice.lead(extender).area == .overTheTop, "each miss looks at its own causes")
+    // A clear fault outranks an earlier cause that is only a little off.
+    let both = made { $0.hipDriftPct = 14; $0.postureChange = -20 }
+    check(Miss.hook.lead(both).area == .posture, "a clear fault comes before a slight one")
+    // The head counts for a thin shot when it lifts and for a fat shot when it drops.
+    let lifter = made { $0.headRisePct = 15 }
+    let dipper = made { $0.headRisePct = -40 }
+    check(Miss.thin.lead(lifter).area == .head && Miss.thin.lead(lifter).found, "a lifting head explains a thin shot")
+    check(!Miss.thin.lead(dipper).found, "a dropping head does not explain a thin shot")
+    var faceOnDip = SwingMetrics()
+    faceOnDip.tempoRatio = 3; faceOnDip.swayPct = 5; faceOnDip.hipShiftImpactPct = -4; faceOnDip.headMoveImpactPct = 20
+    check(Miss.fat.lead(faceOnDip).area == .weightShift && Miss.fat.lead(faceOnDip).found, "hanging back explains a fat shot")
+    check(Miss.slice.lead(faceOnDip).area == nil && Miss.slice.lead(faceOnDip).note.contains("down the line"), "a slice can't be read face-on, and the note says so")
+
+    // One stored choice covers areas and misses, and old choices still read.
+    check(PracticeChoice(raw: "posture") == .area(.posture) && PracticeChoice(raw: "auto") == .area(.auto), "older stored choices still work")
+    check(PracticeChoice(raw: "miss-slice") == .miss(.slice) && PracticeChoice.miss(.fat).raw == "miss-fat", "a miss is stored by name")
+    check(PracticeChoice(raw: "nonsense") == .area(.auto), "an unknown choice falls back to Automatic")
+    check(PracticeChoice.miss(.slice).lead(for: slicer, recent: []).area == .overTheTop, "working on a slice leads with the hand path")
+    check(PracticeChoice.miss(.slice).lead(for: faceOnDip, recent: [faceOnDip]).area == .weightShift, "no reading for the miss: fall back to what was off")
+    check(PracticeChoice.area(.auto).lead(for: extender, recent: [extender]).area == .earlyExtension && PracticeChoice.area(.auto).lead(for: extender, recent: [extender]).note == nil, "Automatic is unchanged")
+    for miss in Miss.allCases {
+        check(!miss.causes.isEmpty && miss.causes.allSatisfy { FocusArea.measured.contains($0.area) }, "\(miss.name): every cause is something the app measures")
+    }
+    print("my-miss checks done")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

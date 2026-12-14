@@ -165,6 +165,10 @@ struct SwingAnalyzer {
         var topTime: Double
         var impactTime: Double
         var hands: [CGPoint?]       // smoothed hand path for the whole clip
+        /// When the hands arrive within a tenth of a torso length of their highest point, and
+        /// when they leave it again. The time between is the pause at the top.
+        var topArrive: Double? = nil
+        var topLeave: Double? = nil
     }
 
     /// Where the lowest point falls between three equally spaced samples (-0.5...0.5 of a step).
@@ -404,6 +408,7 @@ struct SwingAnalyzer {
                 var topTime = T[top]
                 let delta = CGFloat(0.1 * L)
                 var estimates: [Double] = []
+                var nearTop: [Double] = []
                 /// When the hands are first above `level`, walking from `start` toward the top.
                 func passing(_ level: CGFloat, from start: Int, step: Int) -> Double? {
                     var k = start
@@ -420,6 +425,7 @@ struct SwingAnalyzer {
                     if let t1 = passing(topY + delta, from: start, step: step),
                        let t4 = passing(topY + 4 * delta, from: start, step: step) {
                         estimates.append(2 * t1 - t4)
+                        nearTop.append(t1)
                     }
                 }
                 if estimates.count == 2 {
@@ -472,6 +478,10 @@ struct SwingAnalyzer {
                 best = Phases(takeaway: takeaway, top: top, impact: impact,
                               takeawayTime: min(takeawayTime, T[top]), topTime: topTime, impactTime: impactTime,
                               hands: hd)
+                if nearTop.count == 2, nearTop[0] < nearTop[1], estimates.count == 2 {
+                    best?.topArrive = nearTop[0]
+                    best?.topLeave = nearTop[1]
+                }
             }
             lastLow = e - 1
             i = e
@@ -628,6 +638,9 @@ struct SwingAnalyzer {
         m.backswingDuration = back
         m.downswingDuration = down
         if down > 0 { m.tempoRatio = back / down }
+        if let arrive = ph.topArrive, let leave = ph.topLeave, arrive > ph.takeawayTime, leave < ph.impactTime {
+            m.topPauseDuration = leave - arrive
+        }
 
         if faceOn {
             faceOnMetrics(&m, ph, torso: L, shiftTop: shiftTop, shiftImpact: shiftImpact)
@@ -793,6 +806,9 @@ struct SwingAnalyzer {
         if m.tempoRatio != nil, !out.isEmpty, let note = m.tempoDescription {
             out[0].detail += " " + note
         }
+        if m.tempoRatio != nil, !out.isEmpty, let note = m.topPauseDescription {
+            out[0].detail += " " + note
+        }
 
         if let a = m.spineAngleAddress {
             let hingeDrill = "Hip-hinge check: hold a club along your spine touching your head, upper back and tailbone. Bow from the hips, keeping all three contact points, until your arms hang freely under your shoulders, then take your grip."
@@ -871,6 +887,21 @@ struct SwingAnalyzer {
             case .none:
                 out.append(Finding(title: "Steady head",
                                    detail: "Your head stays as close to its address position as a tour player's. A little sinking on the way down is normal.",
+                                   severity: .good))
+            }
+        }
+
+        // Hands coming down outside the path they went back on: the "over the top" move.
+        // Tour players' hands also come down a little outside, so only a big shift counts.
+        if let shift = m.handPathShiftPct {
+            if Reference.handPathOutside.severity(shift) != .good {
+                out.append(Finding(title: "Hands coming down outside (over the top)",
+                                   detail: "On the way down your hands travel about \(f(shift))% of your torso length farther from you than they did going back. Tour players average about \(f(Reference.handPathOutside.typical))% and are nearly always under \(f(Reference.handPathOutside.watchAbove ?? 0))%. Hands thrown outward from the top bring the club across the ball, which is the usual slice and pull swing. One swing's reading can be off by 10, so look for it across several.",
+                                   severity: .watch,
+                                   drill: "Pump drill: from the top, rehearse dropping your hands with your trail elbow moving toward your hip, twice, before swinging through on the third."))
+            } else {
+                out.append(Finding(title: "Hands come down on path",
+                                   detail: "Your hands come down no farther outside their backswing path than a tour player's do.",
                                    severity: .good))
             }
         }

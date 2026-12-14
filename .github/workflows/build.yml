@@ -26,7 +26,7 @@ jobs:
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
             SwingLab/Analysis/PersonPicker.swift \
             SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift \
-            SwingLab/Models/Reference.swift SwingLab/Models/Focus.swift SwingLab/Models/Session.swift SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift SwingLab/Models/OverlayGeometry.swift SwingLabWatch/WristSwingDetector.swift \
+            SwingLab/Models/Reference.swift SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift SwingLab/Models/OverlayGeometry.swift SwingLabWatch/WristSwingDetector.swift \
             Tools/swifttest/main.swift
           /tmp/swingtests
 

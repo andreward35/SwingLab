@@ -33,10 +33,9 @@ struct SwingDetailView: View {
 
     /// The area the big verdict is about: the golfer's choice, or for Automatic their most common
     /// recent fault. Falls back to whatever this swing has a reading for.
-    private func focus(for m: SwingMetrics) -> FocusArea {
-        let chosen = FocusArea(rawValue: focusRaw) ?? .auto
-        let area = chosen.resolved(recent: recent.isEmpty ? [m] : recent)
-        return area.row(m) != nil ? area : FocusArea.mostCommonFault(in: [m])
+    private func focus(for m: SwingMetrics) -> (area: FocusArea, note: String?) {
+        let lead = PracticeChoice(raw: focusRaw).lead(for: m, recent: recent.isEmpty ? [m] : recent)
+        return (lead.area.row(m) != nil ? lead.area : FocusArea.mostCommonFault(in: [m]), lead.note)
     }
 
     var body: some View {
@@ -72,9 +71,10 @@ struct SwingDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if let metrics {
-                            let area = focus(for: metrics)
-                            ScorecardCard(metrics: metrics, focus: area,
-                                          standing: baseline.phrase(area, metrics), expanded: $expanded)
+                            let lead = focus(for: metrics)
+                            ScorecardCard(metrics: metrics, focus: lead.area,
+                                          standing: baseline.phrase(lead.area, metrics), note: lead.note,
+                                          expanded: $expanded)
                             if expanded {
                                 FindingsList(findings: metrics.findings)
                                 MetricsGrid(metrics: metrics)
@@ -460,6 +460,9 @@ struct MetricsGrid: View {
             out.append(("Tempo in 30 fps frames", "\(frames.back)/\(frames.down)"))
         }
         add("Backswing", metrics.backswingDuration, "%.2f", " s")
+        if let pause = metrics.tempoParts.first(where: { $0.name == "Pause at the top" }) {
+            out.append((pause.name, pause.value))
+        }
         add("Downswing", metrics.downswingDuration, "%.2f", " s")
         add("Spine at address", metrics.spineAngleAddress, "%.0f", "°")
         add("Spine at top", metrics.spineAngleTop, "%.0f", "°")
@@ -500,7 +503,7 @@ struct MetricsGrid: View {
                         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
-                Text("Percentages are relative to your torso length. Downswing hand path: + means your hands come down farther from you than they went back, − means closer. The hand path and plane numbers describe your hands, not the club, so they aren't graded. Slow-motion clips stretch the seconds but not the tempo ratio.")
+                Text("Percentages are relative to your torso length. Downswing hand path: + means your hands come down farther from you than they went back, − means closer. The hand path is only flagged when it is farther outside than nearly all tour players; the plane numbers describe your hands, not the club, so they aren't graded. The pause at the top is how long your hands stay within a tenth of your torso length of their highest point. Slow-motion clips stretch the seconds but not the tempo ratio.")
                     .font(.caption2).foregroundStyle(Theme.secondaryText)
             }
             .card()

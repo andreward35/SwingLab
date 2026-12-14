@@ -101,9 +101,10 @@ swing that has it), phone-quality video, and the club-steepening limit.
    first real "Send to TestFlight" run will need fixing; nothing past the device build is tested.
    The app identifier is `com.andreward35.swinglab` (changeable until the first upload).
 4. Offered, not yet requested: stronger anti-tamper (DeviceCheck plus a small server, App
-   Attest). Also offered after looking at GolfFix, not yet requested: start from "my miss is…"
-   (slice, hook, fat, thin), tempo in four parts with the pause at the top, and grading "over
-   the top" from the hand path.
+   Attest). Built after looking at GolfFix: "My miss is…" (`SwingLab/Models/Miss.swift`), tempo in
+   four parts with the pause at the top (shown, never graded), and "over the top" graded from
+   the hand path (watch only, limit at the edge of the professional range). Which movement
+   causes which miss is taught knowledge, not measured.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
 6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked;

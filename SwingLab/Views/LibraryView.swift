@@ -185,8 +185,7 @@ struct LibraryView: View {
     private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     private var focusName: String {
-        let focus = FocusArea(rawValue: focusRaw) ?? .auto
-        return focus == .auto ? "Automatic" : focus.title
+        PracticeChoice(raw: focusRaw).title
     }
 
     var body: some View {
@@ -207,7 +206,13 @@ struct LibraryView: View {
                     .listRowBackground(Theme.surface)
                     MenuRow(title: "Working on", value: focusName) {
                         Picker("Working on", selection: $focusRaw) {
-                            ForEach(FocusArea.allCases) { Text($0.title).tag($0.rawValue) }
+                            Text(FocusArea.auto.title).tag(FocusArea.auto.rawValue)
+                            Section("My miss is…") {
+                                ForEach(Miss.allCases) { Text($0.title).tag(PracticeChoice.miss($0).raw) }
+                            }
+                            Section("One thing") {
+                                ForEach(FocusArea.measured) { Text($0.title).tag($0.rawValue) }
+                            }
                         }
                     }
                     .listRowBackground(Theme.surface)

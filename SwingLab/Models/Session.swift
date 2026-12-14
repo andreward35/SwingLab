@@ -42,6 +42,8 @@ extension FocusArea {
         case .head: return m.headMoveImpactPct
         case .tempo: return m.tempoRatio
         case .sway: return m.swayPct
+        case .weightShift: return m.hipShiftImpactPct
+        case .overTheTop: return m.handPathShiftPct
         case .clubPlane: return m.shaftSteepeningDeg
         }
     }
@@ -56,6 +58,8 @@ extension FocusArea {
         case .head: m.headMoveImpactPct = value
         case .tempo: m.tempoRatio = value
         case .sway: m.swayPct = value
+        case .weightShift: m.hipShiftImpactPct = value
+        case .overTheTop: m.handPathShiftPct = value
         case .clubPlane: m.shaftSteepeningDeg = value
         }
         return row(m)
@@ -68,6 +72,8 @@ extension FocusArea {
         switch self {
         case .auto: return nil
         case .earlyExtension, .sway, .clubPlane: return max(0, v)
+        case .overTheTop: return max(0, v - Reference.handPathOutside.typical)
+        case .weightShift: return max(0, Reference.hipShiftAtImpact.typical - v)
         case .posture: return max(0, -v)
         case .head: return abs(v)
         case .tempo: return abs(v - (usualTempo ?? Reference.tempo.typical))
@@ -79,6 +85,8 @@ extension FocusArea {
         switch self {
         case .tempo: return 0.15
         case .posture, .clubPlane: return 2
+        case .overTheTop: return 10
+        case .weightShift: return 4
         default: return 2
         }
     }
@@ -91,6 +99,8 @@ extension FocusArea {
         case .head: return "Head"
         case .tempo: return "Tempo"
         case .sway: return "Sway"
+        case .weightShift: return "Weight shift"
+        case .overTheTop: return "Hand path"
         case .clubPlane: return "Club coming down"
         }
     }
@@ -109,7 +119,9 @@ extension FocusArea {
             return "Count \"one-and-two\" on the way back and \"three\" at the ball, the same on every swing. The tempo trainer on the Trends tab plays the beat."
         case .sway:
             return "Put a club or bag just outside your trail hip and turn in the backswing without bumping it."
-        case .clubPlane:
+        case .weightShift:
+            return "Step-through drill: hit half shots and let your trail foot step toward the target right after contact, like walking after the ball."
+        case .overTheTop, .clubPlane:
             return "Pump drill: from the top, rehearse dropping your hands with your trail elbow toward your hip twice, then swing through on the third."
         }
     }
@@ -301,6 +313,8 @@ enum Coaching {
             guard let t = m.tempoRatio else { return nil }
             return t < Reference.tempo.typical ? "Next swing, take the club back slower." : "Next swing, keep the backswing moving."
         case .sway: return "Next swing, turn around your trail hip instead of sliding."
+        case .weightShift: return "Next swing, finish with your weight on your front foot."
+        case .overTheTop: return "Next swing, let your hands drop before you turn."
         case .clubPlane: return "Next swing, let your hands drop before you turn."
         }
     }

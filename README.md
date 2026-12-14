@@ -256,6 +256,22 @@ is inside the slowed section.
   standing over the ball, so fewer swings are saved with their start missing. Neither has been
   tried on a phone.
 
+## Version 10: start from your miss
+
+- **"My miss is…"** in the "Working on" menu: pick slice, hook, fat or thin and the scorecard
+  leads with whichever of that miss's usual body causes showed on the swing, with a line saying
+  why. When none did, it says so and points at what a camera cannot see (clubface, grip).
+  The links from a movement to a ball flight are what golf teaching says; nothing here has
+  measured them.
+- **Tempo in four parts:** the ratio, the backswing, the pause at the top and the downswing.
+  The pause is how long the hands stay within a tenth of a torso length of their highest point:
+  about 0.16 s for the middle professional, 14% of the swing. It is shown next to the
+  professionals' range and never graded.
+- **"Over the top" is graded**, cautiously. Professionals' hands also come down a little outside
+  the path they went back on (9% of torso length for the middle one), so only a shift beyond
+  nearly all of them (over 40%) is flagged, as "watch" and never "fault".
+- **Weight shift** (face-on) and **hand path** have their own scorecard lines and trend charts.
+
 ## Privacy
 
 - Video, sound and measurements stay on the phone. There is no server, account, analytics or ads.

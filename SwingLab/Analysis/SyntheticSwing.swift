@@ -21,6 +21,8 @@ struct SyntheticSwing {
     var timeScale = 1.0         // 8 = eight-times slow motion
     var mirrored = false        // flip left-right: a left-handed golfer
     var cameraDrift = 0.0       // whole picture slides sideways by this much over the clip
+    var topPause = 0.0          // extra time the hands hold still at the top, seconds
+    var handsOutside = 0.0      // hands farther from the golfer coming down than going back, torso lengths at mid-swing
     var seed: UInt64 = 1
 
     struct Truth {
@@ -50,7 +52,9 @@ struct SyntheticSwing {
         var segments: [(String, Double)] = []
         if practice { segments += [("rest", 0.6), ("back", 1.1), ("down", 0.9), ("follow", 0.6), ("lower", 0.8)] }
         if waggle { segments += [("rest", 0.4), ("waggle", 0.6)] }
-        segments += [("rest", rest), ("back", back), ("down", down), ("follow", follow), ("hold", hold)]
+        segments += [("rest", rest), ("back", back)]
+        if topPause > 0 { segments.append(("pause", topPause)) }
+        segments += [("down", down), ("follow", follow), ("hold", hold)]
 
         var timeline: [(String, Double)] = []
         var lastStart: [String: Int] = [:]
@@ -60,8 +64,10 @@ struct SyntheticSwing {
             for k in 0..<n { timeline.append((name, Double(k) / Double(n))) }
         }
         func time(_ index: Int) -> Double { Double(index) / fps * timeScale }
+        // With a hold at the top, the top is the middle of the hold.
+        let topIndex = Double((lastStart["pause"] ?? lastStart["down"] ?? 0) + (lastStart["down"] ?? 0)) / 2
         let truth = Truth(takeaway: time(lastStart["back"] ?? 0),
-                          top: time(lastStart["down"] ?? 0),
+                          top: topIndex / fps * timeScale,
                           impact: time(lastStart["follow"] ?? 0))
 
         let address = (x: 0.60, y: 0.63)
@@ -83,11 +89,15 @@ struct SyntheticSwing {
                 let e = ease(pow(u, faceOn ? 1.21 : 1.385))
                 backProg = e
                 hands = (address.x + (top.x - address.x) * e - 0.05 * sin(.pi * e), address.y + (top.y - address.y) * e)
+            case "pause":
+                backProg = 1
+                hands = top
             case "down":
                 let e = u * u
                 progDown = e
                 backProg = 1 - u
-                hands = (top.x + (address.x - top.x) * e - 0.02 * sin(.pi * e), top.y + (address.y - top.y) * e)
+                let bow = -0.02 + handsOutside * 0.2 / aspect
+                hands = (top.x + (address.x - top.x) * e + bow * sin(.pi * e), top.y + (address.y - top.y) * e)
             case "follow":
                 let e = 1 - (1 - u) * (1 - u)
                 progDown = 1

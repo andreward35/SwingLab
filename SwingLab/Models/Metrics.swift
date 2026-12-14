@@ -19,7 +19,7 @@ struct Finding: Codable, Identifiable, Sendable {
 /// Everything measured from one swing. Angles are degrees; "pct" values are % of torso length.
 struct SwingMetrics: Codable, Sendable {
     /// Bumped whenever the analysis changes, so older swings get re-measured when opened.
-    static let currentVersion = 7
+    static let currentVersion = 8
     var version: Int?
 
     var addressTime: Double?
@@ -29,6 +29,8 @@ struct SwingMetrics: Codable, Sendable {
     var backswingDuration: Double?
     var downswingDuration: Double?
     var tempoRatio: Double?
+    /// How long the hands stay within a tenth of a torso length of their highest point.
+    var topPauseDuration: Double?
 
     var spineAngleAddress: Double?
     var spineAngleTop: Double?
@@ -114,5 +116,45 @@ extension SwingMetrics {
                       frames.back, frames.down, nearest.back, nearest.down, b + d,
                       Reference.swingSeconds.lowerBound, Reference.swingSeconds.upperBound,
                       Reference.downswingSeconds.lowerBound, Reference.downswingSeconds.upperBound)
+    }
+
+    // MARK: Tempo in four parts: the ratio, the backswing, the pause at the top, the downswing
+
+    /// The pause at the top as a share of the whole swing (takeaway to impact), in %.
+    /// A share holds for slow-motion clips too, where seconds do not.
+    var topPauseShare: Double? {
+        guard let p = topPauseDuration, let b = backswingDuration, let d = downswingDuration, b + d > 0 else { return nil }
+        return p / (b + d) * 100
+    }
+
+    /// The four tempo numbers as short labels and values, for the numbers grid and the voice.
+    var tempoParts: [(name: String, value: String)] {
+        guard let ratio = tempoRatio, let b = backswingDuration, let d = downswingDuration else { return [] }
+        var out = [(name: "Tempo", value: String(format: "%.1f : 1", ratio)),
+                   (name: "Backswing", value: String(format: "%.2f s", b))]
+        if let p = topPauseDuration {
+            out.append((name: "Pause at the top", value: looksSlowMotion
+                        ? String(format: "%.0f%% of the swing", topPauseShare ?? 0) : String(format: "%.2f s", p)))
+        }
+        out.append((name: "Downswing", value: String(format: "%.2f s", d)))
+        return out
+    }
+
+    /// One sentence on the pause at the top against the professionals. Shown, never graded.
+    var topPauseDescription: String? {
+        guard let p = topPauseDuration, let share = topPauseShare else { return nil }
+        let band = Reference.topPauseShare
+        let lead = looksSlowMotion
+            ? String(format: "Your hands stayed at the top for about %.0f%% of the swing", share)
+            : String(format: "Your hands stayed at the top for %.2f s, about %.0f%% of the swing", p, share)
+        let tour = String(format: "tour players: about %.0f%%, nearly all between %.0f%% and %.0f%%",
+                          band.typical, band.watchBelow ?? 0, band.watchAbove ?? 0)
+        switch band.severity(share) {
+        case .good: return "\(lead) (\(tour))."
+        default:
+            return share < band.typical
+                ? "\(lead), a quicker change of direction than nearly all tour players (\(tour))."
+                : "\(lead), a longer pause than nearly all tour players (\(tour))."
+        }
     }
 }

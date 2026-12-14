@@ -612,6 +612,7 @@ struct RangeModeView: View {
     @State private var lastSwing: Swing?
     @State private var replay: PlayerController?
     @State private var cardFocus = FocusArea.earlyExtension
+    @State private var cardNote: String?
     @State private var expanded = false
     @State private var speaker = Speaker()
     @State private var skipped = 0
@@ -850,9 +851,21 @@ struct RangeModeView: View {
 
     private func announce(_ swing: Swing) {
         // Work out the focus area (for Automatic: the most common fault in the last ten swings) and say the result.
-        let chosen = FocusArea(rawValue: focusRaw) ?? .auto
         let recent = history.prefix(10).compactMap { $0.metrics }
-        cardFocus = chosen.resolved(recent: recent)
+        let choice = PracticeChoice(raw: focusRaw)
+        if let m = swing.metrics, m.tempoRatio != nil {
+            // Working on a miss: lead with whichever of its usual causes showed on this swing.
+            let lead = choice.lead(for: m, recent: recent)
+            cardFocus = lead.area
+            cardNote = lead.note
+        } else {
+            if case .area(let chosen) = choice {
+                cardFocus = chosen.resolved(recent: recent)
+            } else {
+                cardFocus = FocusArea.mostCommonFault(in: recent)
+            }
+            cardNote = nil
+        }
         headphones = Speaker.headphonesConnected
         let coaching = headphoneCoach && headphones
         if let m = swing.metrics {
@@ -995,6 +1008,7 @@ struct RangeModeView: View {
                                 if let metrics, let phrase = baseline.phrase(cardFocus, metrics) {
                                     Text(phrase).font(.caption.bold())
                                 }
+                                if expanded, let cardNote { Text(cardNote).font(.caption) }
                                 if expanded { Text(h.note).font(.caption2).foregroundStyle(.secondary) }
                             }
                         }

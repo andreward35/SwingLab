@@ -45,7 +45,19 @@ enum Reference {
     /// Most of that is the head sinking, which is normal.
     static let headTravel = Band(typical: 21, watchAbove: 38, faultAbove: 47)
 
+    /// How long the hands stay near the top (within a tenth of a torso length of their highest
+    /// point), as % of the time from takeaway to impact. Professionals: middle 14, nearly all
+    /// between 7 and 22; in real time that is about 0.16 s. Shown with this range, never graded:
+    /// the same player repeats it closely, but nothing says a short or long pause is a fault.
+    static let topPauseShare = Band(typical: 14, watchBelow: 7, watchAbove: 22)
+
     // MARK: Down the line
+
+    /// Hands coming down outside (+) the path they went back on, % of torso length ("over the
+    /// top"). Professionals: middle 9, nearly all between -24 and 41: their hands come down a
+    /// little outside too, so only a shift beyond nearly all of them counts. One swing's reading
+    /// is only good to about 10, so there is no "fault" level.
+    static let handPathOutside = Band(typical: 9, watchAbove: 40)
 
     /// Forward bend at address in degrees, as this app measures it (hip-to-shoulder line against
     /// vertical). Professionals: middle 29 (about 28 with a driver, 34 with an iron).

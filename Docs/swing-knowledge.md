@@ -95,7 +95,7 @@ SwingLab measures it.
 | **Sway** | Hips slide away from the target going back instead of turning | Fat and thin shots; hard to get back to the ball | Yes, face-on: sway |
 | **Hanging back** | Weight stays on the trail foot at impact | Fat shots, weak high shots | Yes, face-on: hip shift at impact |
 | **Head sliding forward** | Head moves toward the target ahead of the ball | Steep, glancing contact | Yes, face-on: head shift at impact |
-| **Over the top** | Downswing starts with shoulders and arms; club comes down steep and from outside | Slices and pulls | Partly, down the line: hand path and club steepening (experimental) |
+| **Over the top** | Downswing starts with shoulders and arms; club comes down steep and from outside | Slices and pulls | Partly, down the line: hand path (only a large shift is flagged) and club steepening (experimental) |
 | **Rushed or changing tempo** | Rhythm differs from swing to swing | Everything, unpredictably | Yes: tempo, and its swing-to-swing spread |
 | **Reverse pivot** | Upper body leans toward the target at the top | Weak contact, back strain | Partly, face-on: head sway at the top |
 | **Casting** | Wrist angle thrown away from the top | Lost distance, fat shots | No. Needs reliable club tracking |
@@ -119,8 +119,11 @@ every movement so that distance from the camera doesn't matter. "Nearly all" mea
 | Tempo (backswing time ÷ downswing time) | 3.3 | 2.4 and 5.3 | under 2.4 or over 5.5 | never |
 | Head travel, address to impact | 21% | 9% and 35% | over 38% | over 47% |
 
+| Pause at the top, share of the swing | 14% | 7% and 22% | not judged | not judged |
+
 In real time the whole swing, takeaway to impact, takes the middle half of professionals 1.0 to
-1.3 seconds, and the downswing 0.2 to 0.3 seconds.
+1.3 seconds, and the downswing 0.2 to 0.3 seconds. The pause at the top (the hands staying within
+a tenth of a torso length of their highest point) is 0.13 to 0.19 seconds for the middle half.
 
 ### Down the line
 
@@ -130,6 +133,7 @@ In real time the whole swing, takeaway to impact, takes the middle half of profe
 | Forward bend at impact minus address | −3° | −11° and +6° | below −11° | below −16° |
 | Hips toward the ball by impact | +1% | −11% and +14% | over 12% | over 20% |
 | Head higher (+) or lower (−) at impact | −16% | −32% and +1% | over +5%, or below −36% | over +12% |
+| Hands coming down outside (+) their backswing path | +9% | −24% and +41% | over 40% | never |
 
 Forward bend depends on the club: about 28° with a driver and 34° with an iron.
 
@@ -165,6 +169,14 @@ Forward bend depends on the club: about 28° with a driver and 34° with an iron
    middle professional (180° would be straight), because an arm pointing toward or away from the
    lens looks bent. The app measures it but no longer criticises it.
 
+8. **Professionals' hands come down outside their backswing path too.** The middle professional
+   is 9% of a torso length outside, and one in four is over 20%. "Over the top" therefore cannot
+   be read off the hands alone unless the shift is very large; the club matters, and club
+   tracking is still experimental. The app flags only what is beyond nearly all professionals.
+9. **The pause at the top is personal, like tempo.** It differs about twice as much between
+   players as it does between one player's swings. Nothing in the data says a short or long
+   pause is better, so the app shows it and does not judge it.
+
 ### How far to trust one swing's numbers
 
 - **Finding the swing.** Down the line the app finds the swing and agrees with the hand-marked
@@ -173,9 +185,26 @@ Forward bend depends on the club: about 28° with a driver and 34° with an iron
 - **Tempo** on one swing differs from the hand-marked value by about 14% for the middle swing.
   Two people marking the same swing differ by about 7%, so some of that is the marking. Read
   tempo to the nearest half (3.0, 3.5, 4.0), and trust a session's middle value over one swing.
+- **Hand path.** The same professional's reading varies by about 10% from clip to clip, so one
+  swing means little; the limit is far enough out to allow for that.
 - **Positions.** The same professional's readings vary swing to swing by about 2° for forward
   bend, 2.5° for posture change and 4% for hips and head. Differences smaller than that between
   two swings are noise.
+
+## Starting from the miss
+
+*Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and
+names what it cannot see. The order is the app's judgment of what teaching blames most often.
+
+| Miss | Body causes the app measures, in order | Usual causes it cannot see |
+|---|---|---|
+| Slice | Hands coming down outside; club steepening (experimental) | Open clubface, weak grip |
+| Hook | Hips toward the ball; standing up through impact | Closed clubface, strong grip |
+| Fat (ground first) | Sway; hanging back; head dropping a long way | Casting |
+| Thin or topped | Head lifting; standing up; hips toward the ball; sway | Scooping |
+
+A lifting head counts toward a thin shot and a dropping head toward a fat one, not the reverse.
+A slice, hook or thin shot is best filmed down the line and a fat shot face-on.
 
 ## Where the numbers come from
 
