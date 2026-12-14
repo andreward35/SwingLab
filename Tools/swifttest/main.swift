@@ -533,5 +533,63 @@ do {
     print("record holds \(log.lines.count) events, \(log.text.utf8.count / 1024) KB")
 }
 
+print("\n== Choosing the golfer when other people are in the picture ==")
+do {
+    /// The same joints, made bigger or smaller about the middle of the body and moved sideways.
+    func moved(_ joints: [String: JointPoint], scale: Double, dx: Double, dy: Double = 0) -> [String: JointPoint] {
+        let cx = joints.values.map { $0.x }.reduce(0, +) / Double(joints.count)
+        let cy = joints.values.map { $0.y }.reduce(0, +) / Double(joints.count)
+        return joints.mapValues { JointPoint(x: cx + (($0.x - cx) * scale) + dx, y: cy + (($0.y - cy) * scale) + dy, c: $0.c) }
+    }
+    func sameFrames(_ a: [PoseFrame], _ b: [PoseFrame]) -> Bool {
+        guard a.count == b.count else { return false }
+        for (x, y) in zip(a, b) {
+            guard x.t == y.t, let p = x.joints["leftWrist"], let q = y.joints["leftWrist"], p.x == q.x, p.y == q.y else { return false }
+        }
+        return true
+    }
+    var g = SyntheticSwing()
+    g.fps = 60
+    let (golfer, truth) = g.make()
+    let aspect = golfer.aspect
+    let still = golfer.frames[0].joints
+
+    // A bigger person standing still beside the golfer: the old rule (biggest body) follows them.
+    let bystander = moved(still, scale: 1.3, dx: 0.3)
+    let crowd = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [bystander, $0.joints]) }
+    let picked = PersonPicker.pick(crowd, aspect: aspect)
+    check(sameFrames(picked, golfer.frames), "with a bigger bystander, the person who swings should be chosen")
+    let m = SwingAnalyzer(track: PoseTrack(aspect: aspect, frames: picked), leftHanded: false).analyze()
+    check(m.tempoRatio != nil && abs((m.tempoRatio ?? 0) / truth.tempo - 1) < 0.15, "the swing should still be measured, got \(String(describing: m.tempoRatio))")
+    let oldRule = PoseTrack(aspect: aspect, frames: golfer.frames.map { PoseFrame(t: $0.t, joints: bystander) })
+    check(SwingAnalyzer(track: oldRule, leftHanded: false).analyze().tempoRatio == nil, "following the bystander finds no swing (what used to happen)")
+
+    // The golfer drops out of some frames and the bystander comes and goes.
+    var patchy: [CrowdFrame] = []
+    var expected: [PoseFrame] = []
+    for (i, frame) in golfer.frames.enumerated() {
+        var bodies: [[String: JointPoint]] = []
+        if i % 3 != 0 { bodies.append(bystander) }
+        if i % 11 != 5 { bodies.append(frame.joints); expected.append(frame) }
+        if !bodies.isEmpty { patchy.append(CrowdFrame(t: frame.t, bodies: bodies)) }
+    }
+    check(sameFrames(PersonPicker.pick(patchy, aspect: aspect), expected), "gaps in the tracking should not split the golfer in two")
+
+    // Somebody swinging in the next bay, smaller in the picture.
+    let twoGolfers = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [moved($0.joints, scale: 0.6, dx: -0.3), $0.joints]) }
+    check(sameFrames(PersonPicker.pick(twoGolfers, aspect: aspect), golfer.frames), "of two people swinging, the bigger one is the golfer")
+
+    // Nobody swings: fall back to the biggest person.
+    let waiting = golfer.frames.prefix(60).map { CrowdFrame(t: $0.t, bodies: [still, bystander]) }
+    let chosen = PersonPicker.pick(Array(waiting), aspect: aspect)
+    check(chosen.count == 60 && chosen[0].joints["nose"]?.x == bystander["nose"]?.x, "with nobody swinging, the biggest person is chosen")
+
+    // One person alone comes through untouched, and an empty clip gives nothing.
+    let alone = golfer.frames.map { CrowdFrame(t: $0.t, bodies: [$0.joints]) }
+    check(sameFrames(PersonPicker.pick(alone, aspect: aspect), golfer.frames), "one person alone should be passed through unchanged")
+    check(PersonPicker.pick([], aspect: aspect).isEmpty, "an empty clip gives no frames")
+    print("golfer chosen in \(picked.count) of \(crowd.count) frames with a bigger bystander present")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

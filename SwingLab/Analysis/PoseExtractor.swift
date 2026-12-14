@@ -18,9 +18,19 @@ enum PoseExtractorError: LocalizedError {
 /// Runs Apple's on-device body-pose model over a video and returns the joint positions over time.
 enum PoseExtractor {
 
+    /// The golfer's joints through the clip. Everybody in the picture is tracked, then
+    /// `PersonPicker` decides which of them is the golfer.
     static func extract(url: URL,
                         targetFPS: Double = 60,
                         progress: @escaping @Sendable (Double) -> Void) async throws -> PoseTrack {
+        let crowd = try await extractCrowd(url: url, targetFPS: targetFPS, progress: progress)
+        return PoseTrack(aspect: crowd.aspect, frames: PersonPicker.pick(crowd.frames, aspect: crowd.aspect))
+    }
+
+    /// Every person in every frame, before anyone is chosen.
+    static func extractCrowd(url: URL,
+                             targetFPS: Double = 60,
+                             progress: @escaping @Sendable (Double) -> Void) async throws -> (aspect: Double, frames: [CrowdFrame]) {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw PoseExtractorError.noVideoTrack
@@ -44,7 +54,7 @@ enum PoseExtractor {
         let minInterval = (1.0 / targetFPS) * 0.9
         var lastTime = -Double.infinity
         var lastReported = 0.0
-        var frames: [PoseFrame] = []
+        var frames: [CrowdFrame] = []
         let request = VNDetectHumanBodyPoseRequest()
 
         while let sample = output.copyNextSampleBuffer() {
@@ -57,9 +67,8 @@ enum PoseExtractor {
             autoreleasepool {
                 let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
                 try? handler.perform([request])
-                if let joints = bestBody(in: request.results ?? []) {
-                    frames.append(PoseFrame(t: t, joints: joints))
-                }
+                let seen = bodies(in: request.results ?? [])
+                if !seen.isEmpty { frames.append(CrowdFrame(t: t, bodies: seen)) }
             }
 
             if duration > 0 {
@@ -76,13 +85,12 @@ enum PoseExtractor {
         }
         frames.sort { $0.t < $1.t }
         progress(1)
-        return PoseTrack(aspect: aspect, frames: frames)
+        return (aspect, frames)
     }
 
-    /// Picks the largest person in frame (the golfer, not someone in the next bay).
-    static func bestBody(in observations: [VNHumanBodyPoseObservation]) -> [String: JointPoint]? {
-        var best: [String: JointPoint]?
-        var bestHeight = 0.0
+    /// The joints of every person the tracker found in one picture, biggest first (at most five).
+    static func bodies(in observations: [VNHumanBodyPoseObservation]) -> [[String: JointPoint]] {
+        var found: [(height: Double, joints: [String: JointPoint])] = []
         for obs in observations {
             guard let points = try? obs.recognizedPoints(.all) else { continue }
             var joints: [String: JointPoint] = [:]
@@ -95,13 +103,15 @@ enum PoseExtractor {
                 minY = min(minY, y)
                 maxY = max(maxY, y)
             }
-            let height = maxY - minY
-            if joints.count >= 6, height > bestHeight {
-                bestHeight = height
-                best = joints
-            }
+            if joints.count >= 6, maxY > minY { found.append((maxY - minY, joints)) }
         }
-        return best
+        return found.sorted { $0.height > $1.height }.prefix(5).map { $0.joints }
+    }
+
+    /// The largest person in one picture. Used for the live camera view, where there is no whole
+    /// clip to judge from; saved clips go through `PersonPicker` instead.
+    static func bestBody(in observations: [VNHumanBodyPoseObservation]) -> [String: JointPoint]? {
+        bodies(in: observations).first
     }
 
     private static let mapping: [(VNHumanBodyPoseObservation.JointName, Joint)] = [

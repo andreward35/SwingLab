@@ -8,6 +8,11 @@ import ImageIO
 // usage: posedump <videos folder> <output folder> <shard> <shards> <limit> <labels.tsv> <sheets> [views]
 // "views" is a comma-separated list of camera angles to keep (for example down-the-line,face-on).
 //
+// Every person the tracker saw is saved, not only the one the app chose as the golfer, so a
+// better way of choosing can be measured later without tracking the clips again:
+//   t, p    times and joints of the person the app chose (as before)
+//   ct, o   times of every frame with anybody in it, and the other people in each of those frames
+//
 // Output: poses/<id>.json for every clip, and sheets/<id>.jpg for the first few (the labelled key
 // moments side by side with the skeleton drawn on, to check the tracking by eye).
 
@@ -120,31 +125,50 @@ for (n, id) in ids.enumerated() {
     let size = (try? await videoTrack.load(.naturalSize)) ?? .zero
     let clipStart = Date()
     let pose: PoseTrack
+    let crowd: [CrowdFrame]
     do {
-        pose = try await PoseExtractor.extract(url: url, targetFPS: 1000) { _ in }
+        let all = try await PoseExtractor.extractCrowd(url: url, targetFPS: 1000) { _ in }
+        crowd = all.frames
+        pose = PoseTrack(aspect: all.aspect, frames: PersonPicker.pick(all.frames, aspect: all.aspect))
     } catch {
         print("clip \(id): body tracking failed: \(error.localizedDescription)")
         failed += 1
         continue
     }
     let expected = Int((duration * fps).rounded())
-    var rows: [[Int]] = []
-    var wrists = 0
-    for frame in pose.frames {
+    func packed(_ joints: [String: JointPoint]) -> [Int] {
         var row: [Int] = []
         for joint in Joint.allCases {
-            if let p = frame.joints[joint.rawValue] {
+            if let p = joints[joint.rawValue] {
                 row += [Int((p.x * 10000).rounded()), Int((p.y * 10000).rounded()), Int((p.c * 100).rounded())]
             } else {
                 row += [0, 0, 0]
             }
         }
+        return row
+    }
+    func stamp(_ t: Double) -> Int { Int((t * 100000).rounded()) }
+    var rows: [[Int]] = []
+    var wrists = 0
+    var chosen: [Int: [Int]] = [:]
+    for frame in pose.frames {
+        let row = packed(frame.joints)
         if frame.point(.leftWrist) != nil || frame.point(.rightWrist) != nil { wrists += 1 }
         rows.append(row)
+        chosen[stamp(frame.t)] = row
+    }
+    var others: [[[Int]]] = []
+    var crowded = 0
+    for frame in crowd {
+        let mine = chosen[stamp(frame.t)]
+        let rest = frame.bodies.map(packed).filter { $0 != mine }
+        if !rest.isEmpty { crowded += 1 }
+        others.append(rest)
     }
     let record: [String: Any] = [
         "id": id, "fps": fps, "frames": expected, "w": Int(size.width), "h": Int(size.height), "aspect": pose.aspect,
-        "t": pose.frames.map { Int(($0.t * 100000).rounded()) }, "p": rows
+        "t": pose.frames.map { stamp($0.t) }, "p": rows,
+        "ct": crowd.map { stamp($0.t) }, "o": others
     ]
     if let data = try? JSONSerialization.data(withJSONObject: record) {
         try? data.write(to: posesURL.appendingPathComponent("\(id).json"))
@@ -152,8 +176,8 @@ for (n, id) in ids.enumerated() {
     done += 1
     totalFrames += pose.frames.count
     if n < 20 || n % 25 == 0 {
-        print(String(format: "clip %d: %.2f fps, %d×%d, body in %d of %d frames, wrists in %d, %.1f s",
-                     id, fps, Int(size.width), Int(size.height), pose.frames.count, expected, wrists,
+        print(String(format: "clip %d: %.2f fps, %d×%d, golfer in %d of %d frames, wrists in %d, other people in %d, %.1f s",
+                     id, fps, Int(size.width), Int(size.height), pose.frames.count, expected, wrists, crowded,
                      Date().timeIntervalSince(clipStart)))
     }
     if n < sheetCount { await sheet(id: id, asset: asset, pose: pose, fps: fps, duration: duration) }

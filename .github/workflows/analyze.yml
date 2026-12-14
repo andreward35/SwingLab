@@ -21,6 +21,7 @@ jobs:
           xcrun swiftc -O -o /tmp/analyze \
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
             SwingLab/Models/Reference.swift SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PoseExtractor.swift \
+            SwingLab/Analysis/PersonPicker.swift \
             SwingLab/Analysis/LumaReader.swift SwingLab/Analysis/ClubTracker.swift \
             SwingLab/Analysis/ClubDetector.swift \
             SwingLab/Analysis/Pose3D.swift SwingLab/Analysis/Kinematics.swift \

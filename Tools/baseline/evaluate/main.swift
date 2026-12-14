@@ -32,6 +32,20 @@ struct Dump: Decodable {
     var aspect: Double
     var t: [Int]
     var p: [[Int]]
+    // Newer tracking also keeps everybody else in the picture (see posedump), so the app's way
+    // of choosing the golfer is measured here too.
+    var ct: [Int]?
+    var o: [[[Int]]]?
+}
+
+func unpack(_ row: [Int]) -> [String: JointPoint] {
+    var joints: [String: JointPoint] = [:]
+    guard row.count == Joint.allCases.count * 3 else { return joints }
+    for (k, joint) in Joint.allCases.enumerated() where row[k * 3 + 2] > 0 {
+        joints[joint.rawValue] = JointPoint(x: Double(row[k * 3]) / 10000, y: Double(row[k * 3 + 1]) / 10000,
+                                            c: Double(row[k * 3 + 2]) / 100)
+    }
+    return joints
 }
 
 struct Row: Encodable {
@@ -58,17 +72,20 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
           let dump = try? JSONDecoder().decode(Dump.self, from: data),
           let label = labels[dump.id], dump.fps > 0 else { continue }
     var frames: [PoseFrame] = []
-    var wrists = 0
-    for (i, row) in dump.p.enumerated() where i < dump.t.count && row.count == Joint.allCases.count * 3 {
-        var joints: [String: JointPoint] = [:]
-        for (k, joint) in Joint.allCases.enumerated() where row[k * 3 + 2] > 0 {
-            joints[joint.rawValue] = JointPoint(x: Double(row[k * 3]) / 10000, y: Double(row[k * 3 + 1]) / 10000,
-                                                c: Double(row[k * 3 + 2]) / 100)
+    if let times = dump.ct, let others = dump.o, times.count == others.count {
+        var chosen: [Int: [Int]] = [:]
+        for (i, row) in dump.p.enumerated() where i < dump.t.count { chosen[dump.t[i]] = row }
+        let crowd = times.enumerated().map { i, stamp in
+            CrowdFrame(t: Double(stamp) / 100000,
+                       bodies: ((chosen[stamp].map { [$0] } ?? []) + others[i]).map(unpack).filter { !$0.isEmpty })
         }
-        let frame = PoseFrame(t: Double(dump.t[i]) / 100000, joints: joints)
-        if frame.point(.leftWrist) != nil || frame.point(.rightWrist) != nil { wrists += 1 }
-        frames.append(frame)
+        frames = PersonPicker.pick(crowd, aspect: dump.aspect)
+    } else {
+        for (i, row) in dump.p.enumerated() where i < dump.t.count && row.count == Joint.allCases.count * 3 {
+            frames.append(PoseFrame(t: Double(dump.t[i]) / 100000, joints: unpack(row)))
+        }
     }
+    let wrists = frames.filter { $0.point(.leftWrist) != nil || $0.point(.rightWrist) != nil }.count
     let track = PoseTrack(aspect: dump.aspect, frames: frames)
     let metrics = SwingAnalyzer(track: track, leftHanded: false, faceOn: label.view == "face-on").analyze()
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex,

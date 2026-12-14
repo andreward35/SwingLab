@@ -85,7 +85,8 @@ jobs:
         run: |
           xcrun swiftc -O -o /tmp/posedump \
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
-            SwingLab/Analysis/PoseExtractor.swift Tools/baseline/posedump/main.swift
+            SwingLab/Analysis/PoseExtractor.swift SwingLab/Analysis/PersonPicker.swift \
+            Tools/baseline/posedump/main.swift
 
       - name: Track every clip
         run: |
@@ -138,7 +139,8 @@ jobs:
         run: |
           xcrun swiftc -O -o /tmp/evaluate \
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
-            SwingLab/Analysis/SwingAnalyzer.swift Tools/baseline/evaluate/main.swift
+            SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift \
+            Tools/baseline/evaluate/main.swift
           /tmp/evaluate results/poses results/labels.tsv results/metrics.jsonl
           python3 Tools/baseline/report.py results/metrics.jsonl | tee results/report.txt
           tar -czf results/poses.tar.gz -C results poses
