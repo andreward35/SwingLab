@@ -75,6 +75,43 @@ struct SwingAnalyzer {
             guard let expected else { out[i] = mid(a, b); continue }
             out[i] = dist(a, expected) <= dist(b, expected) ? a : b
         }
+        return faceOn ? withoutExcursions(out, torso: L) : out
+    }
+
+    /// Seen from the front, the hands disappear behind the head at the top of the backswing and
+    /// the tracker sometimes parks a wrist somewhere else (often on a hip) until they reappear.
+    /// That looks like the hands dropping to impact and coming straight back. Such a stretch
+    /// starts with a jump, stays in one spot, ends with a jump and returns to where it left.
+    /// Real hands passing through impact keep moving across the body, so they are left alone.
+    /// The parked stretches are blanked so the path is bridged across them.
+    private func withoutExcursions(_ path: [CGPoint?], torso L: Double) -> [CGPoint?] {
+        var out = path
+        let n = out.count
+        guard n >= 3 else { return out }
+        let T = track.frames.map { $0.t }
+        let jump = 0.8 * L
+        var i = 1
+        while i < n {
+            guard let b = out[i], let ia = (0..<i).last(where: { out[$0] != nil }), let a = out[ia],
+                  dist(a, b) > jump else { i += 1; continue }
+            var previous = b
+            var end: Int?
+            var j = i + 1
+            while j < n, T[j] - T[i] <= 0.7 {
+                if let c = out[j] {
+                    if dist(previous, c) > jump, dist(a, c) < 0.5 * dist(a, b) { end = j; break }
+                    if dist(b, c) > 0.3 * L { break }       // moving, so not parked
+                    previous = c
+                }
+                j += 1
+            }
+            if let end {
+                for k in i..<end { out[k] = nil }
+                i = end
+            } else {
+                i += 1
+            }
+        }
         return out
     }
 
@@ -158,9 +195,10 @@ struct SwingAnalyzer {
         // Smoothing steadies the timing when there are plenty of frames. At 30 fps the downswing
         // is only a handful of frames and the same smoothing wipes out the dip at impact, so
         // short downswings are measured again with a lighter touch.
-        let steady = detectPhases(torso: L, radius: 2, lowMargin: 0.15)
+        let margin = faceOn ? 0.30 : 0.15
+        let steady = detectPhases(torso: L, radius: 2, lowMargin: margin)
         if let steady, steady.impact - steady.top >= 12 { return steady }
-        if let light = detectPhases(torso: L, radius: 1, lowMargin: 0.15) ?? steady { return light }
+        if let light = detectPhases(torso: L, radius: 1, lowMargin: margin) ?? steady { return light }
         // Still nothing: the hands were only seen low for a frame or so at impact. Accept a
         // shallower dip, and as a last resort take the hand positions with no smoothing at all.
         return detectPhases(torso: L, radius: 1, lowMargin: 0.35) ?? detectPhases(torso: L, radius: 0, lowMargin: 0.35)
@@ -360,12 +398,27 @@ struct SwingAnalyzer {
                 // heights just below the top on the way up and on the way down, and step back to
                 // where each motion started (distance grows with time squared). In simulation this
                 // cut the tempo error at 60 fps from about -8% to about -1%.
+                // The heights are looked for from the outside in (from address going up, from
+                // impact going back): seen from the front the hands hide behind the head at the
+                // top and the tracking sags there, which is not the hands starting down.
                 var topTime = T[top]
                 let delta = CGFloat(0.1 * L)
                 var estimates: [Double] = []
-                for (step, limit) in [(-1, takeaway), (1, impact)] {
-                    if let t1 = crossing(topY + delta, from: top, step: step, limit: limit),
-                       let t4 = crossing(topY + 4 * delta, from: top, step: step, limit: limit) {
+                /// When the hands are first above `level`, walking from `start` toward the top.
+                func passing(_ level: CGFloat, from start: Int, step: Int) -> Double? {
+                    var k = start
+                    while k != top, k + step >= 0, k + step < n {
+                        if let a = hd[k], let b = hd[k + step], a.y > level, b.y <= level {
+                            let f = Double((a.y - level) / (a.y - b.y))
+                            return T[k] + f * (T[k + step] - T[k])
+                        }
+                        k += step
+                    }
+                    return nil
+                }
+                for (start, step) in [(takeaway, 1), (impact, -1)] {
+                    if let t1 = passing(topY + delta, from: start, step: step),
+                       let t4 = passing(topY + 4 * delta, from: start, step: step) {
                         estimates.append(2 * t1 - t4)
                     }
                 }
