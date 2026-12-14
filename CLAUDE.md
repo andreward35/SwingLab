@@ -37,7 +37,8 @@ feature list by version, and its Accuracy and Privacy sections.
 
 Anything on a real iPhone, Apple Watch or phone video: camera and range mode, club tracking, ball
 tracer, 3D pose on real footage, voice and headphone coaching, microphone impact detection, sound
-removal from clips, file encryption, the watch link, the live network date check. The
+removal from clips, file encryption and backup exclusion (a simulator enforces neither), the
+"Your swings are locked" screen, the watch link, the live network date check. The
 `invite.yml` job has never run. Signing and uploading to TestFlight have never run (no Apple
 Developer account yet); only the unsigned device build has.
 
@@ -54,6 +55,9 @@ swing that has it), phone-quality video, and the club-steepening limit.
   something is off, spoken coaching every swing when headphones are connected, summary at the end.
 - Privacy is paramount: everything stays on the phone. The only network request allowed is the
   date check to apple.com in `SwingLab/App/AccessStore.swift`; the build fails on any other.
+- Swings (video, measurements, body tracking) are kept out of iCloud and computer backups and
+  use the strongest file protection (`SwingLab/App/SwingStore.swift`). The owner accepts that a
+  new or erased phone starts empty. No home-made encryption: iOS's own is used.
 - Invite-only: 3 free swing analyses a month (each swing counts); when used up, record and replay
   only. Invites are personal codes signed by the owner for one phone (Ed25519, no server). The
   owner accepts the App Store review risk of this model.

@@ -240,7 +240,9 @@ is inside the slowed section.
 - Video, sound and measurements stay on the phone. There is no server, account, analytics or ads.
 - The only internet request is a date check to apple.com for the monthly allowance. The cloud
   build fails if any other network code or address appears in the app ("Privacy check" step).
-- Saved clips use iOS's strongest file protection (unreadable while the phone is locked).
+- Saved clips and measurements use iOS's strongest file protection (unreadable while the phone
+  is locked), and both are left out of iCloud and computer backups. A new or erased phone starts
+  empty, so export the clips you want to keep.
 - Sound is removed from each clip after it has been measured, unless "Keep sound in saved clips"
   is turned on under Privacy and your data.
 - "Delete all swings and videos" is on the same screen.

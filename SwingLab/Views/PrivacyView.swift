@@ -73,8 +73,11 @@ struct PrivacyView: View {
                      "There is no sign-in, no analytics and no advertising code in the app.",
                      "person.crop.circle.badge.xmark")
                 fact("Locked with your passcode",
-                     "When the phone has a passcode, saved clips are encrypted and can't be read while it is locked.",
+                     "When the phone has a passcode, saved clips and measurements are encrypted and can't be read while it is locked.",
                      "lock.fill")
+                fact("Not in your backups",
+                     "Swings are left out of iCloud and computer backups, so no copy exists anywhere else. A new or erased phone starts empty; export the clips you want to keep.",
+                     "icloud.slash")
                 fact("Camera only in range mode or while recording",
                      "The camera runs only on the recording screens and stops when you leave them.",
                      "video.fill")

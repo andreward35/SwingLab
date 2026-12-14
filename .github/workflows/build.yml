@@ -114,6 +114,18 @@ jobs:
           shot 12-swing-detail-full-feedback -openFirst YES -expandCard YES
           shot 13-settings -showSettings YES -startTab 0
           shot 14-tempo-trainer -showTrainer YES -startTab 2
+          echo "===== WHERE SWINGS ARE STORED ====="
+          DATA=$(xcrun simctl get_app_container "$UDID" $BUNDLE data)
+          for d in "$DATA/Library/Application Support/SwingData" "$DATA/Documents/Videos"; do
+            if [ -d "$d" ]; then
+              echo "${d#$DATA/}: $(ls "$d" | wc -l | tr -d ' ') items"
+              xattr "$d" | grep -i backup || echo "  no backup-exclusion mark on this folder"
+            else
+              echo "MISSING: ${d#$DATA/}"; fail=1
+            fi
+          done
+          [ -f "$DATA/Library/Application Support/SwingData/swings.store" ] || { echo "The saved swings are not where they should be"; fail=1; }
+          [ ! -e "$DATA/Library/Application Support/default.store" ] || { echo "Swings were also saved in the unprotected default place"; fail=1; }
           echo "===== CRASH REPORTS ====="
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
           for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done

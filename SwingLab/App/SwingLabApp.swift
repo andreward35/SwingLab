@@ -5,9 +5,10 @@ import SwiftData
 struct SwingLabApp: App {
     var body: some Scene {
         WindowGroup {
-            RootView()
+            // The saved swings are opened here, not at launch, so a launch while the phone is
+            // locked doesn't touch them.
+            StoreGate()
         }
-        .modelContainer(for: Swing.self)
     }
 }
 

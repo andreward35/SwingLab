@@ -80,9 +80,9 @@ enum VideoStore {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let dir = docs.appendingPathComponent("Videos", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
-            // Encrypted with the phone's passcode: unreadable while the phone is locked.
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
-                                                     attributes: [.protectionKey: FileProtectionType.complete])
+            // Encrypted with the phone's passcode (unreadable while the phone is locked) and
+            // left out of iCloud and computer backups.
+            PrivateStorage.prepare(dir)
         }
         return dir
     }
