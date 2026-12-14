@@ -146,9 +146,10 @@ struct TransportBar: View {
                     }
                 } label: {
                     Text(Self.rateLabel(controller.rate))
-                        .font(.subheadline.monospacedDigit())
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(.quaternary, in: Capsule())
+                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Theme.raised, in: Capsule())
                 }
 
                 Spacer()
@@ -156,7 +157,7 @@ struct TransportBar: View {
 
             if let metrics, metrics.impactTime != nil {
                 HStack(spacing: 10) {
-                    Text("Jump to").font(.caption).foregroundStyle(.secondary)
+                    Text("Jump to").font(.caption).foregroundStyle(Theme.secondaryText)
                     phaseButton("Address", metrics.addressTime)
                     phaseButton("Top", metrics.topTime)
                     phaseButton("Impact", metrics.impactTime)
@@ -166,15 +167,14 @@ struct TransportBar: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 6)
+        .background(Theme.background)
     }
 
     @ViewBuilder
     private func phaseButton(_ title: String, _ time: Double?) -> some View {
         if let time {
             Button(title) { controller.pause(); controller.seek(to: time) }
-                .font(.caption.bold())
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(ChipButtonStyle())
                 .fixedSize()
         }
     }

@@ -515,6 +515,8 @@ struct RangeModeView: View {
             }
             .padding()
         }
+        // Everything here sits over the camera picture, so it keeps the dark colours in either theme.
+        .environment(\.colorScheme, .dark)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             baseline = PersonalBaseline.make(from: history.prefix(PersonalBaseline.window).compactMap { $0.metrics })
@@ -589,12 +591,12 @@ struct RangeModeView: View {
             Text(error)
                 .font(.subheadline)
                 .padding(12)
-                .background(.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.fault.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
                 .foregroundStyle(.white)
         } else {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(session.bodyVisible ? Color.green : Color.orange)
+                    .fill(session.bodyVisible ? Theme.good : Theme.watch)
                     .frame(width: 10, height: 10)
                 Text(processing ? "Measuring your swing…"
                      : (session.bodyVisible ? session.status : "Step into frame — whole body visible"))
@@ -756,7 +758,7 @@ struct RangeModeView: View {
     private func checkChip(_ title: String, _ ok: Bool) -> some View {
         HStack(spacing: 4) {
             Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? .green : .orange)
+                .foregroundStyle(ok ? Theme.good : Theme.watch)
             Text(title)
         }
         .font(.caption.bold())
@@ -767,8 +769,7 @@ struct RangeModeView: View {
     // MARK: Scorecard
 
     private func severityIcon(_ s: Severity) -> some View {
-        Image(systemName: s == .good ? "checkmark.circle.fill" : (s == .watch ? "exclamationmark.triangle.fill" : "xmark.octagon.fill"))
-            .foregroundStyle(s == .good ? .green : (s == .watch ? .orange : .red))
+        Image(systemName: s.symbol).foregroundStyle(s.color)
     }
 
     /// The quiet result: one line you can read from where you stand. It fades after a few seconds; tap it for the full card.

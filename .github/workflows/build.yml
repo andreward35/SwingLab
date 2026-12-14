@@ -106,11 +106,13 @@ jobs:
           shot 03-swing-detail -openFirst YES
           shot 04-compare -startTab 1
           shot 05-trends -startTab 2
-          shot 06-dark-theme-swings -startTab 0 -appTheme dark
-          shot 07-dark-theme-detail -openFirst YES -appTheme dark
+          shot 06-light-theme-swings -startTab 0 -appTheme light
+          shot 07-light-theme-detail -openFirst YES -appTheme light
           shot 09-membership -showAccess YES -fakeUsed 3
           shot 10-session-summary -demoSwings YES -showSession YES -startTab 0
           shot 11-privacy -demoSwings YES -showPrivacy YES -startTab 0
+          shot 12-swing-detail-full-feedback -openFirst YES -expandCard YES
+          shot 13-settings -showSettings YES -startTab 0
           echo "===== CRASH REPORTS ====="
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
           for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done

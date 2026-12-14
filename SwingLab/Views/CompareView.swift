@@ -30,6 +30,8 @@ struct CompareView: View {
                     content
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Compare")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -137,16 +139,15 @@ struct CompareView: View {
                     }
                 } label: {
                     Text(TransportBar.rateLabel(rate))
-                        .font(.subheadline)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(.quaternary, in: Capsule())
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Theme.raised, in: Capsule())
                 }
 
                 Spacer()
                 Toggle("Skeleton", isOn: $showSkeleton)
-                    .toggleStyle(.button)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .toggleStyle(ChipToggleStyle())
             }
 
             HStack {
@@ -154,8 +155,7 @@ struct CompareView: View {
                 Button("Top") { jump { $0.topTime } }
                 Button("Impact") { jump { $0.impactTime } }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(ChipButtonStyle())
         }
         .padding(.horizontal)
         .padding(.bottom, 8)

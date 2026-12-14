@@ -109,10 +109,10 @@ struct TrendsView: View {
                     } else {
                         Chart {
                             RuleMark(y: .value("Low", metric.target.lowerBound))
-                                .foregroundStyle(.green.opacity(0.6))
+                                .foregroundStyle(Theme.good.opacity(0.7))
                                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                             RuleMark(y: .value("High", metric.target.upperBound))
-                                .foregroundStyle(.green.opacity(0.6))
+                                .foregroundStyle(Theme.good.opacity(0.7))
                                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                             ForEach(points) { p in
                                 LineMark(x: .value("Swing", p.id), y: .value(metric.short, p.value))
@@ -122,7 +122,7 @@ struct TrendsView: View {
                         .chartXAxisLabel("Swing number, oldest to newest")
                         .frame(height: 220)
                         .padding(.vertical, 6)
-                        Text("Dashed green lines mark the range the feedback treats as good.")
+                        Text("Dashed lines mark the range the feedback treats as good.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -154,6 +154,7 @@ struct TrendsView: View {
                     Text("Average ± spread. A smaller ± means you're repeating that part of the swing more closely.")
                 }
             }
+            .themedList()
             .navigationTitle("Trends")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

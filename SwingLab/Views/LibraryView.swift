@@ -147,108 +147,107 @@ struct LibraryView: View {
     @State private var showCamera = false
     @State private var showRange = false
     @State private var path: [Swing] = []
+    @State private var notice: String?
+    // Launch arguments used by the automated screenshot run: -showAccess, -showSession, -showPrivacy, -showSettings YES.
     @State private var showAccess = UserDefaults.standard.bool(forKey: "showAccess")
+    @State private var showSession = UserDefaults.standard.bool(forKey: "showSession")
+    @State private var showPrivacy = UserDefaults.standard.bool(forKey: "showPrivacy")
+    @State private var showSettings = UserDefaults.standard.bool(forKey: "showSettings")
 
     @AppStorage("leftHanded") private var leftHanded = false
     @AppStorage("defaultClub") private var defaultClub = "7 Iron"
     @AppStorage("cameraAngle") private var cameraAngle = "dtl"
-    @AppStorage("appTheme") private var theme = "system"
     @AppStorage("focusArea") private var focusRaw = FocusArea.auto.rawValue
-    @AppStorage("voiceMode") private var voiceRaw = VoiceMode.whenOff.rawValue
-    @AppStorage("rangeCompact") private var rangeCompact = true
-    @AppStorage("headphoneCoach") private var headphoneCoach = true
-    @State private var showSession = UserDefaults.standard.bool(forKey: "showSession")
-    @State private var showPrivacy = UserDefaults.standard.bool(forKey: "showPrivacy")
-    @AppStorage("rangeOnlyShots") private var onlyShots = false
 
     private var sessions: [(day: Date, swings: [Swing])] {
         let groups = Dictionary(grouping: swings) { Calendar.current.startOfDay(for: $0.date) }
         return groups.keys.sorted(by: >).map { ($0, groups[$0] ?? []) }
     }
 
+    private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+
+    private var focusName: String {
+        let focus = FocusArea(rawValue: focusRaw) ?? .auto
+        return focus == .auto ? "Automatic" : focus.title
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section("Next swing") {
-                    Picker("Club", selection: $defaultClub) {
-                        ForEach(Swing.clubs, id: \.self) { Text($0) }
-                    }
-                    Picker("Working on", selection: $focusRaw) {
-                        ForEach(FocusArea.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    Picker("Speak results", selection: $voiceRaw) {
-                        ForEach(VoiceMode.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    Toggle("Quiet results in range mode", isOn: $rangeCompact)
-                    Toggle("Coach me through headphones", isOn: $headphoneCoach)
-                    Toggle("Keep real shots only (skip practice swings)", isOn: $onlyShots)
-                    Toggle("Left-handed", isOn: $leftHanded)
-                    Picker("Camera angle", selection: $cameraAngle) {
-                        Text("Down the line").tag("dtl")
-                        Text("Face-on").tag("faceOn")
-                    }
-                    Button { showPicker = true } label: {
-                        Label("Import from Photos", systemImage: "photo.on.rectangle")
-                    }
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button { showRange = true } label: {
-                            Label("Range mode (hands-free)", systemImage: "dot.radiowaves.left.and.right")
+                Section {
+                    hero
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
+                Section {
+                    MenuRow(title: "Club", value: defaultClub) {
+                        Picker("Club", selection: $defaultClub) {
+                            ForEach(Swing.clubs, id: \.self) { Text($0) }
                         }
-                        Button { showCamera = true } label: {
-                            Label("Record one clip", systemImage: "video")
+                    }
+                    .listRowBackground(Theme.surface)
+                    MenuRow(title: "Working on", value: focusName) {
+                        Picker("Working on", selection: $focusRaw) {
+                            ForEach(FocusArea.allCases) { Text($0.title).tag($0.rawValue) }
                         }
+                    }
+                    .listRowBackground(Theme.surface)
+                    MenuRow(title: "Camera angle", value: cameraAngle == "faceOn" ? "Face-on" : "Down the line") {
+                        Picker("Camera angle", selection: $cameraAngle) {
+                            Text("Down the line").tag("dtl")
+                            Text("Face-on").tag("faceOn")
+                        }
+                    }
+                    .listRowBackground(Theme.surface)
+                } header: {
+                    Text("Next swing")
+                }
+
+                if let latest = SessionSummary.latest(in: Array(swings.reversed())), latest.summary.measuredCount >= 2 {
+                    Section {
+                        Button { showSession = true } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(latest.summary.headline)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.text)
+                                    Text("\(latest.summary.swingCount) swings · \(latest.date.formatted(date: .abbreviated, time: .omitted))")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Theme.surface)
+                    } header: {
+                        Text("Last session")
                     }
                 }
 
                 if swings.isEmpty {
                     Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Filming tips").font(.headline)
-                            Text("• Down the line: camera behind you, on your hand line, pointing at the target.")
-                            Text("• Hand height, on a tripod or propped against your bag. Don't hand-hold.")
-                            Text("• Whole body and club in frame, phone upright.")
-                            Text("• One swing per clip, starting a second or two before takeaway.")
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        tip("camera.viewfinder", "Down the line: camera behind you, on your hand line, pointing at the target.")
+                        tip("arrow.up.and.down", "Hand height, on a tripod or propped against your bag. Don't hand-hold.")
+                        tip("figure.golf", "Whole body and club in frame, phone upright.")
+                        tip("1.circle", "One swing per clip, starting a second or two before takeaway.")
+                    } header: {
+                        Text("Filming tips")
                     }
-                }
-
-                Section("Membership") {
-                    Button { showAccess = true } label: {
-                        HStack {
-                            Label(AccessStore.shared.statusLine,
-                                  systemImage: AccessStore.shared.invited ? "checkmark.seal.fill" : "ticket")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .foregroundStyle(.primary)
-                }
-
-                Section {
-                    NavigationLink {
-                        PrivacyView()
-                    } label: {
-                        Label("Privacy and your data", systemImage: "hand.raised.fill")
-                    }
-                }
-
-                Section("Appearance") {
-                    Picker("Theme", selection: $theme) {
-                        Text("System").tag("system")
-                        Text("Dark").tag("dark")
-                        Text("Light").tag("light")
-                    }
-                    .pickerStyle(.segmented)
                 }
 
                 ForEach(sessions, id: \.day) { session in
-                    Section(session.day.formatted(date: .complete, time: .omitted)) {
+                    Section {
                         ForEach(session.swings) { swing in
                             NavigationLink(value: swing) {
                                 SwingRow(swing: swing)
                             }
+                            .listRowBackground(Theme.surface)
                         }
                         .onDelete { offsets in
                             for index in offsets {
@@ -257,10 +256,22 @@ struct LibraryView: View {
                                 context.delete(swing)
                             }
                         }
+                    } header: {
+                        Text(session.day.formatted(date: .complete, time: .omitted))
                     }
                 }
             }
+            .listStyle(.insetGrouped)
+            .themedList()
             .navigationTitle("SwingLab")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
+                }
+            }
             .navigationDestination(for: Swing.self) { swing in
                 SwingDetailView(swing: swing)
             }
@@ -299,17 +310,19 @@ struct LibraryView: View {
                 }
             }
             .sheet(isPresented: $showSession) {
-                // Launch argument used by the automated screenshot run: -showSession YES.
                 if let latest = SessionSummary.latest(in: Array(swings.reversed())) {
                     SessionSummarySheet(summary: latest.summary) { showSession = false }
                 }
             }
             .sheet(isPresented: $showPrivacy) {
-                // Launch argument used by the automated screenshot run: -showPrivacy YES.
                 NavigationStack { PrivacyView() }
+                    .tint(Theme.accent)
             }
             .sheet(isPresented: $showAccess) {
                 AccessSheet()
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsSheet()
             }
             .fullScreenCover(isPresented: $showRange) {
                 RangeModeView()
@@ -319,10 +332,10 @@ struct LibraryView: View {
                     VStack(spacing: 12) {
                         ProgressView(value: importer.progress)
                             .frame(width: 200)
-                        Text(importer.status).font(.subheadline)
+                        Text(importer.status).font(.subheadline).foregroundStyle(Theme.text)
                     }
                     .padding(24)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                 }
             }
             .alert("Something went wrong",
@@ -332,40 +345,192 @@ struct LibraryView: View {
             } message: {
                 Text(importer.errorMessage ?? "")
             }
+            .alert("SwingLab",
+                   isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(notice ?? "")
+            }
         }
+    }
+
+    /// The top of the home screen: the range session first, single clips second.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("At the range").eyebrow()
+                Text("Prop the phone up behind you and swing. Each swing is measured hands-free, with one quiet line between shots.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+
+            Button {
+                if hasCamera { showRange = true } else { notice = "A range session needs a camera, and this device doesn't have one." }
+            } label: {
+                Label("Start a range session", systemImage: "dot.radiowaves.left.and.right")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+
+            HStack(spacing: 10) {
+                Button {
+                    if hasCamera { showCamera = true } else { notice = "Recording needs a camera, and this device doesn't have one." }
+                } label: {
+                    Label("Record a clip", systemImage: "video")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                Button { showPicker = true } label: {
+                    Label("Import video", systemImage: "photo.on.rectangle")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+
+            Button { showAccess = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: AccessStore.shared.invited ? "checkmark.seal.fill" : "ticket")
+                    Text(AccessStore.shared.statusLine)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .card(padding: 18)
+    }
+
+    private func tip(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(Theme.info)
+                .frame(width: 24)
+            Text(text).foregroundStyle(Theme.text)
+        }
+        .font(.subheadline)
+        .listRowBackground(Theme.surface)
     }
 }
 
+/// The options that rarely change, kept off the home screen.
+struct SettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var showAccess = false
+
+    @AppStorage("leftHanded") private var leftHanded = false
+    @AppStorage("appTheme") private var theme = "dark"
+    @AppStorage("voiceMode") private var voiceRaw = VoiceMode.whenOff.rawValue
+    @AppStorage("rangeCompact") private var rangeCompact = true
+    @AppStorage("headphoneCoach") private var headphoneCoach = true
+    @AppStorage("rangeOnlyShots") private var onlyShots = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Speak results", selection: $voiceRaw) {
+                        ForEach(VoiceMode.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    Toggle("Coach me through headphones", isOn: $headphoneCoach)
+                    Toggle("Quiet one-line results", isOn: $rangeCompact)
+                    Toggle("Keep real shots only", isOn: $onlyShots)
+                } header: {
+                    Text("Range sessions")
+                } footer: {
+                    Text("With headphones connected you hear a short cue after every swing. \"Keep real shots only\" skips practice swings.")
+                }
+
+                Section {
+                    Toggle("Left-handed", isOn: $leftHanded)
+                } header: {
+                    Text("You")
+                } footer: {
+                    Text("Normally detected from your backswing; the switch is a fallback.")
+                }
+
+                Section {
+                    Picker("Theme", selection: $theme) {
+                        Text("Dark").tag("dark")
+                        Text("Light").tag("light")
+                        Text("System").tag("system")
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Appearance")
+                }
+
+                Section {
+                    Button { showAccess = true } label: {
+                        HStack {
+                            Label(AccessStore.shared.statusLine,
+                                  systemImage: AccessStore.shared.invited ? "checkmark.seal.fill" : "ticket")
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.secondaryText)
+                        }
+                    }
+                    NavigationLink {
+                        PrivacyView()
+                    } label: {
+                        Label("Privacy and your data", systemImage: "hand.raised.fill")
+                            .foregroundStyle(Theme.text)
+                    }
+                } header: {
+                    Text("Membership and privacy")
+                }
+            }
+            .themedList()
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .sheet(isPresented: $showAccess) {
+                AccessSheet()
+            }
+        }
+        .tint(Theme.accent)
+    }
+}
+
+/// One swing in the list: the worst thing about it (or that it was clean), the club and the tempo.
 struct SwingRow: View {
     let swing: Swing
 
     var body: some View {
         let metrics = swing.metrics
-        let faults = metrics?.findings.filter { $0.severity == .fault }.count ?? 0
-        let watches = metrics?.findings.filter { $0.severity == .watch }.count ?? 0
+        let rows = metrics.map { m in FocusArea.measured.compactMap { $0.row(m) } } ?? []
+        let worst = rows.first(where: { $0.severity == .fault }) ?? rows.first(where: { $0.severity == .watch })
+        let found = metrics?.tempoRatio != nil
+        let severity: Severity? = worst?.severity ?? (found ? .good : nil)
+        let verdict = worst?.headline ?? (found ? "Nothing off" : (metrics == nil ? "Not measured" : "No full swing found"))
 
-        HStack {
+        HStack(spacing: 12) {
+            Image(systemName: severity?.symbol ?? "video.fill")
+                .font(.title3)
+                .foregroundStyle(severity?.color ?? Theme.secondaryText)
+                .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(swing.isFaceOn ? "\(swing.club) · face-on" : swing.club).font(.headline)
+                Text(swing.isFaceOn ? "\(swing.club) · face-on" : swing.club)
+                    .font(.headline)
+                    .foregroundStyle(Theme.text)
+                Text(verdict)
+                    .font(.caption)
+                    .foregroundStyle(worst == nil ? Theme.secondaryText : (severity?.color ?? Theme.secondaryText))
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                if let ratio = metrics?.tempoRatio {
+                    Text(String(format: "%.1f : 1", ratio))
+                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(Theme.text)
+                }
                 Text(swing.date.formatted(date: .omitted, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if let ratio = metrics?.tempoRatio {
-                Text(String(format: "%.1f:1", ratio))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            if faults > 0 {
-                Label("\(faults)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     .font(.caption)
-            } else if watches > 0 {
-                Label("\(watches)", systemImage: "eye.fill").foregroundStyle(.orange)
-                    .font(.caption)
-            } else if metrics?.tempoRatio != nil {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    .foregroundStyle(Theme.secondaryText)
             }
         }
+        .padding(.vertical, 2)
     }
 }
 

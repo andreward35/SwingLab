@@ -148,7 +148,7 @@ struct AccessSheet: View {
             Form {
                 Section {
                     Label(access.statusLine, systemImage: access.invited ? "checkmark.seal.fill" : "gauge.with.dots.needle.33percent")
-                        .foregroundStyle(access.invited ? .green : .primary)
+                        .foregroundStyle(access.invited ? Theme.good : Theme.text)
                     if !access.invited {
                         Text("SwingLab is invite-only. Without an invite you get \(AccessRules.freeAnalysesPerMonth) analysed swings each month. After that you can still record, replay in slow motion and draw on your swings.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -199,6 +199,7 @@ struct AccessSheet: View {
                     Section { Text(message).font(.callout) }
                 }
             }
+            .themedList()
             .navigationTitle("Membership")
             .navigationBarTitleDisplayMode(.inline)
             .task { await access.checkDateOnline() }
@@ -206,5 +207,6 @@ struct AccessSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .tint(Theme.accent)
     }
 }

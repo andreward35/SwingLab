@@ -23,7 +23,20 @@ struct SwingDetailView: View {
     @State private var notice: String?
     @State private var importer = SwingImporter()
     @State private var showAccess = false
+    // Launch argument used by the automated screenshot run: -expandCard YES.
+    @State private var expanded = UserDefaults.standard.bool(forKey: "expandCard")
+    @State private var recent: [SwingMetrics] = []
+    @State private var baseline = PersonalBaseline()
+    @AppStorage("focusArea") private var focusRaw = FocusArea.auto.rawValue
     @Environment(\.modelContext) private var context
+
+    /// The area the big verdict is about: the golfer's choice, or for Automatic their most common
+    /// recent fault. Falls back to whatever this swing has a reading for.
+    private func focus(for m: SwingMetrics) -> FocusArea {
+        let chosen = FocusArea(rawValue: focusRaw) ?? .auto
+        let area = chosen.resolved(recent: recent.isEmpty ? [m] : recent)
+        return area.row(m) != nil ? area : FocusArea.mostCommonFault(in: [m])
+    }
 
     var body: some View {
         let metrics = swing.metrics
@@ -37,7 +50,7 @@ struct SwingDetailView: View {
                                showHandPath: showHandPath,
                                club: club, ball: ball, showClub: showClub, faceOn: swing.isFaceOn,
                                drawings: $drawings, tool: tool)
-                        .frame(height: geo.size.height * 0.52)
+                        .frame(height: geo.size.height * 0.5)
                         .overlay(alignment: .bottom) {
                             if let working {
                                 HStack(spacing: 8) {
@@ -45,37 +58,44 @@ struct SwingDetailView: View {
                                     Text(working).font(.caption.bold())
                                 }
                                 .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(.regularMaterial, in: Capsule())
+                                .foregroundStyle(Theme.text)
+                                .background(Theme.raised, in: Capsule())
                                 .padding(8)
                             }
                         }
                     TransportBar(controller: controller, metrics: metrics)
                 } else {
-                    Color.black.frame(height: geo.size.height * 0.52)
+                    Color.black.frame(height: geo.size.height * 0.5)
                 }
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        overlayControls
+                    VStack(alignment: .leading, spacing: 14) {
                         if let metrics {
-                            FindingsList(findings: metrics.findings)
-                            MetricsGrid(metrics: metrics)
+                            let area = focus(for: metrics)
+                            ScorecardCard(metrics: metrics, focus: area,
+                                          standing: baseline.phrase(area, metrics), expanded: $expanded)
+                            if expanded {
+                                FindingsList(findings: metrics.findings)
+                                MetricsGrid(metrics: metrics)
+                            }
                         } else {
                             unmeasuredCard
                         }
+                        overlayControls
                         details
                     }
-                    .padding()
+                    .padding(16)
                 }
             }
         }
+        .background(Theme.background.ignoresSafeArea())
         .navigationTitle(swing.club)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if recorder.isRecording {
                     Button { recorder.stop() } label: {
-                        Label("Stop", systemImage: "stop.circle.fill").foregroundStyle(.red)
+                        Label("Stop", systemImage: "stop.circle.fill").foregroundStyle(Theme.fault)
                     }
                 } else {
                     Menu {
@@ -141,6 +161,14 @@ struct SwingDetailView: View {
             if swing.poseData != nil, swing.metrics?.version != SwingMetrics.currentVersion {
                 swing.reanalyze()
             }
+            // The swings around this one decide the Automatic focus and "better than your usual".
+            var descriptor = FetchDescriptor<Swing>(sortBy: [SortDescriptor(\Swing.date, order: .reverse)])
+            descriptor.fetchLimit = 80
+            let others = (try? context.fetch(descriptor)) ?? []
+            let mine = swing.date
+            recent = others.prefix(10).compactMap { $0.metrics }
+            baseline = PersonalBaseline.make(from: others.filter { $0.date < mine }
+                .prefix(PersonalBaseline.window).compactMap { $0.metrics })
             let data = swing.poseData
             track = await Task.detached {
                 guard let data else { return nil as PoseTrack? }
@@ -167,15 +195,15 @@ struct SwingDetailView: View {
     @ViewBuilder
     private var unmeasuredCard: some View {
         let access = AccessStore.shared
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Not measured").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Not measured").font(.headline).foregroundStyle(Theme.text)
             if importer.isWorking {
                 ProgressView(value: importer.progress)
-                Text(importer.status).font(.caption).foregroundStyle(.secondary)
+                Text(importer.status).font(.caption).foregroundStyle(Theme.secondaryText)
             } else if access.canAnalyse {
                 Text(access.invited ? "This clip was saved without analysis."
                      : "This clip was saved without analysis. Measuring it uses one of your free analyses if a swing is found.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.secondaryText)
                 Button("Analyse this swing") {
                     Task {
                         await importer.analyse(swing, context: context)
@@ -183,14 +211,15 @@ struct SwingDetailView: View {
                         club = swing.decodeClubTrack()
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PrimaryButtonStyle())
             } else {
                 Text("You've used this month's free analyses. You can still replay, slow down and draw on this swing. Invited members get unlimited analyses.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.secondaryText)
                 Button("Enter an invite code") { showAccess = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryButtonStyle())
             }
         }
+        .card()
         .sheet(isPresented: $showAccess) { AccessSheet() }
     }
 
@@ -258,9 +287,10 @@ struct SwingDetailView: View {
     // MARK: Controls
 
     private var overlayControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("On the video").eyebrow()
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
+                HStack(spacing: 8) {
                     Toggle("Skeleton", isOn: $showSkeleton)
                     Toggle("Guides", isOn: $showReference)
                     Toggle("Hand path", isOn: $showHandPath)
@@ -270,13 +300,13 @@ struct SwingDetailView: View {
                             ball = nil
                             swing.ballData = nil
                         }
+                        .buttonStyle(ChipButtonStyle())
                     }
                 }
-                .toggleStyle(.button)
-                .buttonStyle(.bordered)
+                .toggleStyle(ChipToggleStyle())
             }
 
-            HStack {
+            HStack(spacing: 12) {
                 Picker("Draw", selection: $tool) {
                     ForEach(DrawTool.allCases) { Text($0.title).tag($0) }
                 }
@@ -296,29 +326,32 @@ struct SwingDetailView: View {
             case .none:
                 EmptyView()
             case .line:
-                Text("Drag on the video to draw a line.").font(.caption).foregroundStyle(.secondary)
+                Text("Drag on the video to draw a line.").font(.caption).foregroundStyle(Theme.secondaryText)
             case .angle:
-                Text("Tap three points: one end, the corner, the other end.").font(.caption).foregroundStyle(.secondary)
+                Text("Tap three points: one end, the corner, the other end.").font(.caption).foregroundStyle(Theme.secondaryText)
             case .plane:
                 Text("Jump to Address, then drag along the club shaft from the clubhead to the grip. The app extends it and adds a second line through your shoulders.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
             case .ball:
                 Text("Jump to Address, then tap the ball. The app tries to trace its flight from there.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Theme.secondaryText)
             }
 
             if recorder.isRecording {
                 Label("Recording screen and microphone. Scrub, draw and talk, then tap Stop.", systemImage: "record.circle")
-                    .font(.caption).foregroundStyle(.red)
+                    .font(.caption).foregroundStyle(Theme.fault)
             }
         }
+        .card()
     }
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Details").font(.headline)
-            Picker("Club", selection: $swing.club) {
-                ForEach(Swing.clubs, id: \.self) { Text($0) }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Details").eyebrow()
+            MenuRow(title: "Club", value: swing.club) {
+                Picker("Club", selection: $swing.club) {
+                    ForEach(Swing.clubs, id: \.self) { Text($0) }
+                }
             }
             Picker("Camera angle", selection: $swing.cameraAngle) {
                 Text("Down the line").tag("dtl")
@@ -327,13 +360,19 @@ struct SwingDetailView: View {
             .pickerStyle(.segmented)
             .onChange(of: swing.cameraAngle) { _, _ in swing.reanalyze() }
             Toggle("Left-handed", isOn: $swing.isLeftHanded)
+                .font(.subheadline)
+                .foregroundStyle(Theme.text)
                 .onChange(of: swing.isLeftHanded) { _, _ in swing.reanalyze() }
             Text("Normally detected from your backswing; the switch is a fallback.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.secondaryText)
             TextField("Notes (feel, ball flight, what you were working on)", text: $swing.notes, axis: .vertical)
                 .lineLimit(3...8)
-                .textFieldStyle(.roundedBorder)
+                .font(.subheadline)
+                .foregroundStyle(Theme.text)
+                .padding(10)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+        .card()
     }
 }
 
@@ -341,45 +380,31 @@ struct FindingsList: View {
     let findings: [Finding]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Feedback").font(.headline)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Feedback").eyebrow()
             ForEach(findings) { finding in
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: icon(finding.severity))
-                        .foregroundStyle(color(finding.severity))
+                    Image(systemName: finding.severity.symbol)
+                        .foregroundStyle(finding.severity.color)
+                        .frame(width: 22)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(finding.title).font(.subheadline.bold())
-                        Text(finding.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(finding.title).font(.subheadline.bold()).foregroundStyle(Theme.text)
+                        Text(finding.detail).font(.caption).foregroundStyle(Theme.secondaryText)
                         if let drill = finding.drill {
                             HStack(alignment: .top, spacing: 6) {
-                                Image(systemName: "figure.golf")
-                                Text(drill)
+                                Image(systemName: "figure.golf").foregroundStyle(Theme.info)
+                                Text(drill).foregroundStyle(Theme.text)
                             }
                             .font(.caption)
-                            .padding(8)
+                            .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                            .background(Theme.info.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
                 }
             }
         }
-    }
-
-    private func icon(_ s: Severity) -> String {
-        switch s {
-        case .good: return "checkmark.circle.fill"
-        case .watch: return "eye.fill"
-        case .fault: return "exclamationmark.triangle.fill"
-        }
-    }
-
-    private func color(_ s: Severity) -> Color {
-        switch s {
-        case .good: return .green
-        case .watch: return .orange
-        case .fault: return .red
-        }
+        .card()
     }
 }
 
@@ -423,22 +448,23 @@ struct MetricsGrid: View {
 
     var body: some View {
         if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Numbers").font(.headline)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Numbers").eyebrow()
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(rows, id: \.0) { row in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(row.0).font(.caption).foregroundStyle(.secondary)
-                            Text(row.1).font(.title3.monospacedDigit().bold())
+                            Text(row.0).font(.caption).foregroundStyle(Theme.secondaryText)
+                            Text(row.1).font(.title3.monospacedDigit().bold()).foregroundStyle(Theme.text)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
                 Text("Percentages are relative to your torso length. Downswing hand path: + means your hands come down farther from you than they went back, − means closer. The hand path and plane numbers describe your hands, not the club, so they aren't graded. Slow-motion clips stretch the seconds but not the tempo ratio.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(Theme.secondaryText)
             }
+            .card()
         }
     }
 }

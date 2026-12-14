@@ -1,24 +1,6 @@
 import SwiftUI
 import SwiftData
 
-extension Severity {
-    var symbol: String {
-        switch self {
-        case .good: return "checkmark.circle.fill"
-        case .watch: return "exclamationmark.triangle.fill"
-        case .fault: return "xmark.octagon.fill"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .good: return .green
-        case .watch: return .orange
-        case .fault: return .red
-        }
-    }
-}
-
 extension PersonalBaseline.Standing {
     var symbol: String {
         switch self {
@@ -45,16 +27,21 @@ struct SessionSummaryContent: View {
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text(summary.headline).font(.title3.bold())
-                Text(summary.detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(summary.headline).font(.title2.bold()).foregroundStyle(Theme.text)
+                Text(summary.detail).font(.subheadline).foregroundStyle(Theme.secondaryText)
                 if let comparison = summary.comparison {
-                    Text(comparison).font(.subheadline.bold())
+                    Text(comparison).font(.subheadline.bold()).foregroundStyle(Theme.accent)
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 6)
+            .listRowBackground(Theme.surface)
             if let drill = summary.drill {
-                Label(drill, systemImage: "figure.golf")
-                    .font(.subheadline)
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "figure.golf").foregroundStyle(Theme.info)
+                    Text(drill).foregroundStyle(Theme.text)
+                }
+                .font(.subheadline)
+                .listRowBackground(Theme.surface)
             }
         } header: {
             Text(countLine)
@@ -64,15 +51,17 @@ struct SessionSummaryContent: View {
             Section {
                 ForEach(summary.lines) { line in
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             Image(systemName: line.typical.severity.symbol)
                                 .foregroundStyle(line.typical.severity.color)
-                            Text(line.area.shortName)
+                            Text(line.area.shortName).foregroundStyle(Theme.text)
                             Spacer()
                             Text(line.typical.value).font(.body.bold().monospacedDigit())
+                                .foregroundStyle(line.typical.severity == .good ? Theme.text : line.typical.severity.color)
                         }
-                        Text(caption(line)).font(.caption).foregroundStyle(.secondary)
+                        Text(caption(line)).font(.caption).foregroundStyle(Theme.secondaryText)
                     }
+                    .listRowBackground(Theme.surface)
                 }
             } header: {
                 Text("Across the session")
@@ -110,6 +99,7 @@ struct SessionSummarySheet: View {
             List {
                 SessionSummaryContent(summary: summary)
             }
+            .themedList()
             .navigationTitle("Session summary")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -118,6 +108,7 @@ struct SessionSummarySheet: View {
                 }
             }
         }
+        .tint(Theme.accent)
     }
 }
 

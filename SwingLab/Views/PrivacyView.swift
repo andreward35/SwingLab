@@ -101,6 +101,7 @@ struct PrivacyView: View {
                 Text("\(swings.count) swing\(swings.count == 1 ? "" : "s") stored on this iPhone. Deleting the app also removes everything.")
             }
         }
+        .themedList()
         .navigationTitle("Privacy")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Delete every swing, video and measurement? This can't be undone.",
