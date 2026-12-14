@@ -1,5 +1,7 @@
 import Foundation
-import CoreGraphics
+#if canImport(CoreGraphics)
+import CoreGraphics      // not on the Linux machines that run the checks; Foundation has the same types there
+#endif
 
 /// Turns raw body tracking from a DOWN-THE-LINE video into swing phases, measurements and feedback.
 ///

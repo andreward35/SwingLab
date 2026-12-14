@@ -1,5 +1,7 @@
 import Foundation
-import CoreGraphics
+#if canImport(CoreGraphics)
+import CoreGraphics      // not on the Linux machines that run the checks; Foundation has the same types there
+#endif
 
 // Plain value types for measurements and drawings. Kept free of SwiftData so the
 // swing maths can be compiled and tested on its own (see Tools/swifttest).

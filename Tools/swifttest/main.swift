@@ -1,5 +1,7 @@
 import Foundation
-import CryptoKit
+#if canImport(CryptoKit)
+import CryptoKit          // on a Mac. The Linux check machine skips the signature tests below.
+#endif
 
 // Runs the app's real swing analysis (SwingAnalyzer.swift) on simulated swings with known
 // timings and checks the answers. Built and run by the cloud build on every push.
@@ -293,6 +295,10 @@ do {
 
 print("\n== Invites and the free monthly limit ==")
 do {
+    let phone = AccessRules.makeDeviceCode()
+    let other = AccessRules.makeDeviceCode()
+    check(phone.count == 8 && phone != other, "device codes should be 8 characters and differ")
+    #if canImport(CryptoKit)
     // A throwaway key pair stands in for the owner's.
     let owner = Curve25519.Signing.PrivateKey()
     let publicKey = owner.publicKey.rawRepresentation.base64EncodedString()
@@ -301,11 +307,8 @@ do {
         return signature.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
-    let phone = AccessRules.makeDeviceCode()
-    let other = AccessRules.makeDeviceCode()
     let code = invite(for: phone)
     print("device code \(AccessRules.display(phone)), invite code is \(code.count) characters")
-    check(phone.count == 8 && phone != other, "device codes should be 8 characters and differ")
     check(AccessRules.isValid(invite: code, deviceCode: phone, publicKeyBase64: publicKey), "the right code should work on its own phone")
     check(AccessRules.isValid(invite: " " + code + "\n", deviceCode: AccessRules.display(phone).lowercased(), publicKeyBase64: publicKey), "spaces, dashes and case should not matter")
     check(!AccessRules.isValid(invite: code, deviceCode: other, publicKeyBase64: publicKey), "a code must not work on another phone")
@@ -314,6 +317,9 @@ do {
     check(!AccessRules.isValid(invite: String(tampered), deviceCode: phone, publicKeyBase64: publicKey), "an altered code must be refused")
     check(!AccessRules.isValid(invite: code, deviceCode: phone, publicKeyBase64: ""), "with no owner key set, nothing is accepted")
     check(!AccessRules.isValid(invite: "hello", deviceCode: phone, publicKeyBase64: publicKey), "junk must be refused")
+    #else
+    print("invite signatures: NOT CHECKED on this machine (needs Apple's CryptoKit; the Mac build checks them)")
+    #endif
 
     var usage = UsageRecord()
     var calendar = Calendar(identifier: .gregorian)
@@ -332,14 +338,17 @@ do {
     usage.add(in: AccessRules.monthKey(january, calendar: calendar))
     check(usage == UsageRecord(month: "2027-01", count: 1), "January should start again from one")
     check(AccessRules.nextReset(after: december, calendar: calendar) == calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!, "reset should be the first of next month")
-    print("right phone accepted; wrong phone, wrong signer, altered and junk codes refused; monthly count resets")
+    print("monthly count resets; months are counted on the Western calendar")
 
+    #if canImport(CryptoKit)
     // The real owner key built into the app, checked against a code made by the same tool
     // the "Make invite code" job uses (OpenSSL), for the made-up device code TESTTEST.
     let sample = "c2Elfi0Rkq_40LsEvHoSP-XLT7ecds_705ykW_aCnHp3-XYJ7VjakQuI_FV9e0febt6JJDx9DlhhRaJvU4HKCA"
     check(AccessRules.isValid(invite: sample, deviceCode: "TEST-TEST"), "a code from the invite tool should be accepted by the app's built-in key")
     check(!AccessRules.isValid(invite: sample, deviceCode: "TESTTESU"), "and refused for any other device code")
+    print("right phone accepted; wrong phone, wrong signer, altered and junk codes refused")
     print("built-in owner key: accepts a code made by the invite tool, refuses it for another phone")
+    #endif
 
     // Clock tampering. The allowance must only refill when the real date has been seen online.
     func day(_ y: Int, _ m: Int, _ d: Int) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }

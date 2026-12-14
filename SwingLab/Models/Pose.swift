@@ -1,5 +1,7 @@
 import Foundation
-import CoreGraphics
+#if canImport(CoreGraphics)
+import CoreGraphics      // not on the Linux machines that run the checks; Foundation has the same types there
+#endif
 
 /// The body joints we keep from Vision's body-pose model.
 enum Joint: String, CaseIterable, Codable, Sendable {

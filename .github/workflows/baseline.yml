@@ -105,13 +105,17 @@ jobs:
           path: out
           retention-days: 3
 
+  # Pure arithmetic on the saved tracking, so it runs on a Linux machine: no waiting for a Mac.
   publish:
     needs: [plan, track]
     if: always()
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -131,18 +135,13 @@ jobs:
       - name: Fetch the hand-marked moments for each clip
         run: |
           git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
-          python3 -m venv /tmp/venv
+          python -m venv /tmp/venv
           /tmp/venv/bin/pip -q install scipy
           /tmp/venv/bin/python Tools/baseline/labels.py /tmp/golfdb/data/golfDB.mat results/labels.tsv
           cp Tools/baseline/CREDITS.md results/README.md
       - name: Measure every tracked swing with the app's own analysis
         run: |
-          xcrun swiftc -O -o /tmp/evaluate \
-            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
-            SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift \
-            SwingLab/Analysis/LiveFollower.swift \
-            SwingLab/Analysis/SwingSpotter.swift \
-            Tools/baseline/evaluate/main.swift
+          Tools/checks.sh evaluate-tool /tmp/evaluate
           /tmp/evaluate results/poses results/labels.tsv results/metrics.jsonl
           python3 Tools/baseline/report.py results/metrics.jsonl | tee results/report.txt
           tar -czf results/poses.tar.gz -C results poses

@@ -1,0 +1,77 @@
+#!/bin/bash
+# The checks that need no Mac: the app's own analysis code, compiled as a command-line tool.
+# Run by .github/workflows/checks.yml on a Linux machine (plentiful) and by build.yml on a Mac
+# (often in short supply), from this one list of files, so the two can't drift apart.
+# Add a new pure file from SwingLab/Models or SwingLab/Analysis to PURE below.
+#
+# usage: Tools/checks.sh tests            the Swift tests on simulated swings
+#        Tools/checks.sh real-swings      the saved tracking of the reference swings, measured again
+#        Tools/checks.sh privacy          no network code outside the one allowed file
+#        Tools/checks.sh evaluate-tool <where to put it>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# A Mac compiles with Xcode's Swift, anything else with whatever `swiftc` is installed.
+if command -v xcrun >/dev/null 2>&1; then SWIFTC="xcrun swiftc"; else SWIFTC="swiftc"; fi
+WORK=${CHECKS_TMP:-/tmp/swinglab-checks}
+mkdir -p "$WORK"
+
+# What the real-swing check compiles: tracking in, measurements out.
+MEASURE="SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift
+  SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift
+  SwingLab/Analysis/LiveFollower.swift SwingLab/Analysis/SwingSpotter.swift"
+# Everything pure, for the tests.
+PURE="$MEASURE
+  SwingLab/Analysis/SyntheticSwing.swift SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift
+  SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift
+  SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift
+  SwingLab/Models/OverlayGeometry.swift SwingLabWatch/WristSwingDetector.swift"
+
+evaluate_tool() {
+  $SWIFTC -O -o "$1" $MEASURE Tools/baseline/evaluate/main.swift
+}
+
+case "${1:-}" in
+  tests)
+    $SWIFTC --version 2>&1 | head -1
+    $SWIFTC -O -o "$WORK/swingtests" $PURE Tools/swifttest/main.swift
+    "$WORK/swingtests"
+    ;;
+
+  evaluate-tool)
+    evaluate_tool "${2:?where should the tool go?}"
+    ;;
+
+  real-swings)
+    # REFSWINGS can point at a folder that already holds poses/ and labels.tsv.
+    REF=${REFSWINGS:-}
+    if [ -z "$REF" ]; then
+      REF="$WORK/refswings"
+      rm -rf "$REF"
+      git clone -q --depth 1 -b ci-baseline "https://github.com/${GITHUB_REPOSITORY:-andreward35/SwingLab}.git" "$REF"
+      tar -xzf "$REF/poses.tar.gz" -C "$REF"
+    fi
+    evaluate_tool "$WORK/evaluate"
+    "$WORK/evaluate" "$REF/poses" "$REF/labels.tsv" "$WORK/now.jsonl"
+    python3 Tools/baseline/report.py "$WORK/now.jsonl" > "$WORK/report.txt"
+    sed -n 1,45p "$WORK/report.txt"
+    python3 Tools/baseline/check.py "$WORK/now.jsonl"
+    ;;
+
+  privacy)
+    bad=$(grep -rnE "URLSession|URLRequest|NWConnection|NWPathMonitor|WKWebView|SFSafariViewController|CFSocket|https?://" SwingLab SwingLabWatch --include='*.swift' | grep -v "^SwingLab/App/AccessStore.swift:" || true)
+    hosts=$(grep -ohE "https?://[A-Za-z0-9./-]+" SwingLab/App/AccessStore.swift | sort -u)
+    echo "network code outside AccessStore.swift: ${bad:-none}"
+    echo "hosts contacted: $hosts"
+    # The privacy labels must be files iOS can read.
+    python3 -c 'import plistlib, sys
+for f in sys.argv[1:]:
+    plistlib.load(open(f, "rb")); print(f + ": OK")' SwingLab/PrivacyInfo.xcprivacy SwingLabWatch/PrivacyInfo.xcprivacy
+    if [ -n "$bad" ] || [ "$hosts" != "https://www.apple.com/" ]; then echo "PRIVACY CHECK: FAILED"; exit 1; fi
+    echo "PRIVACY CHECK: passed"
+    ;;
+
+  *)
+    sed -n 2,11p "$0"; exit 2
+    ;;
+esac

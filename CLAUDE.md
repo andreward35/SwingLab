@@ -7,7 +7,17 @@ feature list by version, and its Accuracy and Privacy sections.
 ## How this project is built and checked
 
 - Nobody has compiled this on a Mac yet. The owner works from a phone and a Windows PC, which
-  cannot build iOS apps. GitHub Actions on macOS is the only compiler and test rig.
+  cannot build iOS apps. GitHub Actions on macOS is the only compiler of the app itself.
+- GitHub's Macs are often in short supply: a job that waits fifteen minutes for one is cancelled
+  and shown as failed ("not acquired by Runner") without having run, and the owner gets an
+  email each time. Never re-run those in a loop; try once more hours later. So everything that
+  needs no Mac runs on Linux: `.github/workflows/checks.yml` ("Checks") runs the Swift tests,
+  the real-swing check and the privacy check on every push to `main` or a `claude/**` branch,
+  in a few minutes. It cannot check the invite signatures (Apple's CryptoKit), compile the
+  SwiftUI and camera code, or take screenshots; only `build.yml` on a Mac does.
+- `Tools/checks.sh` holds those checks and the one list of pure files, and both workflows call
+  it. It also runs in any Linux Swift container (`REFSWINGS=<folder with poses/ and labels.tsv>`
+  skips the download).
 - `.github/workflows/build.yml` runs on every push to `main` (and by hand on any branch): Swift
   tests on simulated swings (`Tools/swifttest/main.swift`), the real-swing check (below), the
   Xcode build of both targets, a privacy check, then launches each screen in a simulator and
@@ -15,9 +25,9 @@ feature list by version, and its Accuracy and Privacy sections.
 - Real-swing check: the app's body tracking was run once over 1,046 professional swings (GolfDB)
   and saved as numbers on the `ci-baseline` branch. Each build measures that saved tracking again
   with the current `SwingAnalyzer` and `Tools/baseline/check.py` fails it on a step backward.
-  `.github/workflows/baseline.yml` republishes the numbers when `Tools/baseline/**` changes on a
-  `claude/**` branch; it only re-tracks the clips (15 Mac-hours) when `Tools/baseline/run.env`
-  has `TRACK=1`.
+  `.github/workflows/baseline.yml` republishes the numbers (on Linux) when `Tools/baseline/**`
+  changes on a `claude/**` branch; it only re-tracks the clips (15 Mac-hours) when
+  `Tools/baseline/run.env` has `TRACK=1`.
 - `.github/workflows/testflight.yml` ("Send to TestFlight") builds for real iPhones, signs with
   the owner's Apple Developer account and uploads. It is run by hand. A push that changes that
   file on a `claude/**` branch runs only its rehearsal (device build, no signing, no secrets).
@@ -32,8 +42,10 @@ feature list by version, and its Accuracy and Privacy sections.
 - The Xcode project is hand-written and uses synchronized folders (objectVersion 77): new files
   under `SwingLab/` or `SwingLabWatch/` are picked up without editing `project.pbxproj`.
 - Pure logic lives in `SwingLab/Models` and `SwingLab/Analysis` and is compiled into the test tool
-  by the file list in `build.yml`. Add new pure files to that list and add tests for them.
-- A check only counts once the cloud build has run it. Say plainly what was and wasn't verified.
+  by the file list in `Tools/checks.sh`. Add new pure files to that list and add tests for them.
+  They must compile on Linux: Apple-only imports go inside `#if canImport(...)`.
+- A check only counts once the cloud has run it: "Checks" for the pure logic, the Mac build for
+  anything in the app's screens, camera or project. Say plainly what was and wasn't verified.
 - Nobody can attach a debugger to the owner's phone. When something fails there, ask for the text
   from Settings > Diagnostics (`SwingLab/App/Diagnostics.swift`). Add a `Diagnostics.note` to any
   new step that can fail on a real phone: events and numbers only, never video, sound, joint

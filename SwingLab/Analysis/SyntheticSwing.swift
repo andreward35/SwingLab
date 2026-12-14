@@ -1,5 +1,7 @@
 import Foundation
-import CoreGraphics
+#if canImport(CoreGraphics)
+import CoreGraphics      // not on the Linux machines that run the checks; Foundation has the same types there
+#endif
 
 /// Simulated swings with known timings. Used by the automated checks (Tools/swifttest)
 /// and by the demo data the screenshot run loads. Not real video: invented, smooth motions

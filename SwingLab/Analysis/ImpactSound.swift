@@ -1,5 +1,7 @@
 import Foundation
-import AVFoundation
+#if canImport(AVFoundation)
+import AVFoundation       // not on the Linux machines that run the checks; only reading a file needs it
+#endif
 
 /// Finds the click of club on ball in a clip's soundtrack.
 ///
@@ -55,6 +57,7 @@ enum ImpactSound {
         return Hit(time: time, strength: strength)
     }
 
+    #if canImport(AVFoundation)
     /// Reads the soundtrack around `time` and looks for the strike.
     static func find(url: URL, near time: Double, window: Double = 0.2) async -> Outcome {
         let asset = AVURLAsset(url: url)
@@ -111,4 +114,5 @@ enum ImpactSound {
         }
         return .noStrike
     }
+    #endif
 }

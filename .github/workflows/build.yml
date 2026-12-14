@@ -26,34 +26,14 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
+      # These two also run on a Linux machine on every push (checks.yml), from the same script.
+      # Here they run with Xcode's Swift, and with the invite signature tests Linux can't do.
       - name: Swing math tests (the app's real analysis code on simulated swings)
-        run: |
-          xcrun swiftc -O -o /tmp/swingtests \
-            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
-            SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
-            SwingLab/Analysis/PersonPicker.swift \
-            SwingLab/Analysis/LiveFollower.swift \
-            SwingLab/Analysis/SwingSpotter.swift \
-            SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift \
-            SwingLab/Models/Reference.swift SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift SwingLab/Models/OverlayGeometry.swift SwingLabWatch/WristSwingDetector.swift \
-            Tools/swifttest/main.swift
-          /tmp/swingtests
+        run: Tools/checks.sh tests
 
       - name: Real-swing check (the same analysis on a thousand professional swings tracked earlier)
         if: always()
-        run: |
-          git clone -q --depth 1 -b ci-baseline "https://github.com/${GITHUB_REPOSITORY}.git" /tmp/refswings
-          tar -xzf /tmp/refswings/poses.tar.gz -C /tmp/refswings
-          xcrun swiftc -O -o /tmp/evaluate \
-            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
-            SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift \
-            SwingLab/Analysis/LiveFollower.swift \
-            SwingLab/Analysis/SwingSpotter.swift \
-            Tools/baseline/evaluate/main.swift
-          /tmp/evaluate /tmp/refswings/poses /tmp/refswings/labels.tsv /tmp/refswings/now.jsonl
-          python3 Tools/baseline/report.py /tmp/refswings/now.jsonl > /tmp/refswings/report.txt
-          sed -n 1,45p /tmp/refswings/report.txt
-          python3 Tools/baseline/check.py /tmp/refswings/now.jsonl
+        run: Tools/checks.sh real-swings
 
       - name: Build for the iOS simulator (no signing)
         if: always()
@@ -73,14 +53,7 @@ jobs:
 
       - name: Privacy check (the app may only contact apple.com, and only from one file)
         if: always()
-        run: |
-          bad=$(grep -rnE "URLSession|URLRequest|NWConnection|NWPathMonitor|WKWebView|SFSafariViewController|CFSocket|https?://" SwingLab SwingLabWatch --include='*.swift' | grep -v "^SwingLab/App/AccessStore.swift:" || true)
-          hosts=$(grep -ohE "https?://[A-Za-z0-9./-]+" SwingLab/App/AccessStore.swift | sort -u)
-          echo "network code outside AccessStore.swift: ${bad:-none}"
-          echo "hosts contacted: $hosts"
-          for f in SwingLab/PrivacyInfo.xcprivacy SwingLabWatch/PrivacyInfo.xcprivacy; do plutil -lint "$f"; done
-          if [ -n "$bad" ] || [ "$hosts" != "https://www.apple.com/" ]; then echo "PRIVACY CHECK: FAILED"; exit 1; fi
-          echo "PRIVACY CHECK: passed"
+        run: Tools/checks.sh privacy
 
       - name: Launch in an iPhone simulator and take screenshots
         if: always()

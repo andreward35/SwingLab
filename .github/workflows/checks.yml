@@ -1,0 +1,33 @@
+name: Checks
+
+# The checks that need no Mac, on a Linux machine: GitHub's Macs are often in short supply, and a
+# job that waits fifteen minutes for one is cancelled and reported as failed without having run.
+# Runs on every push, so each change is checked within a few minutes. The Xcode build of the app,
+# the simulator screenshots and the invite signature tests still need a Mac (build.yml).
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths-ignore: ['videos/**', '**.md', 'Design/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swing math tests (the app's real analysis code on simulated swings)
+        run: Tools/checks.sh tests
+
+      - name: Real-swing check (the same analysis on a thousand professional swings tracked earlier)
+        if: always()
+        run: Tools/checks.sh real-swings
+
+      - name: Privacy check (the app may only contact apple.com, and only from one file)
+        if: always()
+        run: Tools/checks.sh privacy

@@ -1,5 +1,7 @@
 import Foundation
-import CryptoKit
+#if canImport(CryptoKit)
+import CryptoKit          // every iPhone has it; the Linux machines that run the checks do not
+#endif
 
 /// The rules for free use and invites. Pure logic, tested on its own.
 ///
@@ -92,6 +94,7 @@ enum AccessRules {
         Data(("swinglab-invite-v1:" + normalise(deviceCode: deviceCode)).utf8)
     }
 
+    #if canImport(CryptoKit)
     private static func decodeBase64URL(_ text: String) -> Data? {
         var s = text.filter { !$0.isWhitespace }
             .replacingOccurrences(of: "-", with: "+")
@@ -106,6 +109,7 @@ enum AccessRules {
               let signature = decodeBase64URL(invite), signature.count == 64 else { return false }
         return key.isValidSignature(signature, for: message(for: deviceCode))
     }
+    #endif
 }
 
 /// Which month the free allowance currently belongs to, and whether that has been checked online.
