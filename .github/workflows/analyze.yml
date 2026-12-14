@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths: ['videos/**', 'Tools/analyze/**', 'Tools/label/**', '.github/workflows/analyze.yml']
   workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "Dress rehearsal: analyze a few professional reference clips, and phone-shaped copies of one, instead of videos/. Nothing is published."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -19,12 +24,51 @@ jobs:
       - name: Build the analysis tool from the app's own source
         run: Tools/analyze/build.sh /tmp/analyze
 
+      # Dress rehearsal (run by hand): the job that will measure the owner's own videos, tried on
+      # reference clips first. The clips are fetched for the run and thrown away with the machine;
+      # pictures made from them are checked here and never published.
+      - name: "Rehearsal: keep one copy of the reference clips (not published)"
+        if: inputs.rehearsal
+        uses: actions/cache@v4
+        with:
+          path: /tmp/videos.zip
+          key: golfdb-videos-160-v1
+
+      - name: "Rehearsal: fetch three reference clips and make phone-shaped copies of one"
+        if: inputs.rehearsal
+        run: |
+          git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip -q install gdown scipy
+          /tmp/venv/bin/python Tools/baseline/labels.py /tmp/golfdb/data/golfDB.mat /tmp/labels.tsv
+          if [ ! -f /tmp/videos.zip ]; then
+            for attempt in 1 2 3; do
+              /tmp/venv/bin/gdown -q 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O /tmp/videos.zip && break
+              echo "download attempt $attempt failed"; sleep 20
+            done
+          fi
+          unzip -q /tmp/videos.zip -d /tmp/clips
+          mkdir -p /tmp/rehearsal
+          # Two down the line and one face-on, all filmed at normal speed.
+          cp "$(find /tmp/clips -name 23.mp4)" /tmp/rehearsal/pro-23.mp4
+          cp "$(find /tmp/clips -name 55.mp4)" /tmp/rehearsal/pro-55.mp4
+          cp "$(find /tmp/clips -name 14.mp4)" /tmp/rehearsal/pro-14-faceon.mp4
+          # The same swing as an iPhone would store it: portrait, HEVC, in a .mov.
+          xcrun swiftc -O -o /tmp/phonelike Tools/analyze/phonelike/main.swift
+          /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-upright.mov upright
+          /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-phone.mov rotated
+          /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-phone-hdr.mov hdr \
+            || { echo "No HDR-style copy could be made on this Mac: that kind of file is not rehearsed"; rm -f /tmp/rehearsal/pro-23-phone-hdr.mov; }
+          ls -la /tmp/rehearsal
+
       - name: Analyze every video in videos/
         run: |
           mkdir -p results
           shopt -s nullglob nocaseglob
           count=0
-          for f in videos/*.mov videos/*.mp4 videos/*.m4v; do
+          videos=videos
+          if [ "${{ inputs.rehearsal }}" = "true" ]; then videos=/tmp/rehearsal; fi
+          for f in "$videos"/*.mov "$videos"/*.mp4 "$videos"/*.m4v; do
             name=$(basename "$f"); name="${name%.*}"
             echo "=================== $f"
             /tmp/analyze "$f" "results/$name" || echo "analysis crashed for $f (exit $?)" | tee "results/$name-CRASHED.txt"
@@ -47,8 +91,12 @@ jobs:
           PY
           cp Tools/label/label.html results/label.html
 
+      - name: "Rehearsal: check what came out"
+        if: inputs.rehearsal
+        run: python3 Tools/analyze/rehearsal_check.py results /tmp/labels.tsv
+
       - name: Publish results to the ci-results branch
-        if: always()
+        if: always() && !inputs.rehearsal
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

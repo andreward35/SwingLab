@@ -1,0 +1,109 @@
+"""Checks a dress rehearsal of the video analysis (see the `rehearsal` option in analyze.yml).
+
+The analysis is run on a few professional reference clips, whose key moments were marked by
+hand, and on copies of one of them shaped like an iPhone recording. This says whether each
+came through whole: a summary, the measurements, every picture, the swing timed where the hand
+labels put it, and the phone-shaped copies measured the same as the clip they were made from.
+usage: rehearsal_check.py <results folder> <labels.tsv>          (standard library only; macOS)
+"""
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+results, labels_path = sys.argv[1], sys.argv[2]
+FPS = 29.97         # every reference clip is broadcast video at this rate
+labels = {}
+for line in open(labels_path).read().split("\n")[1:]:
+    cells = line.split("\t")
+    if len(cells) >= 7:
+        labels[cells[0]] = [int(v) / FPS for v in cells[6].split(",")]
+
+failures = 0
+
+
+def check(ok, message):
+    global failures
+    print(("  ok    " if ok else "  FAIL  ") + message)
+    if not ok:
+        failures += 1
+
+
+def size(path):
+    """Width and height of a picture, from the Mac's own `sips`."""
+    out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path], capture_output=True, text=True).stdout
+    w, h = re.search(r"pixelWidth: (\d+)", out), re.search(r"pixelHeight: (\d+)", out)
+    return (int(w.group(1)), int(h.group(1))) if w and h else (0, 0)
+
+
+folders = sorted(d for d in glob.glob(os.path.join(results, "*")) if os.path.isdir(d))
+check(len(folders) >= 5, "%d clips analyzed (three reference clips and at least two phone-shaped copies)" % len(folders))
+for crashed in glob.glob(os.path.join(results, "*-CRASHED.txt")):
+    check(False, "the analysis crashed: " + os.path.basename(crashed))
+
+measured = {}
+for folder in folders:
+    name = os.path.basename(folder)
+    print(name)
+    summary_path = os.path.join(folder, "summary.txt")
+    check(os.path.exists(summary_path), "a summary was written")
+    summary = open(summary_path).read() if os.path.exists(summary_path) else ""
+    try:
+        m = json.load(open(os.path.join(folder, "metrics.json")))
+    except (OSError, ValueError):
+        m = {}
+    check(bool(m), "the measurements were written")
+    found = m.get("tempoRatio") is not None
+    check(found, "a full swing was found" + (" (tempo %.2f to 1)" % m["tempoRatio"] if found else ""))
+    measured[name] = m
+
+    clip = re.match(r"pro-(\d+)", name)
+    if found and clip and clip.group(1) in labels:
+        t = labels[clip.group(1)]
+        back, down = t[3] - t[0], t[5] - t[3]
+        check(abs(m["topTime"] - t[3]) <= 0.15 * back and abs(m["impactTime"] - t[5]) <= 0.5 * down,
+              "top %.2f s and impact %.2f s, against %.2f and %.2f marked by hand" % (m["topTime"], m["impactTime"], t[3], t[5]))
+
+    for pattern, wanted, what in (("position-*.jpg", 6, "key positions"), ("club-downswing-*.jpg", 8, "downswing pictures"),
+                                  ("label-*.jpg", 16, "clean pictures for labelling")):
+        pictures = glob.glob(os.path.join(folder, pattern))
+        whole = [p for p in pictures if os.path.getsize(p) > 2000]
+        check(len(whole) == wanted, "%d of %d %s" % (len(whole), wanted, what))
+    try:
+        listed = len(json.load(open(os.path.join(folder, "label-frames.json"))))
+    except (OSError, ValueError):
+        listed = 0
+    check(listed == 16, "the list of pictures to label has %d entries (16 expected)" % listed)
+
+    address = os.path.join(folder, "position-1-address.jpg")
+    w, h = size(address) if os.path.exists(address) else (0, 0)
+    phone = "upright" in name or "phone" in name
+    if phone:
+        check(h > w > 0, "pictures come out upright: %d x %d" % (w, h))
+    else:
+        check(w > 0 and h > 0, "pictures are %d x %d" % (w, h))
+    check("3D MODEL:" in summary, "the 3D step ran" + (" (and returned nothing)" if "returned nothing" in summary else ""))
+    took = re.search(r"Total time ([\d.]+) s", summary)
+    check(took is not None and float(took.group(1)) < 300, "took %s s" % (took.group(1) if took else "?"))
+
+# A phone-shaped copy shows the same swing, so it has to measure about the same.
+print("phone-shaped copies against the clip they were made from")
+copies = [n for n in measured if "upright" in n or "phone" in n]
+for name in copies:
+    base = re.match(r"(pro-\d+)", name).group(1)
+    a, b = measured.get(base, {}), measured[name]
+    if a.get("tempoRatio") is None or b.get("tempoRatio") is None:
+        check(False, "%s: nothing to compare" % name)
+        continue
+    spine = abs((a.get("spineAngleAddress") or 0) - (b.get("spineAngleAddress") or 0))
+    check(abs(a["topTime"] - b["topTime"]) <= 0.07 and abs(a["impactTime"] - b["impactTime"]) <= 0.07,
+          "%s: top %.2f s and impact %.2f s (the original: %.2f and %.2f)" % (name, b["topTime"], b["impactTime"], a["topTime"], a["impactTime"]))
+    check(abs(b["tempoRatio"] / a["tempoRatio"] - 1) <= 0.2, "%s: tempo %.2f (the original: %.2f)" % (name, b["tempoRatio"], a["tempoRatio"]))
+    check(spine <= 5, "%s: spine at address %.0f degrees (the original: %.0f)" % (name, b.get("spineAngleAddress") or 0, a.get("spineAngleAddress") or 0))
+if not any("hdr" in n for n in copies):
+    print("  --    no HDR-style copy was made, so that kind of file was not rehearsed")
+
+print("REHEARSAL: " + ("passed" if failures == 0 else "%d FAILED" % failures))
+sys.exit(0 if failures == 0 else 1)
