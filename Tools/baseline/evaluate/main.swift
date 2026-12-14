@@ -60,6 +60,7 @@ struct Row: Encodable {
     var wrists: Int             // frames where at least one wrist was found
     var labelTimes: [Double]    // the eight hand-labelled moments, in seconds
     var liveKept: Double?       // share of the golfer's frames in which the live camera's follower was on them
+    var spotted: [[Double]]?    // swings range mode would have seen: [hands first up, hands back down] in seconds
     var metrics: SwingMetrics
 }
 
@@ -74,6 +75,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
           let label = labels[dump.id], dump.fps > 0 else { continue }
     var frames: [PoseFrame] = []
     var liveKept: Double?
+    var spotted: [[Double]]?
     if let times = dump.ct, let others = dump.o, times.count == others.count {
         var chosen: [Int: [Int]] = [:]
         for (i, row) in dump.p.enumerated() where i < dump.t.count { chosen[dump.t[i]] = row }
@@ -94,6 +96,23 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
             if golfer.allSatisfy({ name, p in watched[name].map { $0.x == p.x && $0.y == p.y } ?? false }) { kept += 1 }
         }
         if !frames.isEmpty { liveKept = Double(kept) / Double(frames.count) }
+        // And range mode's way of noticing a swing (SwingSpotter), fed as the camera feeds it:
+        // one person followed, at most twenty pictures a second.
+        var watcher = LiveFollower(), spotter = SwingSpotter()
+        var lastLook = -Double.infinity
+        var swings: [[Double]] = []
+        for frame in crowd where frame.t - lastLook >= 1.0 / 20.0 {
+            lastLook = frame.t
+            let before = watcher.changes
+            let joints = watcher.follow(frame.bodies, t: frame.t, aspect: dump.aspect, midSwing: spotter.midSwing)
+            if watcher.changes != before, !spotter.sawImpact { spotter.reset() }
+            let seen = spotter.sawImpact
+            _ = spotter.step(SwingSpotter.reading(joints), t: frame.t)
+            // Counted when the hands come down and go up again, not 1.2 s later when the app
+            // would cut the clip: many reference clips end before that.
+            if !seen, case .hit(let swing) = spotter.phase { swings.append([swing.firstHigh, swing.impact]) }
+        }
+        spotted = swings
     } else {
         for (i, row) in dump.p.enumerated() where i < dump.t.count && row.count == Joint.allCases.count * 3 {
             frames.append(PoseFrame(t: Double(dump.t[i]) / 100000, joints: unpack(row)))
@@ -104,7 +123,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     let metrics = SwingAnalyzer(track: track, leftHanded: false, faceOn: label.view == "face-on").analyze()
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
-                  labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, metrics: metrics)
+                  labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, spotted: spotted, metrics: metrics)
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
         out += text + "\n"
     }

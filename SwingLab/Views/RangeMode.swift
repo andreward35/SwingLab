@@ -48,14 +48,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let dataOutput = AVCaptureVideoDataOutput()
     private let poseRequest = VNDetectHumanBodyPoseRequest()
 
-    private enum Phase {
-        case waiting                                    // haven't seen an address position yet
-        case ready                                      // hands low: could start a swing
-        case up(firstHigh: Double, lastHigh: Double)    // hands near shoulder height
-        case hit(firstHigh: Double, impact: Double)     // hands came down fast: that was a swing
-    }
-
-    @ObservationIgnored private var phase: Phase = .waiting
+    /// Decides "that was a swing" from where the hands are in each picture.
+    @ObservationIgnored private var spotter = SwingSpotter()
     @ObservationIgnored private var configured = false
     @ObservationIgnored private var running = false
     @ObservationIgnored private var stopping = false
@@ -90,7 +84,6 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var stillness = Stillness()
     // Counted for Diagnostics, so a swing that wasn't caught leaves a trace.
     @ObservationIgnored private var poseChecks = 0
-    @ObservationIgnored private var handsUpNoSwing = 0
     @ObservationIgnored private var swingsSpotted = 0
     @ObservationIgnored private var missedStartCount = 0
     @ObservationIgnored private var idleRestarts = 0
@@ -261,7 +254,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             guard wasOpen else { return }
             // Hand the sound back, so music another app paused can carry on.
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            Diagnostics.note("Range: closed after \(self.swingsSpotted) swings spotted, \(self.missedStartCount) without their start, hands up without a swing \(self.handsUpNoSwing) times, \(self.idleRestarts) idle restarts")
+            Diagnostics.note("Range: closed after \(self.swingsSpotted) swings spotted, \(self.missedStartCount) without their start, hands up without a swing \(self.spotter.handsUpNoSwing) times, \(self.idleRestarts) idle restarts")
         }
         motion.stopDeviceMotionUpdates()
         stopWatchingForInterruptions()
@@ -419,7 +412,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         guard running, !interrupted, session.isRunning, !fileOpen, !movieOutput.isRecording else { return }
         fileOpen = true
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("range-\(UUID().uuidString).mov")
-        phase = .waiting
+        spotter.reset()
         pendingSpan = nil
         discard = false
         stopping = false
@@ -459,16 +452,11 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         // picture would mix one person's raised hands with another's lowered ones.
         let bodies = PoseExtractor.bodies(in: poseRequest.results ?? [])
         peopleInView = bodies.count
-        var midSwing = false
-        switch phase {
-        case .up, .hit: midSwing = true
-        default: break
-        }
         let movedBefore = follower.changes
-        let joints = follower.follow(bodies, t: t, aspect: followAspect, midSwing: midSwing)
+        let joints = follower.follow(bodies, t: t, aspect: followAspect, midSwing: spotter.midSwing)
         if follower.changes != movedBefore {
             // Somebody else is being watched now: what the last person's hands did doesn't count.
-            if case .hit = phase {} else { phase = .waiting }
+            if !spotter.sawImpact { spotter.reset() }
             stillness = Stillness()
         }
 
@@ -476,31 +464,10 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let live = joints.map { PoseFrame(t: t, joints: $0) }
         ui { self.liveFrame = live }
 
-        var best: (hands: Double, shoulders: Double, hips: Double)?
-        var bestSize = 0.0
-        var hipsAcross: Double?
-        if let joints {
-            func y(_ names: [Joint]) -> Double? {
-                let ys = names.compactMap { name -> Double? in
-                    guard let p = joints[name.rawValue], p.c > 0.15 else { return nil }
-                    return Double(p.y)
-                }
-                return ys.isEmpty ? nil : ys.reduce(0, +) / Double(ys.count)
-            }
-            if let hands = y([.leftWrist, .rightWrist]),
-               let shoulders = y([.leftShoulder, .rightShoulder]),
-               let hips = y([.leftHip, .rightHip]) {
-                bestSize = hips - shoulders
-                best = (hands, shoulders, hips)
-                let xs = [Joint.leftHip, .rightHip].compactMap { name -> Double? in
-                    guard let p = joints[name.rawValue], p.c > 0.15 else { return nil }
-                    return Double(p.x)
-                }
-                if !xs.isEmpty { hipsAcross = xs.reduce(0, +) / Double(xs.count) }
-            }
-        }
+        // Nil when the wrists, shoulders or hips can't be seen, or the body is too far away.
+        let reading = SwingSpotter.reading(joints)
 
-        let visible = best != nil && bestSize > 0.05
+        let visible = reading != nil
         if visible != lastBodyVisible {
             lastBodyVisible = visible
             // Noted once per start: people walk in and out of the picture all session.
@@ -513,21 +480,16 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
         // Standing in one place, as a golfer over the ball does, or moving about between shots.
         var standingStill = false
-        if let best, visible, let hipsAcross {
-            standingStill = stillness.update(x: hipsAcross * followAspect, y: best.hips, torso: bestSize, t: t)
+        if let reading, let hipsAcross = reading.hipsX {
+            standingStill = stillness.update(x: hipsAcross * followAspect, y: reading.hipsY, torso: reading.torso, t: t)
         } else {
             stillness = Stillness()
         }
 
-        if let best, visible {
-            let torso = bestSize
-            let low = best.hands > best.hips - 0.15 * torso
-            let high = best.hands < best.shoulders + 0.3 * torso
-            step(low: low, high: high, t: t)
-        } else {
-            // Nobody to watch in this picture. Time still passes: a swing already seen is saved
-            // when it is due, and raised hands that never came down are forgotten.
-            step(low: false, high: false, t: t)
+        // With nobody to watch in this picture time still passes: a swing already seen is saved
+        // when it is due, and raised hands that never came down are forgotten.
+        if !stopping, let swing = spotter.step(reading, t: t) {
+            finish(swing, t: t)
         }
 
         // Light check: with the shutter capped at 1/1000 s, dim light shows up as the camera running out of ISO.
@@ -549,14 +511,13 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if !stopping, movieOutput.isRecording {
             let recorded = movieOutput.recordedDuration.seconds
             var restart = pendingFPS != nil       // a new frame rate was chosen while the file was opening
-            switch phase {
+            switch spotter.phase {
             case .waiting where recorded > 20,
                  .ready where recorded > (visible ? (standingStill ? 90 : 45) : 20):
                 restart = true
             default:
-                break
+                break                             // hands up, coming down or a swing just seen: leave the file alone
             }
-            if case .hit = phase { restart = false }
             if restart {
                 if pendingFPS == nil { idleRestarts += 1 }
                 discard = true
@@ -566,69 +527,43 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
     }
 
-    private func step(low: Bool, high: Bool, t: Double) {
-        guard !stopping else { return }
-        switch phase {
-        case .waiting:
-            if low { phase = .ready }
-        case .ready:
-            if high { phase = .up(firstHigh: t, lastHigh: t) }
-        case .up(let first, let last):
-            if t - first > 8 {
-                phase = .waiting                        // resting the club on a shoulder, not swinging
-                handsUpNoSwing += 1
-            } else if high {
-                phase = .up(firstHigh: first, lastHigh: t)
-            } else if low {
-                // A real downswing gets from shoulder height to hip height in about 0.1-0.2 s.
-                // 0.3 s lets slower swings through but rejects lowering the club or a lazy rehearsal.
-                if t - last < 0.3 {
-                    phase = .hit(firstHigh: first, impact: t)
-                } else {
-                    phase = .ready
-                    handsUpNoSwing += 1
-                }
-            } else if t - last > 3 {
-                phase = .waiting
-                handsUpNoSwing += 1
-            }
-        case .hit(let first, let impact):
-            if t - impact >= 1.2 {
-                let wanted = (t - first) + 2.5          // keep 2.5 s before the hands reached the top
-                let recorded = movieOutput.recordedDuration.seconds
-                // How long the file had been recording when the hands first went up. The backswing
-                // takes most of a second to get them there, so under 1.2 s means the golfer was
-                // never recorded standing still at address, and tempo would be measured from a
-                // start that isn't the start.
-                let lead = recorded - (t - first)
-                let rate = Double(poseChecks) / max(recorded, 1)
-                swingsSpotted += 1
-                Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s of %.1f s recorded%@; %d people in the picture, watched person changed %d times, body checked %.0f times a second, hands up without a swing %d times so far",
-                                        wanted, recorded, lead < 1.2 ? " (start missing: not measured)" : (recorded < wanted ? " (short lead-in)" : ""),
-                                        peopleInView, follower.changes, rate, handsUpNoSwing))
-                stopping = true
-                if lead < 1.2 {
-                    // Not saved and not counted against the month's analyses.
-                    discard = true
-                    missedStartCount += 1
-                    movieOutput.stopRecording()
-                    let text = "Missed the start of that swing — the next one will count"
-                    ui {
-                        self.missedStarts += 1
-                        self.notice = text
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                            if self.notice == text { self.notice = nil }
-                        }
-                    }
-                    return
-                }
-                pendingSpan = wanted
-                movieOutput.stopRecording()
-                ui {
-                    self.status = "Got it — measuring…"
-                    AudioServicesPlaySystemSound(1057)
+    /// A whole swing was seen (`SwingSpotter.afterImpact` seconds ago): stop the recording and
+    /// keep the part of it that holds the swing.
+    private func finish(_ swing: SwingSpotter.Swing, t: Double) {
+        let first = swing.firstHigh
+        let wanted = (t - first) + 2.5          // keep 2.5 s before the hands reached the top
+        let recorded = movieOutput.recordedDuration.seconds
+        // How long the file had been recording when the hands first went up. The backswing
+        // takes most of a second to get them there (the professionals: 0.6 to 0.7 s, nearly
+        // all under 1.4 s), so less than `leadNeeded` means the golfer was never recorded
+        // standing still at address, and tempo would be measured from a start that isn't one.
+        let lead = recorded - (t - first)
+        let rate = Double(poseChecks) / max(recorded, 1)
+        swingsSpotted += 1
+        Diagnostics.note(String(format: "Range: swing spotted, keeping the last %.1f s of %.1f s recorded%@; %d people in the picture, watched person changed %d times, body checked %.0f times a second, hands up without a swing %d times so far",
+                                wanted, recorded, lead < SwingSpotter.leadNeeded ? " (start missing: not measured)" : (recorded < wanted ? " (short lead-in)" : ""),
+                                peopleInView, follower.changes, rate, spotter.handsUpNoSwing))
+        stopping = true
+        if lead < SwingSpotter.leadNeeded {
+            // Not saved and not counted against the month's analyses.
+            discard = true
+            missedStartCount += 1
+            movieOutput.stopRecording()
+            let text = "Missed the start of that swing — the next one will count"
+            ui {
+                self.missedStarts += 1
+                self.notice = text
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                    if self.notice == text { self.notice = nil }
                 }
             }
+            return
+        }
+        pendingSpan = wanted
+        movieOutput.stopRecording()
+        ui {
+            self.status = "Got it — measuring…"
+            AudioServicesPlaySystemSound(1057)
         }
     }
 

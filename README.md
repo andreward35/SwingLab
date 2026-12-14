@@ -289,6 +289,40 @@ everything else here never run on a phone):
   kept, the monthly count uses one calendar whatever the phone is set to, and the date check
   keeps no cookies.
 
+## Spotting a swing in range mode, measured on the professionals
+
+Range mode has to notice "that was a swing" as it happens, from where the hands are in each
+picture, so it knows which few seconds of the recording to keep. That piece had never seen a
+real swing. It now lives in one file (`SwingLab/Analysis/SwingSpotter.swift`) and the saved
+tracking of the reference swings filmed at normal speed is replayed through it, fed the way the
+camera feeds it: one person followed, about twenty pictures a second.
+
+| The whole swing would be kept | Before | Now |
+|---|---|---|
+| Down the line (310 swings) | 97.7% | 99.7% |
+| Face-on (246 swings) | 84.6% | 95.1% |
+| False alarms, both views | 33 | 7 |
+
+- **What was wrong.** It waited for the hands to be seen back down at hip height within a third
+  of a second. Near impact the hands as the tracker sees them often stay a little higher than
+  that, and only for a picture or two, so one face-on swing in seven was never noticed. And a
+  single picture with the wrists in the wrong place could look like a swing.
+- **What it does now.** Hands low, then up for at least a moment, then quickly down to below a
+  third of the way from hips to shoulders, then up again into a follow-through. A waggle, a
+  club lowered slowly, a club rested on a shoulder, a slow rehearsal and hands that drop and
+  stay down are not swings.
+- **The start of the swing.** On these swings the hands reach that height 0.6 to 0.7 seconds
+  after the club starts back, and within 1.4 seconds in nearly all. So a swing is now skipped
+  as "Missed the start" when the recording had been running for under 1.5 seconds (was 1.2)
+  when the hands went up.
+- **Every build checks it** (`Tools/baseline/check.py`): it fails if fewer than 98% of the
+  down-the-line swings or 92% of the face-on ones would be kept.
+
+What this does not show: these are professionals on broadcast pictures. A practice swing counts
+as a swing, as it always did. Nothing here has seen a real range, a slow amateur swing, or what
+the hands of somebody walking about with a club do. The swings still missed are mostly clips
+where the tracker loses the hands at the top for several pictures.
+
 ## Version 10: start from your miss
 
 - **"My miss is…"** in the "Working on" menu: pick slice, hook, fat or thin and the scorecard

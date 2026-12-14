@@ -99,15 +99,19 @@ swing that has it), phone-quality video, and the club-steepening limit.
   `ASC_PRIVATE_KEY` and `APPLE_TEAM_ID`, which the owner adds by hand. Never ask for it in chat.
 
 - This repository is public. Never commit swing videos of the owner here unless they say so; they
-  asked for a private route (planned: a separate private repo `SwingLab-videos` where the analysis
-  workflow runs).
+  asked for a private route: the separate private repo `SwingLab-videos`, where the analysis
+  workflow runs. Nothing from there is ever copied here.
 - The invite private key must never be committed. It belongs in the repo secret
   `INVITE_PRIVATE_KEY`, which the owner has to add by hand.
 
 ## Open items
 
-1. Owner: create the private `SwingLab-videos` repo and upload 3 to 5 real swing videos; then move
-   `analyze.yml` there, run the real pipeline, and fix what real footage breaks.
+1. The private repo `andreward35/SwingLab-videos` exists. Owner: upload 3 to 5 real swing
+   videos into its `videos` folder (its README is the plain-language guide). Each upload runs
+   its own "Analyze videos" job, which fetches this public repo, builds the analysis tool with
+   `Tools/analyze/build.sh` and publishes to that repo's private `results` branch. Then fix what
+   real footage breaks. It has only ever run with no videos in it. A free account gets about
+   200 Mac-minutes a month there, so don't push to it needlessly.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,
@@ -136,6 +140,12 @@ swing that has it), phone-quality video, and the club-steepening limit.
    pause the owner's music.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
+5a. Range mode decides "that was a swing" in `SwingLab/Analysis/SwingSpotter.swift` (hands low,
+   up, quickly down, up again). The real-swing check replays the reference swings filmed at
+   normal speed through it and fails if it would keep fewer whole swings; README has the
+   numbers. Never seen: a real range, an amateur's slower swing, waggles and walking about
+   with a club. On the first phone session, read "hands up without a swing" and "Missed the
+   start" in the Diagnostics text.
 6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked;
    tighten the limits once phone footage shows how much less noisy it is. The golfer is now
    chosen by `SwingLab/Analysis/PersonPicker.swift` (the person who swings, not the biggest

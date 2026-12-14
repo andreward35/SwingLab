@@ -68,5 +68,30 @@ if live:
     kept = 100 * sum(1 for v in live if v >= 0.9) / len(live)
     check(kept >= 97, "the live camera stays on the golfer for nine pictures in ten in %.1f%% of clips (needs 97%%)" % kept)
 
+# Range mode also has to notice the swing as it happens, from where the hands are (SwingSpotter).
+# Replayed on the clips filmed at normal speed: slow motion is too slow to be a swing, as a slow
+# rehearsal is. A swing counts as caught when the clip range mode would keep holds all of it: the
+# hands seen going up no later than the top, the address inside the 2.5 s kept before that, the
+# hands seen coming down within a quarter second before impact or up to a second after, and no
+# false alarm in the four seconds before, which would have ended the recording early.
+# view: caught at least %
+spot_limits = {"down-the-line": 98, "face-on": 92}
+for view, caught_min in spot_limits.items():
+    group = [r for r in rows if r["view"] == view and not r["slow"] and r.get("spotted") is not None]
+    if not group:
+        continue
+    caught = false_alarms = 0
+    for r in group:
+        address, top, impact = r["labelTimes"][0], r["labelTimes"][3], r["labelTimes"][5]
+        good = [s for s in r["spotted"]
+                if s[0] <= top + 0.1 and s[0] - 2.5 <= address and impact - 0.25 <= s[1] <= impact + 1.0]
+        others = [s for s in r["spotted"] if s not in good]
+        false_alarms += len(others)
+        if good and not any(address - 4 < s[1] < impact for s in others):
+            caught += 1
+    pct = 100 * caught / len(group)
+    print("range mode, %s: %d swings at normal speed, %d false alarms" % (view, len(group), false_alarms))
+    check(pct >= caught_min, "range mode would catch the whole swing in %.1f%% (needs %d%%)" % (pct, caught_min))
+
 print("REAL-SWING CHECK: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

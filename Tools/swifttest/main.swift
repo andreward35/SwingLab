@@ -708,6 +708,92 @@ do {
     print("golfer chosen in \(picked.count) of \(crowd.count) frames with a bigger bystander present")
 }
 
+print("\n== Range mode: spotting a swing from the hands ==")
+do {
+    /// Hand height through a made-up session: 0 at the hips, 1 at the shoulders.
+    func reading(_ height: Double) -> SwingSpotter.Reading {
+        SwingSpotter.Reading(low: height < SwingSpotter.lowAboveHips, high: height > 1 - SwingSpotter.highBelowShoulders,
+                             height: height, torso: 0.2, hipsY: 0.6, hipsX: 0.5)
+    }
+    /// A swing as the tracker sees the hands: at address until `start`, up in `back` seconds,
+    /// down in `down` to `bottom`, up again in 0.3 s and held there.
+    func swing(_ t: Double, start: Double, back: Double = 0.8, down: Double = 0.25, bottom: Double = -0.1) -> Double {
+        let top = start + back, impact = top + down
+        if t < start { return -0.1 }
+        if t < top { return -0.1 + 1.6 * (t - start) / back }
+        if t < impact { return 1.5 - (1.5 - bottom) * (t - top) / down }
+        if t < impact + 0.3 { return bottom + (1.5 - bottom) * (t - impact) / 0.3 }
+        return 1.5
+    }
+    /// Runs heights through the spotter at `rate` pictures a second; nil heights are pictures with nobody readable.
+    func run(seconds: Double, rate: Double = 20, _ height: (Double) -> Double?) -> (swings: [(SwingSpotter.Swing, at: Double)], spotter: SwingSpotter) {
+        var spotter = SwingSpotter()
+        var swings: [(SwingSpotter.Swing, at: Double)] = []
+        for i in 0..<Int(seconds * rate) {
+            let t = Double(i) / rate
+            if let s = spotter.step(height(t).map(reading), t: t) { swings.append((s, at: t)) }
+        }
+        return (swings, spotter)
+    }
+
+    for rate in [15.0, 20.0, 30.0] {
+        let r = run(seconds: 6, rate: rate) { swing($0, start: 2) }
+        let s = r.swings.first
+        // Hands pass 0.7 of the way to the shoulders 0.4 s into the backswing; impact is at 3.05 s.
+        check(r.swings.count == 1 && abs((s?.0.firstHigh ?? 0) - 2.43) < 0.08 && abs((s?.0.impact ?? 0) - 3.0) < 0.1
+              && abs((s?.at ?? 0) - ((s?.0.impact ?? 0) + SwingSpotter.afterImpact)) < 0.08,
+              "spot: an ordinary swing is seen once at \(Int(rate)) pictures a second, and handed over when the follow-through is in the clip")
+    }
+    let shallow = run(seconds: 6) { swing($0, start: 2, bottom: 0.2) }
+    check(shallow.swings.count == 1, "spot: hands the tracker never sees get down to hip height at impact still count")
+    let slip = run(seconds: 8) { t in abs(t - 1.0) < 0.01 ? 1.4 : swing(t, start: 4) }
+    check(slip.swings.count == 1 && (slip.swings.first?.0.impact ?? 0) > 4.8,
+          "spot: one picture with the wrists in the wrong place is not a swing, and the real one after it is still seen")
+    let glitchAtTop = run(seconds: 6, rate: 30) { t in abs(t - 2.7) < 0.01 ? 0.1 : swing(t, start: 2) }
+    check(glitchAtTop.swings.count == 1, "spot: wrists lost for a picture at the top still give one swing")
+    let lowered = run(seconds: 8) { t in t < 2 ? -0.1 : (t < 3 ? 1.5 : max(-0.1, 1.5 - 1.6 * (t - 3))) }
+    check(lowered.swings.isEmpty && lowered.spotter.handsUpNoSwing == 1, "spot: lowering the club slowly is not a swing")
+    let chop = run(seconds: 8) { t in t < 2 ? -0.1 : (t < 2.6 ? 1.5 : -0.1) }
+    check(chop.swings.isEmpty && chop.spotter.handsUpNoSwing == 1, "spot: hands that drop and stay down (no follow-through) are not a swing")
+    let resting = run(seconds: 14) { t in t < 2 ? -0.1 : (t < 11 ? 1.5 : -0.1) }
+    check(resting.swings.isEmpty, "spot: a club rested on the shoulder and then dropped is not a swing")
+    let blurred = run(seconds: 6) { t in (t > 3.02 && t < 3.2) ? nil : swing(t, start: 2) }
+    check(blurred.swings.count == 1, "spot: wrists lost in the blur after impact don't lose the swing")
+    let slowMotion = run(seconds: 12) { t in swing(t, start: 2, back: 3.2, down: 1.0) }
+    check(slowMotion.swings.isEmpty, "spot: a slow rehearsal (a second to come down) is not a swing")
+    let twice = run(seconds: 14) { t in t < 7 ? swing(t, start: 2) : (t < 8 ? -0.1 : swing(t, start: 9)) }
+    check(twice.swings.count == 2, "spot: two swings in a row are both seen")
+
+    var mid = SwingSpotter()
+    var states: [Bool] = []
+    for i in 0..<120 {
+        let t = Double(i) / 20
+        _ = mid.step(reading(swing(t, start: 2)), t: t)
+        states.append(mid.midSwing)
+    }
+    // Address until 2 s, hands high from about 2.45 s, impact near 3.05 s, handed over 1.2 s later.
+    check(!states[30] && states[52] && states[70] && !states[100], "spot: counts as mid-swing from the hands going up until the swing is handed over")
+    mid = SwingSpotter()
+    for i in 0..<52 { _ = mid.step(reading(swing(Double(i) / 20, start: 2)), t: Double(i) / 20) }
+    mid.reset()
+    check(!mid.midSwing && mid.phase == .waiting, "spot: starting again forgets raised hands")
+
+    // Reading the hands from a tracked body.
+    func body(hands: Double?, scale: Double = 1) -> [String: JointPoint] {
+        func p(_ x: Double, _ y: Double) -> JointPoint { JointPoint(x: 0.5 + x * scale, y: 0.5 + (y - 0.5) * scale, c: 0.9) }
+        var joints = ["leftShoulder": p(-0.05, 0.3), "rightShoulder": p(0.05, 0.3), "leftHip": p(-0.04, 0.5), "rightHip": p(0.04, 0.5)]
+        if let hands { joints["leftWrist"] = p(0, hands); joints["rightWrist"] = p(0.01, hands) }
+        return joints
+    }
+    let atAddress = SwingSpotter.reading(body(hands: 0.52))
+    let atTop = SwingSpotter.reading(body(hands: 0.28))
+    check(atAddress?.low == true && atAddress?.high == false && abs((atAddress?.height ?? 9) + 0.1) < 0.01,
+          "spot: hands just below the hips read as low")
+    check(atTop?.high == true && atTop?.low == false && abs((atTop?.height ?? 9) - 1.1) < 0.01, "spot: hands above the shoulders read as high")
+    check(SwingSpotter.reading(body(hands: nil)) == nil && SwingSpotter.reading(nil) == nil, "spot: no wrists, or nobody, gives no reading")
+    check(SwingSpotter.reading(body(hands: 0.52, scale: 0.2)) == nil, "spot: a body too far away to judge gives no reading")
+}
+
 print("\n== Setting up the phone: framing and lean ==")
 do {
     /// A standing figure: head at `top`, ankles at `bottom`, centred on `x`.
