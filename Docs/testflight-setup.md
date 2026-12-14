@@ -82,9 +82,10 @@ public. Once the secrets are saved, delete the `.p8` file or keep it somewhere p
 1. Install **TestFlight** from the App Store on your iPhone, signed in with the same Apple ID.
 2. In App Store Connect open the app, then the **TestFlight** tab. The build appears after
    Apple has processed it, usually within half an hour.
-3. If Apple shows "Missing Compliance" next to the build, press **Manage** and answer its
-   question about encryption. SwingLab uses only the encryption built into iOS (the date check
-   to apple.com, file protection, and checking invite codes).
+3. Apple should not ask about encryption: the app already carries your answer, that it uses
+   only the encryption built into iOS (the date check to apple.com, file protection, and
+   checking invite codes). If "Missing Compliance" appears anyway, press **Manage** and give
+   that same answer.
 4. Under **Internal Testing** press **+**, create a group, add yourself, and add the build.
 5. Open TestFlight on the phone and install SwingLab. The watch app is offered from the Watch
    app on the phone once the iPhone app is installed.

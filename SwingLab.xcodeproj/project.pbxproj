@@ -266,6 +266,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab films your swing and measures it on this iPhone. Video never leaves your phone unless you share it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab listens for the club striking the ball to time impact, and records your voice when you add a voice-over. Sound stays on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -293,6 +294,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab films your swing and measures it on this iPhone. Video never leaves your phone unless you share it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab listens for the club striking the ball to time impact, and records your voice when you add a voice-over. Sound stays on this iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -322,6 +324,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SwingLabWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SwingLab uses the watch's motion sensors to feel your swing.";
@@ -354,6 +357,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SwingLabWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SwingLab uses the watch's motion sensors to feel your swing.";

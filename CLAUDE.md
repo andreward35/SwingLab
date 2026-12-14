@@ -57,7 +57,9 @@ swing that has it), phone-quality video, and the club-steepening limit.
   date check to apple.com in `SwingLab/App/AccessStore.swift`; the build fails on any other.
 - Swings (video, measurements, body tracking) are kept out of iCloud and computer backups and
   use the strongest file protection (`SwingLab/App/SwingStore.swift`). The owner accepts that a
-  new or erased phone starts empty. No home-made encryption: iOS's own is used.
+  new or erased phone starts empty. No home-made encryption: iOS's own is used, and the app
+  tells Apple so (`ITSAppUsesNonExemptEncryption = NO`). Adding any other encryption means
+  revisiting that answer with the owner first.
 - Invite-only: 3 free swing analyses a month (each swing counts); when used up, record and replay
   only. Invites are personal codes signed by the owner for one phone (Ed25519, no server). The
   owner accepts the App Store review risk of this model.

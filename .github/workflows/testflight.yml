@@ -120,6 +120,8 @@ jobs:
             echo "CHECK FAILED: the watch app is not inside the iPhone app"; fail=1
           fi
           [ "$(read_key "$APP" CFBundleVersion)" = "$BUILD_NUMBER" ] || { echo "CHECK FAILED: the build number was not applied"; fail=1; }
+          # The owner's answer to Apple's encryption question (only iOS's own encryption is used).
+          [ "$(read_key "$APP" ITSAppUsesNonExemptEncryption)" = "false" ] || { echo "CHECK FAILED: the encryption answer for Apple is missing"; fail=1; }
           read_key "$APP" NSCameraUsageDescription >/dev/null || { echo "CHECK FAILED: no camera explanation"; fail=1; }
           read_key "$APP" NSMicrophoneUsageDescription >/dev/null || { echo "CHECK FAILED: no microphone explanation"; fail=1; }
           [ -f "$APP/PrivacyInfo.xcprivacy" ] || { echo "CHECK FAILED: no privacy manifest in the iPhone app"; fail=1; }
