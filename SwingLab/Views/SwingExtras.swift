@@ -86,7 +86,7 @@ struct SequenceSheet: View {
                                   preview: SharePreview("Swing sequence", image: Image(uiImage: image))) {
                             Label("Share or save", systemImage: "square.and.arrow.up")
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(PrimaryButtonStyle())
                     }
                 } else if failed {
                     ContentUnavailableView("No sequence available",
@@ -97,6 +97,8 @@ struct SequenceSheet: View {
                 }
             }
             .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Swing sequence")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -105,6 +107,7 @@ struct SequenceSheet: View {
                 }
             }
         }
+        .tint(Theme.accent)
         .task {
             guard let metrics = swing.metrics else { failed = true; return }
             let result = await SwingSequence.make(url: swing.videoURL, metrics: metrics)
@@ -166,16 +169,18 @@ struct LessonShareSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green)
-            Text("Voice-over recorded").font(.headline)
+            Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(Theme.good)
+            Text("Voice-over recorded").font(.headline).foregroundStyle(Theme.text)
             Text("Send it to your coach or save it to Photos.")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Theme.secondaryText)
             ShareLink(item: url) {
                 Label("Share video", systemImage: "square.and.arrow.up")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(PrimaryButtonStyle())
         }
-        .padding()
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
         .presentationDetents([.medium])
     }
 }
@@ -216,20 +221,26 @@ struct TempoTrainerSheet: View {
                 }
 
                 Section {
-                    Button(running ? "Stop" : "Start tones") {
+                    Button {
                         if running { stop() } else { start() }
+                    } label: {
+                        Label(running ? "Stop" : "Start tones", systemImage: running ? "stop.fill" : "play.fill")
                     }
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 } footer: {
                     Text("Tone 1: start back. Tone 2: start down. Tone 3: impact. Turn the ring/silent switch on and the volume up. Phone timing is approximate, good to within a few hundredths of a second.")
                 }
             }
+            .themedList()
             .navigationTitle("Tempo trainer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .tint(Theme.accent)
         .onDisappear { stop() }
     }
 

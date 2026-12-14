@@ -72,7 +72,8 @@ struct TrendsView: View {
     @Query(sort: \Swing.date) private var swings: [Swing]
     @State private var metric: TrendMetric = .tempo
     @State private var club = "All clubs"
-    @State private var showTrainer = false
+    // Launch argument used by the automated screenshot run: -showTrainer YES.
+    @State private var showTrainer = UserDefaults.standard.bool(forKey: "showTrainer")
 
     private struct Point: Identifiable {
         let id: Int

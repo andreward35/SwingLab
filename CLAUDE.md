@@ -74,8 +74,9 @@ swing that has it), phone-quality video, and the club-steepening limit.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,
-   so it was designed from the icon's colours. Still stock-looking: the 3D body sheet, sequence
-   and tempo-trainer sheets. Nothing has been seen on a real phone.
+   so it was designed from the icon's colours. The 3D body sheet, sequence image, voice-over
+   and range-mode screens need video or a camera, so no screenshot of them exists. Nothing has
+   been seen on a real phone.
 4. Offered, not yet requested: burned-in overlay export, address guides in the live camera view,
    stronger anti-tamper (DeviceCheck plus a small server, App Attest), TestFlight.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead

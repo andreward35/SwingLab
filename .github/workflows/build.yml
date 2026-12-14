@@ -113,6 +113,7 @@ jobs:
           shot 11-privacy -demoSwings YES -showPrivacy YES -startTab 0
           shot 12-swing-detail-full-feedback -openFirst YES -expandCard YES
           shot 13-settings -showSettings YES -startTab 0
+          shot 14-tempo-trainer -showTrainer YES -startTab 2
           echo "===== CRASH REPORTS ====="
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i swinglab || echo "none"
           for f in ~/Library/Logs/DiagnosticReports/*SwingLab*; do [ -f "$f" ] && head -c 6000 "$f"; done

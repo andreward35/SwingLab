@@ -24,9 +24,9 @@ struct Body3DSheet: View {
                 } else if working {
                     VStack(spacing: 12) {
                         ProgressView(value: progress).frame(width: 220)
-                        Text("Building the 3D model…").font(.subheadline)
+                        Text("Building the 3D model…").font(.subheadline).foregroundStyle(Theme.text)
                         Text("This takes a little while the first time, then it's saved.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.secondaryText)
                     }
                     .padding()
                 } else if failed {
@@ -37,12 +37,15 @@ struct Body3DSheet: View {
                     ProgressView()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("3D body view")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .tint(Theme.accent)
         .task { await load() }
     }
 
@@ -96,7 +99,7 @@ struct Body3DSheet: View {
                 draw(&context, frame: track.frames[i], size: size)
             }
             .frame(height: 320)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
+            .background(Color.black, in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
             .gesture(
                 DragGesture()
                     .onChanged { value in
@@ -109,7 +112,7 @@ struct Body3DSheet: View {
                     .onEnded { _ in dragStart = nil }
             )
 
-            HStack {
+            HStack(spacing: 6) {
                 Button("Front") { yaw = 0; pitch = 0 }
                 Button("Side") { yaw = 90; pitch = 0 }
                 Button("Above") { yaw = 0; pitch = 90 }
@@ -118,8 +121,7 @@ struct Body3DSheet: View {
                 if let topIndex { Button("Top") { index = Double(topIndex) } }
                 if let impactIndex { Button("Impact") { index = Double(impactIndex) } }
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(ChipButtonStyle())
 
             Slider(value: $index, in: 0...last, step: 1)
 
@@ -135,7 +137,7 @@ struct Body3DSheet: View {
             }
 
             Text("Drag the figure to rotate it. Turn is measured from address: positive is away from the target, negative is open toward it. These are estimates from one camera, so compare your own swings rather than trusting the absolute numbers.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -148,14 +150,14 @@ struct Body3DSheet: View {
             ("Forward bend", address.chestBend, top?.chestBend, impact?.chestBend),
             ("Side bend", address.sideBend, top?.sideBend, impact?.sideBend)
         ]
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Positions").font(.headline)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Positions").eyebrow()
             Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 6) {
                 GridRow {
                     Text("").gridColumnAlignment(.leading)
-                    Text("Address").font(.caption).foregroundStyle(.secondary)
-                    Text("Top").font(.caption).foregroundStyle(.secondary)
-                    Text("Impact").font(.caption).foregroundStyle(.secondary)
+                    Text("Address").font(.caption).foregroundStyle(Theme.secondaryText)
+                    Text("Top").font(.caption).foregroundStyle(Theme.secondaryText)
+                    Text("Impact").font(.caption).foregroundStyle(Theme.secondaryText)
                 }
                 ForEach(rows, id: \.0) { row in
                     GridRow {
@@ -166,7 +168,9 @@ struct Body3DSheet: View {
                     }
                 }
             }
+            .foregroundStyle(Theme.text)
         }
+        .card()
     }
 
     private struct CurvePoint: Identifiable {
@@ -183,13 +187,14 @@ struct Body3DSheet: View {
              CurvePoint(id: "c\(sample.id)", t: sample.t - start, segment: "Chest", value: sample.chest),
              CurvePoint(id: "h\(sample.id)", t: sample.t - start, segment: "Hands", value: sample.hands)]
         }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Kinematic sequence").font(.headline)
+        let severity: Severity = s.isProximalToDistal ? .good : .watch
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Kinematic sequence").eyebrow()
             HStack(spacing: 6) {
-                Image(systemName: s.isProximalToDistal ? "checkmark.circle.fill" : "eye.fill")
-                    .foregroundStyle(s.isProximalToDistal ? .green : .orange)
+                Image(systemName: severity.symbol).foregroundStyle(severity.color)
                 Text("Peak speed order: " + s.order.joined(separator: " → "))
                     .font(.subheadline.bold())
+                    .foregroundStyle(Theme.text)
             }
             Chart(points) { point in
                 LineMark(x: .value("Seconds from the top", point.t), y: .value("% of peak", point.value))
@@ -200,19 +205,19 @@ struct Body3DSheet: View {
             .frame(height: 180)
             Text(String(format: "Peaks: pelvis %.0f°/s, chest %.0f°/s, hands %.1f m/s. Efficient swings usually peak pelvis first, then chest, then hands, each later and faster than the one before.",
                         s.pelvisPeak, s.chestPeak, s.handsPeak))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.secondaryText)
         }
+        .card()
     }
 
     private func tile(_ title: String, _ value: Double?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(Theme.secondaryText)
             Text(value.map { String(format: "%.0f°", $0) } ?? "–")
-                .font(.headline.monospacedDigit())
+                .font(.title3.monospacedDigit().bold())
+                .foregroundStyle(Theme.text)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .card(padding: 12)
     }
 
     private func project(_ p: [Float], size: CGSize) -> CGPoint {
