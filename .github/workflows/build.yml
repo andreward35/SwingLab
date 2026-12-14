@@ -76,7 +76,7 @@ jobs:
           ls "$APP/Watch" || echo "no embedded watch app"
           if ls "$APP"/AppIcon*.png >/dev/null 2>&1 && plutil -p "$APP/Info.plist" | grep -q CFBundleIconName; then echo "APP ICON: present"; else echo "APP ICON: MISSING"; fi
           if plutil -p "$APP/Watch/SwingLabWatch.app/Info.plist" | grep -q CFBundleIcon; then echo "WATCH ICON: present"; else echo "WATCH ICON: MISSING"; fi
-          BUNDLE=com.example.SwingLab
+          BUNDLE=com.andreward35.swinglab
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           devices = json.load(sys.stdin)['devices']
@@ -134,11 +134,11 @@ jobs:
           xcrun simctl boot "$WUDID"
           xcrun simctl bootstatus "$WUDID" -b
           xcrun simctl install "$WUDID" "$WAPP"
-          xcrun simctl launch "$WUDID" com.example.SwingLab.watchkitapp
+          xcrun simctl launch "$WUDID" com.andreward35.swinglab.watchkitapp
           sleep 8
           mkdir -p shots
           xcrun simctl io "$WUDID" screenshot shots/08-apple-watch.png
-          if xcrun simctl spawn "$WUDID" launchctl list | grep -q com.example.SwingLab.watchkitapp; then echo "WATCH LAUNCH: still running"; else echo "WATCH LAUNCH: NOT RUNNING"; fi
+          if xcrun simctl spawn "$WUDID" launchctl list | grep -q com.andreward35.swinglab.watchkitapp; then echo "WATCH LAUNCH: still running"; else echo "WATCH LAUNCH: NOT RUNNING"; fi
 
       - name: Publish screenshots to the ci-screenshots branch
         if: always()

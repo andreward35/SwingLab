@@ -144,7 +144,11 @@ footage, the ball tracer and the 3D view. Those need a real phone and real video
 
 ## Build it
 
-Needs a Mac with **Xcode 16 or newer** and an iPhone on **iOS 17 or newer**.
+**Without a Mac:** the "Send to TestFlight" job builds, signs and uploads the app from the cloud,
+and it installs through Apple's TestFlight app. It needs a paid Apple Developer account; the
+steps are in `Docs/testflight-setup.md`. Signing and upload have not been run yet.
+
+**With a Mac:** needs **Xcode 16 or newer** and an iPhone on **iOS 17 or newer**.
 
 1. Open `SwingLab.xcodeproj`.
 2. Click the SwingLab project > target **SwingLab** > **Signing & Capabilities**,

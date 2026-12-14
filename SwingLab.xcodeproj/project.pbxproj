@@ -276,7 +276,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SwingLab;
+				PRODUCT_BUNDLE_IDENTIFIER = com.andreward35.swinglab;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -303,7 +303,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SwingLab;
+				PRODUCT_BUNDLE_IDENTIFIER = com.andreward35.swinglab;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -326,13 +326,13 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SwingLab uses the watch's motion sensors to feel your swing.";
 				INFOPLIST_KEY_WKApplication = YES;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.example.SwingLab;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.andreward35.swinglab;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SwingLab.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.andreward35.swinglab.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -358,13 +358,13 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "SwingLab runs a golf workout so it can keep reading your swing while your wrist is down.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SwingLab uses the watch's motion sensors to feel your swing.";
 				INFOPLIST_KEY_WKApplication = YES;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.example.SwingLab;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.andreward35.swinglab;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SwingLab.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.andreward35.swinglab.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;

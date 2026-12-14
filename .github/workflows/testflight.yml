@@ -1,0 +1,173 @@
+name: Send to TestFlight
+
+# Builds the app for real iPhones, signs it with the owner's Apple Developer account and uploads
+# it to TestFlight, Apple's app for installing test versions. Run it by hand from the Actions tab.
+# The owner's part of the setup is in Docs/testflight-setup.md.
+#
+# A push that changes this file on a claude/** branch only does the rehearsal: it builds for a
+# real iPhone without signing or uploading anything, and uses no secrets.
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/testflight.yml']
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "Rehearsal: build for a real iPhone, but do not sign or upload"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      REHEARSAL: ${{ github.event_name != 'workflow_dispatch' || inputs.rehearsal }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Check the Apple account details are set
+        if: env.REHEARSAL != 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_PRIVATE_KEY" ] || missing="$missing ASC_PRIVATE_KEY"
+          [ -n "$APPLE_TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "These repository secrets are not set:$missing. Add them under Settings > Secrets and variables > Actions. The steps are in Docs/testflight-setup.md." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          case "$ASC_PRIVATE_KEY" in
+            *"BEGIN PRIVATE KEY"*) ;;
+            *) echo "ASC_PRIVATE_KEY should hold the whole .p8 file, including its BEGIN and END lines." | tee -a "$GITHUB_STEP_SUMMARY"; exit 1 ;;
+          esac
+
+      - name: Choose a build number
+        run: |
+          # Apple wants every upload to have a higher build number than the last; the time does that.
+          echo "BUILD_NUMBER=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+
+      - name: Build for a real iPhone (rehearsal, no signing)
+        if: env.REHEARSAL == 'true'
+        run: |
+          status=0
+          xcodebuild archive -project SwingLab.xcodeproj -scheme SwingLab -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/SwingLab.xcarchive" \
+            -derivedDataPath build/dd CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO > archive.log 2>&1 || status=$?
+          echo "===== ERRORS ====="
+          grep -E "error:" archive.log | sort -u | head -200 || true
+          echo "===== WARNINGS ====="
+          grep -E "\.swift:[0-9]+:[0-9]+: warning:" archive.log | sed 's#.*/SwingLab/##' | sort -u | cut -c1-260 | head -100 || true
+          echo "===== RESULT ====="
+          grep -E "ARCHIVE (SUCCEEDED|FAILED)" archive.log || tail -40 archive.log
+          exit $status
+
+      - name: Build and sign for a real iPhone
+        if: env.REHEARSAL != 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEY_PATH"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          status=0
+          xcodebuild archive -project SwingLab.xcodeproj -scheme SwingLab -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/SwingLab.xcarchive" \
+            -derivedDataPath build/dd CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > archive.log 2>&1 || status=$?
+          echo "===== ERRORS ====="
+          grep -E "error:" archive.log | sort -u | head -200 || true
+          echo "===== RESULT ====="
+          grep -E "ARCHIVE (SUCCEEDED|FAILED)" archive.log || tail -60 archive.log
+          exit $status
+
+      - name: Check what was built
+        run: |
+          APP="$RUNNER_TEMP/SwingLab.xcarchive/Products/Applications/SwingLab.app"
+          WATCH="$APP/Watch/SwingLabWatch.app"
+          read_key() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Info.plist"; }
+          fail=0
+          echo "iPhone app:  $(read_key "$APP" CFBundleIdentifier)  version $(read_key "$APP" CFBundleShortVersionString) ($(read_key "$APP" CFBundleVersion))"
+          if [ -d "$WATCH" ]; then
+            echo "Watch app:   $(read_key "$WATCH" CFBundleIdentifier)  version $(read_key "$WATCH" CFBundleShortVersionString) ($(read_key "$WATCH" CFBundleVersion))"
+            [ "$(read_key "$WATCH" WKCompanionAppBundleIdentifier)" = "$(read_key "$APP" CFBundleIdentifier)" ] || { echo "CHECK FAILED: the watch app does not name the iPhone app as its companion"; fail=1; }
+            [ "$(read_key "$WATCH" CFBundleVersion)" = "$(read_key "$APP" CFBundleVersion)" ] || { echo "CHECK FAILED: the watch and iPhone apps have different build numbers"; fail=1; }
+          else
+            echo "CHECK FAILED: the watch app is not inside the iPhone app"; fail=1
+          fi
+          [ "$(read_key "$APP" CFBundleVersion)" = "$BUILD_NUMBER" ] || { echo "CHECK FAILED: the build number was not applied"; fail=1; }
+          read_key "$APP" NSCameraUsageDescription >/dev/null || { echo "CHECK FAILED: no camera explanation"; fail=1; }
+          read_key "$APP" NSMicrophoneUsageDescription >/dev/null || { echo "CHECK FAILED: no microphone explanation"; fail=1; }
+          [ -f "$APP/PrivacyInfo.xcprivacy" ] || { echo "CHECK FAILED: no privacy manifest in the iPhone app"; fail=1; }
+          [ -f "$APP/Assets.car" ] || { echo "CHECK FAILED: no app icon catalogue"; fail=1; }
+          echo "App size: $(du -sh "$APP" | cut -f1)"
+          if [ "$REHEARSAL" = "true" ] && [ $fail -eq 0 ]; then
+            echo "Rehearsal only: the app was built for a real iPhone. Nothing was signed or uploaded." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $fail
+
+      - name: Upload to TestFlight
+        if: env.REHEARSAL != 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          status=0
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/SwingLab.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > export.log 2>&1 || status=$?
+          echo "===== ERRORS ====="
+          grep -iE "error" export.log | sort -u | head -100 || true
+          echo "===== RESULT ====="
+          grep -E "EXPORT (SUCCEEDED|FAILED)|Upload succeeded|Uploaded" export.log || true
+          tail -30 export.log
+          if [ $status -eq 0 ]; then
+            echo "Build $BUILD_NUMBER was sent to Apple. It shows up in TestFlight once Apple has processed it, usually within half an hour." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The upload failed. The reason is in the log of the 'Upload to TestFlight' step." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $status
+
+      - name: Remove the upload key from the machine
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

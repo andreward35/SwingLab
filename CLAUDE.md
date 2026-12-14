@@ -18,6 +18,10 @@ feature list by version, and its Accuracy and Privacy sections.
   `.github/workflows/baseline.yml` republishes the numbers when `Tools/baseline/**` changes on a
   `claude/**` branch; it only re-tracks the clips (15 Mac-hours) when `Tools/baseline/run.env`
   has `TRACK=1`.
+- `.github/workflows/testflight.yml` ("Send to TestFlight") builds for real iPhones, signs with
+  the owner's Apple Developer account and uploads. It is run by hand. A push that changes that
+  file on a `claude/**` branch runs only its rehearsal (device build, no signing, no secrets).
+  The owner's steps are in `Docs/testflight-setup.md`.
 - Downloading Actions artifacts may be blocked; read results from logs (`gh run view --log`) and
   from the `ci-screenshots` and `ci-results` branches instead.
 - The Xcode project is hand-written and uses synchronized folders (objectVersion 77): new files
@@ -34,7 +38,8 @@ feature list by version, and its Accuracy and Privacy sections.
 Anything on a real iPhone, Apple Watch or phone video: camera and range mode, club tracking, ball
 tracer, 3D pose on real footage, voice and headphone coaching, microphone impact detection, sound
 removal from clips, file encryption, the watch link, the live network date check. The
-`invite.yml` job has never run.
+`invite.yml` job has never run. Signing and uploading to TestFlight have never run (no Apple
+Developer account yet); only the unsigned device build has.
 
 Body tracking and swing timing have been checked on real footage, but only on small broadcast
 clips of professionals. Not checked: amateur swings (so no fault has ever been seen on a real
@@ -61,6 +66,9 @@ swing that has it), phone-quality video, and the club-steepening limit.
 
 ## Secrets and public exposure
 
+- The TestFlight upload key lives only in the repo secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+  `ASC_PRIVATE_KEY` and `APPLE_TEAM_ID`, which the owner adds by hand. Never ask for it in chat.
+
 - This repository is public. Never commit swing videos of the owner here unless they say so; they
   asked for a private route (planned: a separate private repo `SwingLab-videos` where the analysis
   workflow runs).
@@ -77,8 +85,11 @@ swing that has it), phone-quality video, and the club-steepening limit.
    so it was designed from the icon's colours. The 3D body sheet, sequence image, voice-over
    and range-mode screens need video or a camera, so no screenshot of them exists. Nothing has
    been seen on a real phone.
+3a. Owner: enrol in the Apple Developer Program, then follow `Docs/testflight-setup.md`. The
+   first real "Send to TestFlight" run will need fixing; nothing past the device build is tested.
+   The app identifier is `com.andreward35.swinglab` (changeable until the first upload).
 4. Offered, not yet requested: burned-in overlay export, address guides in the live camera view,
-   stronger anti-tamper (DeviceCheck plus a small server, App Attest), TestFlight.
+   stronger anti-tamper (DeviceCheck plus a small server, App Attest).
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
 6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked; the
