@@ -84,7 +84,7 @@ jobs:
       - name: Build the tracking tool from the app's own source
         run: |
           xcrun swiftc -O -o /tmp/posedump \
-            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
+            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
             SwingLab/Analysis/PoseExtractor.swift SwingLab/Analysis/PersonPicker.swift \
             Tools/baseline/posedump/main.swift
 

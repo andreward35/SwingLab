@@ -335,15 +335,22 @@ struct SwingAnalyzer {
             // The downswing is several times quicker than the backswing. If it comes out slower,
             // the dip at impact was missed and this "top" is really the follow-through.
             let believable = T[impact] - T[top] < T[top] - takeawayTime
-            // A real swing carries on up into a follow-through; a tracking glitch or a waggle
-            // doesn't. Swings with one always beat those without; after that the fastest wins.
+            // Three things a real swing has that a tracking glitch, a waggle or a follow-through
+            // mistaken for a backswing usually lacks: it carries on up into a follow-through, the
+            // hands sat still at address before it, and they travelled a long way to the top.
+            // The candidate with the most of these wins; between equals, the fastest downswing.
+            // (Speed alone used to decide, and a tracking jump is the fastest thing in any clip.)
             var followsThrough = false
             var k = e
             while k < n, !isLow(k) {
                 if isHigh(k) { followsThrough = true; break }
                 k += 1
             }
-            let score = downPeak + (followsThrough ? 1e6 : 0)
+            let frameTime = n > 1 ? (T[n - 1] - T[0]) / Double(n - 1) : 0
+            let restedFirst = Double(mostNeighbours) * frameTime >= 0.15 * climb
+            let fullLength = dist(rest, topPoint) >= 1.2 * L
+            let signs = (followsThrough ? 1.0 : 0) + (restedFirst ? 1 : 0) + (fullLength ? 1 : 0)
+            let score = downPeak + 1e6 * signs
             if takeaway < top, top < impact, believable, score > bestScore {
                 bestScore = score
 
