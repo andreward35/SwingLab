@@ -146,10 +146,12 @@ swing that has it), phone-quality video, and the club-steepening limit.
    detector (`Tools/train`).
 5a. Range mode decides "that was a swing" in `SwingLab/Analysis/SwingSpotter.swift` (hands low,
    up, quickly down, up again). The real-swing check replays the reference swings filmed at
-   normal speed through it and fails if it would keep fewer whole swings; README has the
-   numbers. Never seen: a real range, an amateur's slower swing, waggles and walking about
-   with a club. On the first phone session, read "hands up without a swing" and "Missed the
-   start" in the Diagnostics text.
+   normal speed through it and fails if it would keep fewer whole swings; it also replays them
+   1.5 times slower (an amateur's pace) and at ten looks a second (a busy phone). README has
+   the numbers: fine to about twice as slow, weaker face-on under about twelve looks a second.
+   Never seen: a real range, a real amateur, waggles and walking about with a club. On the
+   first phone session, read "hands up without a swing", "Missed the start" and "body checked
+   N times a second" in the Diagnostics text.
 6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked;
    tighten the limits once phone footage shows how much less noisy it is. The golfer is now
    chosen by `SwingLab/Analysis/PersonPicker.swift` (the person who swings, not the biggest

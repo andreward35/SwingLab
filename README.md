@@ -300,8 +300,8 @@ camera feeds it: one person followed, about twenty pictures a second.
 | The whole swing would be kept | Before | Now |
 |---|---|---|
 | Down the line (310 swings) | 97.7% | 99.7% |
-| Face-on (246 swings) | 84.6% | 95.1% |
-| False alarms, both views | 33 | 7 |
+| Face-on (246 swings) | 84.6% | 94.7% |
+| False alarms, both views | 33 | 8 |
 
 - **What was wrong.** It waited for the hands to be seen back down at hip height within a third
   of a second. Near impact the hands as the tracker sees them often stay a little higher than
@@ -318,9 +318,41 @@ camera feeds it: one person followed, about twenty pictures a second.
 - **Every build checks it** (`Tools/baseline/check.py`): it fails if fewer than 98% of the
   down-the-line swings or 92% of the face-on ones would be kept.
 
-What this does not show: these are professionals on broadcast pictures. A practice swing counts
-as a swing, as it always did. Nothing here has seen a real range, a slow amateur swing, or what
-the hands of somebody walking about with a club do. The swings still missed are mostly clips
+### Slower swings and a slower phone
+
+Every reference swing is a professional's: about 1.1 seconds from takeaway to impact. An
+amateur's is often half as long again. And nobody knows yet how often a real phone manages to
+look at the picture while it is also recording (the app asks for twenty times a second). So
+what the live camera followed in each clip is replayed slowed down, and looked at less often,
+by blending the pictures either side of each moment.
+
+| The whole swing would be kept | Down the line | Face-on |
+|---|---|---|
+| As filmed, 20 looks a second | 99.7% | 93.5% |
+| Half as long again (1.5 times slower) | 99.0% | 91.9% |
+| Twice as long | 96.8% | 87.0% |
+| Three times as long (a slow-motion drill) | 73.9% | 68.7% |
+| As filmed, only 10 looks a second | 99.4% | 87.4% |
+
+- **Slower swings are fine** up to about twice as long. Past that the hands are "up" for longer
+  than the two seconds allowed before it is taken for a club resting on a shoulder, and the
+  2.5 seconds kept before the hands go up no longer reach back to the address position.
+- **A slower phone was a weakness, now smaller.** At ten looks a second a quick backswing shows
+  the hands up in only two pictures, and three were being asked for. The time is now counted
+  through to the first picture with the hands down again. Down the line at ten looks a second
+  went from 97.7% to 99.4%; face-on from 84.6% to 87.4%. The cost is one more face-on false
+  alarm at normal speed (the table further up).
+- **The clip that is kept measures the same as the whole clip.** Analysing only the seconds
+  range mode would keep, top and impact agree with the hand labels in 99.4% of the
+  down-the-line swings (99.7% on the whole clip) and tempo comes out the same.
+- **Every build checks the first, second and last rows** (the second and last by the same rule
+  as above: at least 97% down the line; 89% and 84% face-on).
+
+What this does not show: these are professionals on broadcast pictures, and a slowed-down
+professional is not an amateur: the positions are still a professional's. A practice swing counts
+as a swing, as it always did. Nothing here has seen a real range, or what
+the hands of somebody walking about with a club do. On the first phone session the Diagnostics
+text says how often the body was checked each second; under about twelve matters face-on. The swings still missed are mostly clips
 where the tracker loses the hands at the top for several pictures.
 
 ## A dress rehearsal for the owner's own videos

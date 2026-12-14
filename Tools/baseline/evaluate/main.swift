@@ -48,6 +48,59 @@ func unpack(_ row: [Int]) -> [String: JointPoint] {
     return joints
 }
 
+/// One person's joints over a clip (nil where nobody was followed), readable at any moment by
+/// blending the pictures either side. Lets a clip be replayed slower, or looked at less often.
+struct Followed {
+    var t: [Double]
+    var joints: [[String: JointPoint]?]
+    var step: Double                // seconds between the clip's pictures
+
+    func at(_ x: Double) -> [String: JointPoint]? {
+        guard !t.isEmpty, x >= t[0] - step / 2, x <= t[t.count - 1] + step / 2 else { return nil }
+        var lo = 0, hi = t.count - 1
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if t[mid] <= x { lo = mid } else { hi = mid }
+        }
+        if x <= t[lo] { return joints[lo] }
+        if x >= t[hi] { return joints[hi] }
+        let w = (x - t[lo]) / (t[hi] - t[lo])
+        guard t[hi] - t[lo] <= step * 2.5, let a = joints[lo], let b = joints[hi] else {
+            return w < 0.5 ? joints[lo] : joints[hi]
+        }
+        var out: [String: JointPoint] = [:]
+        for (name, p) in a {
+            if let q = b[name] {
+                out[name] = JointPoint(x: p.x + (q.x - p.x) * w, y: p.y + (q.y - p.y) * w, c: min(p.c, q.c))
+            } else if w < 0.5 {
+                out[name] = p
+            }
+        }
+        for (name, q) in b where a[name] == nil && w >= 0.5 { out[name] = q }
+        return out
+    }
+
+    /// The swings range mode would see if everything took `slower` times as long and the phone
+    /// looked `looks` times a second. Times are in the slowed clip's seconds.
+    func swings(slower: Double, looks: Double, changes: [Double]) -> [[Double]] {
+        var spotter = SwingSpotter()
+        var found: [[Double]] = []
+        var x = 0.0, next = 0
+        let end = (t.last ?? 0) * slower
+        while x <= end {
+            while next < changes.count, changes[next] * slower <= x {
+                if !spotter.sawImpact { spotter.reset() }
+                next += 1
+            }
+            let seen = spotter.sawImpact
+            _ = spotter.step(SwingSpotter.reading(at(x / slower)), t: x)
+            if !seen, case .hit(let swing) = spotter.phase { found.append([swing.firstHigh, swing.impact]) }
+            x += 1 / looks
+        }
+        return found
+    }
+}
+
 struct Row: Encodable {
     var id: Int
     var view: String
@@ -61,6 +114,8 @@ struct Row: Encodable {
     var labelTimes: [Double]    // the eight hand-labelled moments, in seconds
     var liveKept: Double?       // share of the golfer's frames in which the live camera's follower was on them
     var spotted: [[Double]]?    // swings range mode would have seen: [hands first up, hands back down] in seconds
+    var spottedSlower: [[Double]]?  // the same if the swing took half as long again (times in the slowed clip)
+    var spottedSparse: [[Double]]?  // the same if the phone only looked ten times a second
     var metrics: SwingMetrics
 }
 
@@ -76,6 +131,8 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     var frames: [PoseFrame] = []
     var liveKept: Double?
     var spotted: [[Double]]?
+    var spottedSlower: [[Double]]?
+    var spottedSparse: [[Double]]?
     if let times = dump.ct, let others = dump.o, times.count == others.count {
         var chosen: [Int: [Int]] = [:]
         for (i, row) in dump.p.enumerated() where i < dump.t.count { chosen[dump.t[i]] = row }
@@ -113,6 +170,27 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
             if !seen, case .hit(let swing) = spotter.phase { swings.append([swing.firstHigh, swing.impact]) }
         }
         spotted = swings
+        // Every reference swing is a professional's, and quick. An amateur's takes longer, and a
+        // busy phone looks less often than twenty times a second. So replay what the live camera
+        // followed two more ways: half as long again, and at ten looks a second.
+        if !label.slow {
+            var live = LiveFollower(), guide = SwingSpotter()
+            var joints: [[String: JointPoint]?] = []
+            var changes: [Double] = []
+            for frame in crowd {
+                let before = live.changes
+                let watched = live.follow(frame.bodies, t: frame.t, aspect: dump.aspect, midSwing: guide.midSwing)
+                if live.changes != before {
+                    changes.append(frame.t)
+                    if !guide.sawImpact { guide.reset() }
+                }
+                _ = guide.step(SwingSpotter.reading(watched), t: frame.t)
+                joints.append(watched)
+            }
+            let followed = Followed(t: crowd.map { $0.t }, joints: joints, step: 1 / dump.fps)
+            spottedSlower = followed.swings(slower: 1.5, looks: 20, changes: changes)
+            spottedSparse = followed.swings(slower: 1, looks: 10, changes: changes)
+        }
     } else {
         for (i, row) in dump.p.enumerated() where i < dump.t.count && row.count == Joint.allCases.count * 3 {
             frames.append(PoseFrame(t: Double(dump.t[i]) / 100000, joints: unpack(row)))
@@ -123,7 +201,8 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     let metrics = SwingAnalyzer(track: track, leftHanded: false, faceOn: label.view == "face-on").analyze()
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
-                  labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, spotted: spotted, metrics: metrics)
+                  labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, spotted: spotted, spottedSlower: spottedSlower, spottedSparse: spottedSparse,
+                  metrics: metrics)
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
         out += text + "\n"
     }

@@ -50,13 +50,17 @@ struct SwingSpotter {
     /// The tracker sometimes puts the wrists somewhere else for a picture or two, which looks
     /// like hands going up or coming down. Two things tell a swing from that. The hands were up
     /// for at least a moment before the drop (the professionals: a quarter of a second or more),
-    /// and not held there, as with a club resting on a shoulder ...
-    static let backswingAtLeast = 0.12
+    /// and not held there, as with a club resting on a shoulder ... The moment is counted from
+    /// the first picture with the hands up to the first with them down again, so a phone that
+    /// only manages ten pictures a second isn't asked for three of them where two will do.
+    static let backswingAtLeast = 0.16
     static let backswingAtMost = 2.0
     /// ... and within `followThroughWithin` of the drop they are seen up again for `finishHeld`
     /// in all (a follow-through).
     static let followThroughWithin = 0.8
     static let finishHeld = 0.1
+    /// One picture stands for no more time than this, however long the next one took to come.
+    static let longestLook = 0.1
     /// How long after impact the swing is handed over, so the clip holds the follow-through.
     static let afterImpact = 1.2
     /// How long the recording must already have been running when the hands first went up for
@@ -126,7 +130,7 @@ struct SwingSpotter {
             } else if high {
                 phase = .up(firstHigh: first, lastHigh: t)
             } else if let reading, reading.height < Self.droppedBelow {
-                if last - first < Self.backswingAtLeast {
+                if (last - first) + min(t - last, Self.longestLook) < Self.backswingAtLeast {
                     // Up for a moment and down again: a waggle, or the tracker slipping. Still
                     // standing at the ball, so the next time the hands go up can be a swing.
                     phase = .ready
@@ -143,7 +147,7 @@ struct SwingSpotter {
         case .down(let first, let at, var highFor, let last):
             // Time is counted picture by picture, so a wrist lost for a picture or two in the
             // blur after impact doesn't matter.
-            if high { highFor += min(t - last, 0.1) }
+            if high { highFor += min(t - last, Self.longestLook) }
             if highFor >= Self.finishHeld - 1e-9 {
                 phase = .hit(Swing(firstHigh: first, impact: at))
             } else if t - at > Self.followThroughWithin {

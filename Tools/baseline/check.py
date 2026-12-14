@@ -74,24 +74,32 @@ if live:
 # hands seen going up no later than the top, the address inside the 2.5 s kept before that, the
 # hands seen coming down within a quarter second before impact or up to a second after, and no
 # false alarm in the four seconds before, which would have ended the recording early.
-# view: caught at least %
-spot_limits = {"down-the-line": 98, "face-on": 92}
-for view, caught_min in spot_limits.items():
-    group = [r for r in rows if r["view"] == view and not r["slow"] and r.get("spotted") is not None]
-    if not group:
-        continue
-    caught = false_alarms = 0
-    for r in group:
-        address, top, impact = r["labelTimes"][0], r["labelTimes"][3], r["labelTimes"][5]
-        good = [s for s in r["spotted"]
-                if s[0] <= top + 0.1 and s[0] - 2.5 <= address and impact - 0.25 <= s[1] <= impact + 1.0]
-        others = [s for s in r["spotted"] if s not in good]
-        false_alarms += len(others)
-        if good and not any(address - 4 < s[1] < impact for s in others):
-            caught += 1
-    pct = 100 * caught / len(group)
-    print("range mode, %s: %d swings at normal speed, %d false alarms" % (view, len(group), false_alarms))
-    check(pct >= caught_min, "range mode would catch the whole swing in %.1f%% (needs %d%%)" % (pct, caught_min))
+# The same is asked of two harder replays, because every reference swing is a professional's and
+# the clips are looked at fifteen times a second: the swing taking half as long again (an
+# amateur's), and the phone only managing ten looks a second.
+# (what was replayed, key, how much slower): view: caught at least %
+spot_limits = [
+    ("at normal speed", "spotted", 1.0, {"down-the-line": 98, "face-on": 92}),
+    ("half as long again", "spottedSlower", 1.5, {"down-the-line": 97, "face-on": 89}),
+    ("seen ten times a second", "spottedSparse", 1.0, {"down-the-line": 97, "face-on": 84}),
+]
+for what, key, k, by_view in spot_limits:
+    for view, caught_min in by_view.items():
+        group = [r for r in rows if r["view"] == view and not r["slow"] and r.get(key) is not None]
+        if not group:
+            continue
+        caught = false_alarms = 0
+        for r in group:
+            address, top, impact = (k * r["labelTimes"][i] for i in (0, 3, 5))
+            good = [s for s in r[key]
+                    if s[0] <= top + 0.1 * k and s[0] - 2.5 <= address and impact - 0.25 * k <= s[1] <= impact + 1.0 * k]
+            others = [s for s in r[key] if s not in good]
+            false_alarms += len(others)
+            if good and not any(address - 4 < s[1] < impact for s in others):
+                caught += 1
+        pct = 100 * caught / len(group)
+        print("range mode, %s, %s: %d swings, %d false alarms" % (view, what, len(group), false_alarms))
+        check(pct >= caught_min, "range mode would catch the whole swing in %.1f%% (needs %d%%)" % (pct, caught_min))
 
 print("REAL-SWING CHECK: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

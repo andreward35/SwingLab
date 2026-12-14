@@ -749,6 +749,16 @@ do {
     let slip = run(seconds: 8) { t in abs(t - 1.0) < 0.01 ? 1.4 : swing(t, start: 4) }
     check(slip.swings.count == 1 && (slip.swings.first?.0.impact ?? 0) > 4.8,
           "spot: one picture with the wrists in the wrong place is not a swing, and the real one after it is still seen")
+    // A phone that only manages ten pictures a second sees a quick backswing's hands up twice.
+    let sparse = run(seconds: 6, rate: 10) { t in t < 2.35 ? -0.1 : (t < 2.55 ? 1.2 : (t < 2.65 ? 0 : 1.5)) }
+    check(sparse.swings.count == 1 && abs((sparse.swings.first?.0.impact ?? 0) - 2.6) < 0.01,
+          "spot: at ten pictures a second, two pictures with the hands up before they come down are enough")
+    let sparseSlip = run(seconds: 8, rate: 10) { t in abs(t - 1.0) < 0.01 ? 1.4 : swing(t, start: 4) }
+    check(sparseSlip.swings.count == 1 && (sparseSlip.swings.first?.0.impact ?? 0) > 4.8,
+          "spot: at ten pictures a second, one picture with the wrists in the wrong place is still not a swing")
+    let twoSlips = run(seconds: 8) { t in t > 0.99 && t < 1.11 ? 1.4 : swing(t, start: 4) }
+    check(twoSlips.swings.count == 1 && (twoSlips.swings.first?.0.impact ?? 0) > 4.8,
+          "spot: at twenty pictures a second, three in a row with the wrists in the wrong place are not a swing")
     let glitchAtTop = run(seconds: 6, rate: 30) { t in abs(t - 2.7) < 0.01 ? 0.1 : swing(t, start: 2) }
     check(glitchAtTop.swings.count == 1, "spot: wrists lost for a picture at the top still give one swing")
     let lowered = run(seconds: 8) { t in t < 2 ? -0.1 : (t < 3 ? 1.5 : max(-0.1, 1.5 - 1.6 * (t - 3))) }
