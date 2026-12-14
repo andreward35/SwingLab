@@ -42,8 +42,10 @@ feature list by version, and its Accuracy and Privacy sections.
 Anything on a real iPhone, Apple Watch or phone video: camera and range mode, club tracking, ball
 tracer, 3D pose on real footage, voice and headphone coaching, microphone impact detection, sound
 removal from clips, file encryption and backup exclusion (a simulator enforces neither), the
-"Your swings are locked" screen, the watch link, the live network date check. The
-`invite.yml` job has never run. Signing and uploading to TestFlight have never run (no Apple
+"Your swings are locked" screen, the watch link, the live network date check, range mode's
+recovery after a call or app switch, its setup guides (framing marks, phone-lean check) and the
+export of a clip with body lines. The `invite.yml` job has only ever run as far as reporting
+that its secret is missing. Signing and uploading to TestFlight have never run (no Apple
 Developer account yet); only the unsigned device build has.
 
 Body tracking and swing timing have been checked on real footage, but only on small broadcast
@@ -98,11 +100,15 @@ swing that has it), phone-quality video, and the club-steepening limit.
 3a. Owner: enrol in the Apple Developer Program, then follow `Docs/testflight-setup.md`. The
    first real "Send to TestFlight" run will need fixing; nothing past the device build is tested.
    The app identifier is `com.andreward35.swinglab` (changeable until the first upload).
-4. Offered, not yet requested: burned-in overlay export, address guides in the live camera view,
-   stronger anti-tamper (DeviceCheck plus a small server, App Attest).
+4. Offered, not yet requested: stronger anti-tamper (DeviceCheck plus a small server, App
+   Attest). Also offered after looking at GolfFix, not yet requested: start from "my miss is…"
+   (slice, hook, fat, thin), tempo in four parts with the pause at the top, and grading "over
+   the top" from the hand path.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
-6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked; the
-   tracker picks the tallest body in each frame (`PoseExtractor.bestBody`) and could follow the
-   same person instead; face-on detection is right on 89% of clips against 99% down the line;
-   tighten the limits once phone footage shows how much less noisy it is.
+6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked;
+   tighten the limits once phone footage shows how much less noisy it is. The golfer is now
+   chosen by `SwingLab/Analysis/PersonPicker.swift` (the person who swings, not the biggest
+   body), and the saved tracking keeps every person in each frame, so a better way of choosing
+   can be measured with `Tools/baseline/evaluate` without tracking the clips again. The live
+   camera view still shows the biggest body (`PoseExtractor.bestBody`).
