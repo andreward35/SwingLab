@@ -3,6 +3,8 @@ name: Reference swings
 # Measures a public research set of professional swings (GolfDB) with the app's own body tracking,
 # so the app's idea of "a good swing" rests on real swings rather than rules of thumb.
 # The clips are fetched for the run and thrown away; only numbers are published (ci-baseline branch).
+# Tracking takes about fifteen machine-hours, so it only happens when Tools/baseline/run.env says
+# TRACK=1. Otherwise the saved tracking is measured again with the current analysis (two minutes).
 
 on:
   push:
@@ -18,14 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
+      track: ${{ steps.plan.outputs.track }}
     steps:
       - uses: actions/checkout@v4
       - id: plan
         run: |
           source Tools/baseline/run.env
           echo "shards=$(python3 -c "import json; print(json.dumps(list(range($SHARDS))))")" >> "$GITHUB_OUTPUT"
+          echo "track=$TRACK" >> "$GITHUB_OUTPUT"
 
   fetch:
+    needs: plan
+    if: needs.plan.outputs.track == '1'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -48,6 +54,7 @@ jobs:
 
   track:
     needs: [plan, fetch]
+    if: needs.plan.outputs.track == '1'
     runs-on: macos-15
     timeout-minutes: 200
     strategy:
@@ -98,27 +105,41 @@ jobs:
           retention-days: 3
 
   publish:
-    needs: track
+    needs: [plan, track]
     if: always()
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           path: parts
+      - name: Gather the tracking (saved from earlier runs, plus anything tracked in this one)
+        run: |
+          mkdir -p results/poses results/sheets parts
+          if git clone -q --depth 1 -b ci-baseline "https://github.com/${GITHUB_REPOSITORY}.git" previous; then
+            tar -xzf previous/poses.tar.gz -C results
+            cp previous/sheets/*.jpg results/sheets/ 2>/dev/null || true
+          fi
+          for d in parts/*/; do
+            cp "$d"poses/*.json results/poses/ 2>/dev/null || true
+            cp "$d"sheets/*.jpg results/sheets/ 2>/dev/null || true
+          done
+          ls results/poses | wc -l
+      - name: Fetch the hand-marked moments for each clip
+        run: |
+          git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip -q install scipy
+          /tmp/venv/bin/python Tools/baseline/labels.py /tmp/golfdb/data/golfDB.mat results/labels.tsv
+          cp Tools/baseline/CREDITS.md results/README.md
       - name: Measure every tracked swing with the app's own analysis
         run: |
-          mkdir -p results/poses results/sheets
-          for d in parts/*/; do
-            cp -n "$d"poses/*.json results/poses/ 2>/dev/null || true
-            cp -n "$d"sheets/*.jpg results/sheets/ 2>/dev/null || true
-            cp "$d"labels.tsv /tmp/labels.tsv
-          done
           xcrun swiftc -O -o /tmp/evaluate \
-            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
+            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
             SwingLab/Analysis/SwingAnalyzer.swift Tools/baseline/evaluate/main.swift
-          /tmp/evaluate results/poses /tmp/labels.tsv results/metrics.jsonl
+          /tmp/evaluate results/poses results/labels.tsv results/metrics.jsonl
           python3 Tools/baseline/report.py results/metrics.jsonl | tee results/report.txt
           tar -czf results/poses.tar.gz -C results poses
           rm -rf results/poses
@@ -133,3 +154,5 @@ jobs:
           git add -A
           git -c user.name="SwingLab CI" -c user.email="ci@users.noreply.github.com" commit -qm "Reference swing measurements from run $GITHUB_RUN_NUMBER"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-baseline
+      - name: Real-swing check
+        run: python3 Tools/baseline/check.py results/metrics.jsonl

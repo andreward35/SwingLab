@@ -25,9 +25,22 @@ jobs:
             SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
             SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/SyntheticSwing.swift \
             SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift \
-            SwingLab/Models/Focus.swift SwingLab/Models/Session.swift SwingLab/Models/AccessRules.swift SwingLabWatch/WristSwingDetector.swift \
+            SwingLab/Models/Reference.swift SwingLab/Models/Focus.swift SwingLab/Models/Session.swift SwingLab/Models/AccessRules.swift SwingLabWatch/WristSwingDetector.swift \
             Tools/swifttest/main.swift
           /tmp/swingtests
+
+      - name: Real-swing check (the same analysis on a thousand professional swings tracked earlier)
+        if: always()
+        run: |
+          git clone -q --depth 1 -b ci-baseline "https://github.com/${GITHUB_REPOSITORY}.git" /tmp/refswings
+          tar -xzf /tmp/refswings/poses.tar.gz -C /tmp/refswings
+          xcrun swiftc -O -o /tmp/evaluate \
+            SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift \
+            SwingLab/Analysis/SwingAnalyzer.swift Tools/baseline/evaluate/main.swift
+          /tmp/evaluate /tmp/refswings/poses /tmp/refswings/labels.tsv /tmp/refswings/now.jsonl
+          python3 Tools/baseline/report.py /tmp/refswings/now.jsonl > /tmp/refswings/report.txt
+          sed -n 1,45p /tmp/refswings/report.txt
+          python3 Tools/baseline/check.py /tmp/refswings/now.jsonl
 
       - name: Build for the iOS simulator (no signing)
         if: always()

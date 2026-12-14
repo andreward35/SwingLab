@@ -8,9 +8,16 @@ feature list by version, and its Accuracy and Privacy sections.
 
 - Nobody has compiled this on a Mac yet. The owner works from a phone and a Windows PC, which
   cannot build iOS apps. GitHub Actions on macOS is the only compiler and test rig.
-- `.github/workflows/build.yml` runs on every push to `main`: Swift tests on simulated swings
-  (`Tools/swifttest/main.swift`), the Xcode build of both targets, a privacy check, then launches
-  each screen in a simulator and pushes screenshots to the `ci-screenshots` branch.
+- `.github/workflows/build.yml` runs on every push to `main` (and by hand on any branch): Swift
+  tests on simulated swings (`Tools/swifttest/main.swift`), the real-swing check (below), the
+  Xcode build of both targets, a privacy check, then launches each screen in a simulator and
+  pushes screenshots to the `ci-screenshots` branch.
+- Real-swing check: the app's body tracking was run once over 1,046 professional swings (GolfDB)
+  and saved as numbers on the `ci-baseline` branch. Each build measures that saved tracking again
+  with the current `SwingAnalyzer` and `Tools/baseline/check.py` fails it on a step backward.
+  `.github/workflows/baseline.yml` republishes the numbers when `Tools/baseline/**` changes on a
+  `claude/**` branch; it only re-tracks the clips (15 Mac-hours) when `Tools/baseline/run.env`
+  has `TRACK=1`.
 - Downloading Actions artifacts may be blocked; read results from logs (`gh run view --log`) and
   from the `ci-screenshots` and `ci-results` branches instead.
 - The Xcode project is hand-written and uses synchronized folders (objectVersion 77): new files
@@ -18,13 +25,20 @@ feature list by version, and its Accuracy and Privacy sections.
 - Pure logic lives in `SwingLab/Models` and `SwingLab/Analysis` and is compiled into the test tool
   by the file list in `build.yml`. Add new pure files to that list and add tests for them.
 - A check only counts once the cloud build has run it. Say plainly what was and wasn't verified.
+- `Docs/swing-knowledge.md` is the working knowledge of what makes a good swing and what ruins
+  it, with the professionals' measured ranges. Read it before changing feedback wording or limits.
+  The limits themselves live in one place, `SwingLab/Models/Reference.swift`.
 
 ## Not verified anywhere yet
 
-Anything on a real iPhone, Apple Watch or real video: camera and range mode, club tracking, ball
+Anything on a real iPhone, Apple Watch or phone video: camera and range mode, club tracking, ball
 tracer, 3D pose on real footage, voice and headphone coaching, microphone impact detection, sound
 removal from clips, file encryption, the watch link, the live network date check. The
 `invite.yml` job has never run.
+
+Body tracking and swing timing have been checked on real footage, but only on small broadcast
+clips of professionals. Not checked: amateur swings (so no fault has ever been seen on a real
+swing that has it), phone-quality video, and the club-steepening limit.
 
 ## Decisions the owner has made
 
@@ -39,6 +53,9 @@ removal from clips, file encryption, the watch link, the live network date check
   owner accepts the App Store review risk of this model.
 - App icon: "Posture" in the "Night" colourway (`Design/AppIcon.svg`). The owner leans to the dark
   app style; a light theme stays available through the theme switch.
+- GolfDB is fine to use for testing and for setting limits. It is licensed for non-commercial use
+  (CC BY-NC 4.0); revisit if the app ever charges money. Its video is never stored in this
+  repository, only numbers derived from it, with credit (`Tools/baseline/CREDITS.md`).
 - Explain things to the owner in plain language; they are not a programmer.
 
 ## Secrets and public exposure
@@ -59,3 +76,7 @@ removal from clips, file encryption, the watch link, the live network date check
    stronger anti-tamper (DeviceCheck plus a small server, App Attest), TestFlight.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
+6. Reference swings, still to do: the 354 clips filmed from other angles were not tracked; the
+   tracker picks the tallest body in each frame (`PoseExtractor.bestBody`) and could follow the
+   same person instead; face-on detection is right on 89% of clips against 99% down the line;
+   tighten the limits once phone footage shows how much less noisy it is.

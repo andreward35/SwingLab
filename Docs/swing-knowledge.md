@@ -91,6 +91,7 @@ SwingLab measures it.
 | **Early extension** | Hips move toward the ball in the downswing; the body stands up | Blocks, hooks, thin shots; arms get trapped | Yes, down the line: hips toward ball |
 | **Loss of posture** | Forward bend is lost before impact | Thin and topped shots, inconsistent contact | Yes, down the line: posture change |
 | **Head lifting** | Head rises before impact ("looking up") | Thin and topped shots | Yes, down the line: head rise |
+| **Dipping** | Head drops a long way in the downswing | Fat shots (ground first) | Yes, down the line: head rise, when far below the professional range |
 | **Sway** | Hips slide away from the target going back instead of turning | Fat and thin shots; hard to get back to the ball | Yes, face-on: sway |
 | **Hanging back** | Weight stays on the trail foot at impact | Fat shots, weak high shots | Yes, face-on: hip shift at impact |
 | **Head sliding forward** | Head moves toward the target ahead of the ball | Steep, glancing contact | Yes, face-on: head shift at impact |
@@ -107,18 +108,92 @@ struck, and the ball's flight. Those need the golfer's own eyes or a launch moni
 
 ## What the professionals actually measure
 
-*Measured.* Filled in from the GolfDB run; see the tables in the next section of this file once
-the run is complete.
+*Measured.* SwingLab's own tracking and analysis, run on 1,046 GolfDB swings (585 down the line,
+461 face-on). Percentages are of torso length (shoulders to hips), which is how the app sizes
+every movement so that distance from the camera doesn't matter. "Nearly all" means 19 in 20.
+
+### Both camera angles
+
+| Measurement | Middle professional | Nearly all are between | SwingLab says "watch" | SwingLab says "fault" |
+|---|---|---|---|---|
+| Tempo (backswing time ÷ downswing time) | 3.3 | 2.4 and 5.3 | under 2.4 or over 5.5 | never |
+| Head travel, address to impact | 21% | 9% and 35% | over 38% | over 47% |
+
+In real time the whole swing, takeaway to impact, takes the middle half of professionals 1.0 to
+1.3 seconds, and the downswing 0.2 to 0.3 seconds.
+
+### Down the line
+
+| Measurement | Middle professional | Nearly all are between | "Watch" | "Fault" |
+|---|---|---|---|---|
+| Forward bend at address | 29° | 20° and 38° | under 20° or over 42° | never |
+| Forward bend at impact minus address | −3° | −11° and +6° | below −11° | below −16° |
+| Hips toward the ball by impact | +1% | −11% and +14% | over 12% | over 20% |
+| Head higher (+) or lower (−) at impact | −16% | −32% and +1% | over +5%, or below −36% | over +12% |
+
+Forward bend depends on the club: about 28° with a driver and 34° with an iron.
+
+### Face-on
+
+| Measurement | Middle professional | Nearly all are between | "Watch" | "Fault" |
+|---|---|---|---|---|
+| Hips sliding away from the target by the top (sway) | 6% | −7% and +19% | over 18% | over 28% |
+| Hips toward the target at impact | 15% | 0% and 26% | under 0% | never |
+| Head toward the target at impact | −10% | −31% and +14% | over 15% | never |
+| Upper body leaning away from the target at impact | 16° | 7° and 23° | not judged | not judged |
+| Stance width ÷ shoulder width | 1.6 (driver), 1.3 (iron) | 1.2 and 2.0 | not judged | not judged |
+
+### What these numbers taught us
+
+1. **A professional's head does not stay still. It sinks.** By impact the middle professional's
+   head is 16% of a torso length lower than at address, and only 1 in 20 finishes higher than
+   they started. The app used to count all head movement as bad and so criticised three in four
+   tour players. It now flags a head that *rises*, or that travels unusually far.
+2. **"3 to 1" tempo is a centre, not a rule.** Professionals range from about 2.4 to 5.3. What
+   they share is repeatability: the same player's tempo varies about a third as much from swing
+   to swing as tempo varies between players.
+3. **Good players lose a little posture.** The middle professional is 3° more upright at impact
+   than at address. Losing more than about 11° is rare.
+4. **Hips barely move toward the ball.** The middle professional's hips are within 1% of where
+   they started. That makes early extension one of the clearest differences to look for.
+5. **Good players do shift a little off the ball, then well past it.** Hips drift about 6% away
+   from the target going back, and are 15% toward the target by impact. Almost none are behind
+   their starting point at impact.
+6. **The head stays back.** Face-on, the middle professional's head is 10% *behind* where it
+   started at impact.
+7. **One camera cannot judge a straight lead arm.** The lead arm at the top measures 129° on the
+   middle professional (180° would be straight), because an arm pointing toward or away from the
+   lens looks bent. The app measures it but no longer criticises it.
+
+### How far to trust one swing's numbers
+
+- **Finding the swing.** Down the line the app finds the swing and agrees with the hand-marked
+  top and impact on 99% of clips. Face-on it is 89%; most misses are clips where the tracker
+  loses a wrist in these small pictures.
+- **Tempo** on one swing differs from the hand-marked value by about 14% for the middle swing.
+  Two people marking the same swing differ by about 7%, so some of that is the marking. Read
+  tempo to the nearest half (3.0, 3.5, 4.0), and trust a session's middle value over one swing.
+- **Positions.** The same professional's readings vary swing to swing by about 2° for forward
+  bend, 2.5° for posture change and 4% for hips and head. Differences smaller than that between
+  two swings are noise.
 
 ## Where the numbers come from
 
 - **GolfDB** (McNally et al., 2019): 1,400 swings by tour professionals taken from broadcast and
   coaching video, each with eight moments marked by hand (address, toe-up, mid-backswing, top,
   mid-downswing, impact, mid-follow-through, finish). Licensed CC BY-NC 4.0, which allows
-  non-commercial use with credit. None of its clips or labels are stored in this repository; the
-  `Reference swings` workflow fetches them for a run and keeps only measurements.
+  non-commercial use with credit. No video is stored in this repository. The `Reference swings`
+  workflow fetches the clips for a run and keeps only numbers (joint positions, the hand-marked
+  moments and the app's measurements) on the `ci-baseline` branch, with credit.
+- **Where the limits live in the code:** `SwingLab/Models/Reference.swift`. Every screen and the
+  voice read from it. `Tools/baseline/check.py` fails the cloud build if a change makes the app
+  find fewer of these swings, time them worse, or criticise professionals more often.
 - The clips are small (160 pixels square) and come from many camera positions. Phone footage is
-  far sharper, so tracking noise in these numbers is an upper limit, not a prediction.
+  far sharper, so tracking noise in these numbers is an upper limit, not a prediction. It also
+  means the "watch" and "fault" limits are on the lenient side and may be tightened once real
+  phone footage exists.
+- Club tracking was not run on these clips, so the over-the-top (club steepening) limit is still
+  a rule of thumb.
 - Every swing in the set is a good swing. The data shows where good players sit; it cannot show
   how a fault looks on an amateur. The fault thresholds are therefore set from the outside edge of
   the professional range, and remain unverified on amateur swings until real footage exists.

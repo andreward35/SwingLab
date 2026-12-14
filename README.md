@@ -100,29 +100,47 @@ filter (arXiv 2012.09393).
   stay awake, so it asks for Health access. If you change the iPhone app's bundle identifier
   for signing, change the watch target's identifier and its "companion app" setting to match.
 
-## How accurate is it (simulation results)
+## How accurate is it
 
-Every push to GitHub runs the app's real analysis code (`SwingAnalyzer.swift`) on simulated
-swings with known timings (`Tools/swifttest`). These are invented motions, not real video,
-so they show the logic is sound, not how it performs on your swing.
+Every push to GitHub runs the app's real analysis code (`SwingAnalyzer.swift`) through two checks.
+
+**On real professional swings.** The app's own body tracking was run once over 1,046 swings by
+tour professionals from GolfDB, a public research set in which people marked the key moments of
+every swing by hand. The tracking is saved as numbers (no video), and each build measures it
+again with the current analysis (`Tools/baseline`). On those swings:
+
+- Down the line, the app finds the swing and agrees with the hand-marked top and impact on 99%
+  of clips. Face-on it is 89%.
+- Tempo on a single swing differs from the hand-marked value by about 14% for the middle swing,
+  leaning less than 5% either way overall. Two people marking the same swing differ by about 7%. Treat
+  differences smaller than about 0.5 between two swings as noise.
+- The limits for "watch" and "fault" are set from what those professionals measure
+  (`SwingLab/Models/Reference.swift`, explained in `Docs/swing-knowledge.md`). About 3 in 10
+  professionals still get one "watch" remark and about 1 in 25 a "fault".
+- What this does not show: these clips are small broadcast pictures of good swings. Nothing has
+  been checked on phone video or on amateur faults yet.
+
+**On simulated swings** with known timings (`Tools/swifttest`): invented motions that show the
+logic is sound in situations the professional clips don't cover.
 
 - Takeaway, top and impact are found in every simulated clip: 30, 60 and 120 fps, with a
   waggle, with a practice swing first, in 8× slow motion, and with 30% of wrist detections missing.
-- **Tempo at 60 fps is within about 2% on average**, with individual swings off by up to
-  about 10% when tracking jitter is heavy. At 30 fps it reads about 7% low. Treat differences
-  smaller than about 0.2 as noise.
+- Tempo is within about 3% on average at every frame rate.
 - Early extension, loss of posture, sway and the left-handed direction flip all read the
   values the simulation put in.
-- Bugs this found and fixed: takeaway detection broke under tracking jitter (tempo could read
-  double), a practice swing before the real one corrupted the timing, tempo read 8–15% low
-  because the top of the backswing was located early, and club tracking locked on to any
-  steady background motion as strong as the club.
+
+Bugs these checks found and fixed: takeaway detection broke under tracking jitter, a practice
+swing before the real one corrupted the timing, the top of the backswing was located early, club
+tracking locked on to steady background motion, 30 fps downswings were smoothed away, a person
+walking behind the golfer was mistaken for a swing, one misplaced wrist hid the swing, the
+follow-through was mistaken for the backswing, and the start of the backswing read about a fifth
+of a second late from behind.
 
 The same cloud run launches the app in an iPhone simulator with simulated swings loaded and
 saves screenshots to the `ci-screenshots` branch.
 
-Not covered: the camera and range mode, video decoding, club tracking on real footage, the
-ball tracer and the 3D view. Those need a real phone and real video.
+Not covered: the camera and range mode, video decoding on a phone, club tracking on real
+footage, the ball tracer and the 3D view. Those need a real phone and real video.
 
 ## Build it
 
@@ -162,8 +180,9 @@ up to shoulder height, back down through the address position (impact). Then:
 | Hips toward ball | sideways hip travel address→impact, % of torso length |
 | Head movement | head travel from address, % of torso length |
 
-Limits worth knowing: this is a 2D estimate from one camera, the thresholds in `findings(for:)`
-are rules of thumb you can edit, and it tracks your body, not the club or ball. Slow-motion
+Limits worth knowing: this is a 2D estimate from one camera, the limits for "watch" and "fault"
+come from professional swings (`Models/Reference.swift`) and have not been checked on amateur
+faults, and it tracks your body, not the club or ball. Slow-motion
 clips stretch the seconds shown but leave the tempo ratio intact, as long as the whole swing
 is inside the slowed section.
 
@@ -184,6 +203,21 @@ is inside the slowed section.
   range mode, every swing gets a spoken verdict and one pointer for the next swing, heard only by
   you. It follows measuring, so it arrives a few seconds after the swing. Without headphones the
   "Speak results" setting applies.
+
+## Version 7: limits taken from professional swings
+
+- **The app's idea of "good" now comes from real swings.** Its tracking was run over about a
+  thousand swings by tour professionals, and every "watch" and "fault" limit was reset to what
+  they actually measure. Before this, the app criticised 96% of those professionals.
+- **Head movement is judged differently.** A professional's head sinks a little on the way down,
+  so sinking is no longer a fault. A head that rises is, and so is one that travels very far.
+- **Tempo has a wider "fine" range** (2.4 to 5.5), because that is where tour players sit. Your
+  own swing-to-swing repeatability is what the session summary and "your usual" look at.
+- **Swing detection holds up on real footage:** 30 fps clips, a person walking behind you, a
+  misplaced wrist and a late-read backswing start were all fixed against the professional clips.
+- **Every change is now tested on those swings** by the cloud build, not only on simulated ones.
+- `Docs/swing-knowledge.md` explains what makes a good swing, what ruins it, which of those the
+  app can see, and the professionals' numbers.
 
 ## Privacy
 
