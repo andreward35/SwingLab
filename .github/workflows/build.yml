@@ -119,7 +119,7 @@ jobs:
           for d in "$DATA/Library/Application Support/SwingData" "$DATA/Documents/Videos"; do
             if [ -d "$d" ]; then
               echo "${d#$DATA/}: $(ls "$d" | wc -l | tr -d ' ') items"
-              xattr "$d" | grep -i backup || echo "  no backup-exclusion mark on this folder"
+              xattr "$d" | grep -qi backup_exclude && echo "  marked: left out of backups" || { echo "  NOT marked as left out of backups"; fail=1; }
             else
               echo "MISSING: ${d#$DATA/}"; fail=1
             fi
