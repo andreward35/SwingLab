@@ -212,5 +212,52 @@ if sessions:
     check(share(tempo) <= 8, "%.0f%% lead with tempo (limit 8%%)" % share(tempo))
     check(share(told) <= 25, "%.0f%% are told of a tendency and nothing worse (limit 25%%)" % share(told))
 
+# How much range mode talks. The same sessions are replayed through SessionScript, which is
+# what range mode itself calls after every swing. These are good swings, so the quiet voice (the
+# default) must stay mostly silent, and no line may grow long. The limits sit a little above
+# what was measured when they were set, so a change that makes sessions chattier fails here.
+try:
+    talk = {t["name"]: t for t in json.load(open(sys.argv[1] + ".talk"))}
+except FileNotFoundError:
+    talk = {}
+if talk:
+    print("talk: what is said aloud over the professionals' sessions")
+    #         setting            most swings spoken after (%), longest line (words)
+    limits = {"quietFirst":      (18, 9),
+              "quietReturning":  (18, 9),
+              "quietOnTempo":    (16, 9),
+              "everySwing":      (100, 14),
+              "headphones":      (100, 22)}
+    for name, (most, longest) in limits.items():
+        t = talk.get(name)
+        if not t or not t["swings"]:
+            check(False, "no talk measured for " + name)
+            continue
+        spoken = 100 * t["spokenTo"] / t["swings"]
+        print("  %-15s spoken after %3d of %d swings (%.0f%%), %.1f words a swing, longest line %d words"
+              % (name, t["spokenTo"], t["swings"], spoken, t["words"] / t["swings"], t["longest"]))
+        check(spoken <= most, "%s: spoken after %.0f%% of professional swings (limit %d%%)" % (name, spoken, most))
+        check(t["longest"] <= longest, "%s: longest line %d words (limit %d)" % (name, t["longest"], longest))
+
+# The run-through the owner reads (Docs/session-script.md) must be what the app does now.
+# After a change to what the app says, copy the fresh one over it, read it, and commit it.
+# Only a Linux run fails on a difference: whether a Mac prints every number the same way has
+# never been seen, so there it is reported and left.
+import os, platform
+written, kept = sys.argv[1] + ".script.md", "Docs/session-script.md"
+if os.path.exists(written):
+    fresh = open(written).read().splitlines()
+    saved = open(kept).read().splitlines() if os.path.exists(kept) else []
+    differing = [(i + 1, a, b) for i, (a, b) in enumerate(zip(fresh, saved)) if a != b]
+    same = not differing and len(fresh) == len(saved)
+    if not same:
+        print("session run-through differs from %s (%d lines now, %d kept)" % (kept, len(fresh), len(saved)))
+        for number, now, before in differing[:8]:
+            print("  line %d now:  %s\n  line %d kept: %s" % (number, now[:200], number, before[:200]))
+    if platform.system() == "Linux":
+        check(same, "the session run-through matches %s (copy %s over it once it has been read)" % (kept, written))
+    else:
+        print("session run-through %s %s (not held to it on this system)" % ("matches" if same else "differs from", kept))
+
 print("REAL-SWING CHECK: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

@@ -71,6 +71,13 @@ enum Reference {
     /// professionals' range is shown, never made the thing to work on.
     static let tempoSteadyWithin = 0.18
 
+    /// One swing's tempo is "off your usual rhythm" only when it differs from the golfer's own
+    /// usual by more than this share. Measured on the professionals' own sets of clips, down
+    /// the line: 16% of single swings read more than 18% from the player's middle value, and 8%
+    /// more than 25%, much of it the reading and not the swing. So the session's steadiness
+    /// limit is too tight for one swing; this one is said about one swing in twelve of theirs.
+    static let tempoOffUsual = 0.25
+
     // MARK: Both camera angles
 
     /// Backswing time divided by downswing time. Professionals: middle 3.3, nearly all 2.4 to 5.5.

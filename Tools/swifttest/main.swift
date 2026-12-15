@@ -474,7 +474,7 @@ do {
     // Tempo is judged against the golfer's own 2.5 : 1, not against 3 : 1.
     check(abs((baseline.usualTempo ?? 0) - 2.5) < 0.01, "usual tempo should be 2.5")
     check(baseline.standing(.tempo, swing(hips: 3, tempo: 2.5)) != .worse, "their own usual tempo must not read as worse")
-    check(baseline.standing(.tempo, swing(hips: 3, tempo: 3.1)) == .worse, "0.6 away from their own tempo should read as worse")
+    check(baseline.standing(.tempo, swing(hips: 3, tempo: 3.3)) == .worse, "0.8 away from their own tempo should read as worse")
     // Too little history: no baseline, so no comparison is shown.
     let thin = PersonalBaseline.make(from: Array(history.prefix(4)))
     check(thin.areas.isEmpty && thin.standing(.earlyExtension, swing(hips: 6)) == nil, "fewer than five swings gives no baseline")
@@ -521,17 +521,50 @@ do {
     check(Coaching.line(for: swing(hips: 3, struck: false), focus: .earlyExtension).hasPrefix("Practice swing."), "practice swings are named")
     // Tempo: never "slower" or "quicker" against the professionals, only the golfer's own usual.
     let quickTempo = Coaching.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo)
-    let offOwn = Coaching.line(for: swing(hips: 3, tempo: 3.1), focus: .tempo, baseline: baseline)
+    let offOwn = Coaching.line(for: swing(hips: 3, tempo: 3.3), focus: .tempo, baseline: baseline)
     let onOwn = Coaching.line(for: swing(hips: 3, tempo: 2.5), focus: .tempo, baseline: baseline)
     print("headphones, quick tempo:  \(quickTempo)")
     print("headphones, off own beat: \(offOwn)")
-    check(quickTempo == "Tempo 2.0 to 1." && !quickTempo.lowercased().contains("slow"), "a quick backswing is told its number and nothing to fix (\(quickTempo))")
-    check(offOwn == "Tempo 3.1 to 1. Off your usual rhythm. Next swing, the same beat as your usual.", "a tempo off the golfer's own usual says so (\(offOwn))")
+    check(quickTempo == "Tempo 2.0 to 1. Everything else looks good." && !quickTempo.lowercased().contains("slow"), "a quick backswing is told its number and nothing to fix (\(quickTempo))")
+    check(offOwn == "Tempo 3.3 to 1. Off your usual rhythm. Next swing, the same beat as your usual.", "a tempo off the golfer's own usual says so (\(offOwn))")
     check(onOwn == "Tempo 2.5 to 1. Your usual rhythm. Same again.", "their own usual tempo, quick for a tour player, is confirmed (\(onOwn))")
     check(VoiceMode.whenOff.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo) == nil && VoiceMode.whenOff.line(for: swing(hips: 3, tempo: 2.5), focus: .tempo, baseline: baseline) == nil,
           "the quiet voice says nothing about a tempo that is quick for a tour player or the golfer's usual")
-    check(VoiceMode.whenOff.line(for: swing(hips: 3, tempo: 3.1), focus: .tempo, baseline: baseline) == "Tempo off your usual rhythm. 3.1 to 1.", "the quiet voice speaks up for a tempo off the golfer's own usual")
-    check(baseline.phrase(.tempo, swing(hips: 3, tempo: 3.1)) == "Off your usual rhythm" && baseline.phrase(.tempo, swing(hips: 3, tempo: 2.5)) == "Your usual rhythm", "tempo has no better or worse, only the golfer's usual rhythm")
+    check(VoiceMode.whenOff.line(for: swing(hips: 3, tempo: 3.3), focus: .tempo, baseline: baseline) == "Tempo off your usual rhythm. 3.3 to 1.", "the quiet voice speaks up for a tempo off the golfer's own usual")
+    check(baseline.phrase(.tempo, swing(hips: 3, tempo: 3.3)) == "Off your usual rhythm" && baseline.phrase(.tempo, swing(hips: 3, tempo: 2.5)) == "Your usual rhythm", "tempo has no better or worse, only the golfer's usual rhythm")
+    // One reading of tempo is only good to about 15%, so "off your usual" needs a bigger gap.
+    check(baseline.standing(.tempo, swing(hips: 3, tempo: 3.0)) == .usual && baseline.standing(.tempo, swing(hips: 3, tempo: 2.0)) == .usual,
+          "a tempo within a quarter of the golfer's usual 2.5 is their usual rhythm")
+    check(baseline.standing(.tempo, swing(hips: 3, tempo: 3.3)) == .worse && baseline.standing(.tempo, swing(hips: 3, tempo: 1.8)) == .worse,
+          "a tempo more than a quarter from the golfer's usual, either way, is off their rhythm")
+    check(Coaching.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo) == "Tempo 2.0 to 1. Everything else looks good.", "with no usual yet, a tempo line says how the rest looked")
+
+    // What range mode shows and says, decided in one place (SessionScript).
+    let usual = PersonalBaseline.make(from: [23, 25, 24, 22, 26, 24, 23, 25].map { swing(hips: $0, tempo: 2.5) })
+    func call(_ m: SwingMetrics, _ choice: PracticeChoice, recent: [SwingMetrics] = [], voice: VoiceMode = .whenOff, coaching: Bool = false) -> SwingCall {
+        SessionScript.call(for: m, choice: choice, recent: recent.isEmpty ? [m] : recent, baseline: usual, voice: voice, coaching: coaching)
+    }
+    let offBeat = swing(hips: 3, tempo: 3.4)
+    // Automatic with nothing off lands on tempo. The golfer did not choose it, so the quiet voice stays quiet.
+    check(call(offBeat, .area(.auto)).focus == .tempo && call(offBeat, .area(.auto)).spoken == nil && call(offBeat, .area(.auto)).standing == "Off your usual rhythm",
+          "Automatic falling back to tempo shows it and says nothing")
+    check(call(offBeat, .area(.tempo)).spoken == "Tempo off your usual rhythm. 3.4 to 1.", "a golfer working on tempo hears when it is off their usual")
+    check(call(offBeat, .miss(.slice)).spoken == nil, "working on a miss with nothing off is silent too")
+    check(call(offBeat, .area(.tempo), voice: .always).spoken == "Tempo off your usual rhythm. 3.4 to 1.", "the every-swing voice says the same about an off-rhythm swing")
+    check(call(offBeat, .area(.auto), voice: .never, coaching: true).spoken?.hasPrefix("Tempo 3.4 to 1. Off your usual rhythm.") == true, "headphone coaching speaks whatever the Voice setting")
+    let hipsOff = call(swing(hips: 24), .area(.auto))
+    check(hipsOff.focus == .earlyExtension && hipsOff.title == "Hips moved toward the ball" && hipsOff.value == "24%" && hipsOff.standing == "About your usual"
+          && hipsOff.spoken == "Hips moved toward the ball. 24 percent.", "an off swing: the line on the screen and one short spoken line")
+    check(call(SwingMetrics(), .area(.auto)).title == "No full swing found" && call(SwingMetrics(), .area(.auto)).spoken == nil, "no swing found is shown and not spoken")
+    // A whole session: the usual is fixed when it starts, and Automatic follows what keeps being off.
+    let played = SessionScript.play(swings: [3, 24, 25, 4, 23].map { swing(hips: $0) }, choice: .area(.auto), voice: .whenOff, coaching: false)
+    check(played.calls.map { $0.spoken == nil } == [true, false, false, true, false], "the quiet voice speaks after the off swings only")
+    check(played.calls.allSatisfy { $0.standing == nil } && played.summary.mainFault?.area == .earlyExtension && played.spokenSummary.hasPrefix("Session over. 5 swings."),
+          "a first session has no usual to compare with, and ends with its summary")
+    var talk = SessionScript.Talk()
+    talk.add(played.calls)
+    check(talk.swings == 5 && talk.spokenTo == 3 && talk.longest == 7 && talk.words == 21, "how much was talk is counted (\(talk.spokenTo) lines, \(talk.words) words)")
+
     // No cue names a body part to hold or move, and none says how fast to swing.
     for area in FocusArea.measured {
         let cue = (Coaching.cue(area, swing(hips: 24, tempo: 2.0)) ?? "").lowercased()

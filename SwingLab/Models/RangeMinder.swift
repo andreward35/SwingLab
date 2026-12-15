@@ -24,7 +24,7 @@ struct RangeMinder {
         var busy = false
     }
 
-    enum Problem: String {
+    enum Problem: String, CaseIterable {
         case cutOff, tooFar, tooClose, offCentre, moving, leaning
 
         var spoken: String {

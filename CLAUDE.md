@@ -18,6 +18,11 @@ feature list by version, and its Accuracy and Privacy sections.
 - `Tools/checks.sh` holds those checks and the one list of pure files, and both workflows call
   it. It also runs in any Linux Swift container (`REFSWINGS=<folder with poses/ and labels.tsv>`
   skips the download).
+- `Docs/session-script.md` is what range mode shows and says over six sessions, written by the
+  real-swing check from `SwingLab/Models/SessionScript.swift` (the one place range mode asks).
+  The Linux check fails if the page it writes differs from that copy, and if the quiet voice
+  speaks after more of the professionals' swings than its limit. After changing any wording,
+  copy `$CHECKS_TMP/now.jsonl.script.md` over it, read it, and commit it.
 - `.github/workflows/build.yml` runs on every push to `main` (and by hand on any branch): Swift
   tests on simulated swings (`Tools/swifttest/main.swift`), the real-swing check (below), the
   Xcode build of both targets, a privacy check, then launches each screen in a simulator and
@@ -100,6 +105,7 @@ never been run on mirrored video.
   Options that rarely change live in the Settings sheet (gear on the home screen).
 - Sessions must be as non-disruptive as possible: quiet one-line results, voice only when
   something is off, spoken coaching every swing when headphones are connected, summary at the end.
+  The quiet voice says nothing about tempo unless tempo is what the golfer chose to work on.
 - The session summary judges the session's middle swing by tighter limits than one swing
   ("Session limits" in `Reference.swift`): a "tendency", never a fault, only with five or more
   measured swings, only in the summary. The real-swing check runs the summary on each

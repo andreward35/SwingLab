@@ -1133,11 +1133,16 @@ struct RangeModeView: View {
         // Work out the focus area (for Automatic: the most common fault in the last ten swings) and say the result.
         let recent = history.prefix(10).compactMap { $0.metrics }
         let choice = PracticeChoice(raw: focusRaw)
-        if let m = swing.metrics, m.tempoRatio != nil {
-            // Working on a miss: lead with whichever of its usual causes showed on this swing.
-            let lead = choice.lead(for: m, recent: recent)
-            cardFocus = lead.area
-            cardNote = lead.note
+        headphones = Speaker.headphonesConnected
+        let coaching = headphoneCoach && headphones
+        if let m = swing.metrics {
+            // One place decides what is shown and said, so the written run-through of a
+            // session (Docs/session-script.md) is what the app does.
+            let call = SessionScript.call(for: m, choice: choice, recent: recent, baseline: baseline,
+                                          voice: voice, coaching: coaching)
+            cardFocus = call.focus
+            cardNote = call.note
+            if let line = call.spoken { speaker.say(line) }
         } else {
             if case .area(let chosen) = choice {
                 cardFocus = chosen.resolved(recent: recent)
@@ -1145,19 +1150,11 @@ struct RangeModeView: View {
                 cardFocus = FocusArea.mostCommonFault(in: recent)
             }
             cardNote = nil
-        }
-        headphones = Speaker.headphonesConnected
-        let coaching = headphoneCoach && headphones
-        if let m = swing.metrics {
-            if coaching {
-                speaker.say(Coaching.line(for: m, focus: cardFocus, baseline: baseline))
-            } else if let line = voice.line(for: m, focus: cardFocus, baseline: baseline) {
-                speaker.say(line)
+            if coaching || voice != .never, swing.poseData == nil, !saidLimit {
+                // Said once a session, not after every swing.
+                saidLimit = true
+                speaker.say("Saved for replay. Free analyses are used up this month.")
             }
-        } else if coaching || voice != .never, swing.poseData == nil, !saidLimit {
-            // Said once a session, not after every swing.
-            saidLimit = true
-            speaker.say("Saved for replay. Free analyses are used up this month.")
         }
         // Send the verdict to the Apple Watch, if one is listening.
         if let m = swing.metrics {

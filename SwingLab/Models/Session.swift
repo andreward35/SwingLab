@@ -194,7 +194,13 @@ struct PersonalBaseline {
     }
 
     /// Whether an amount off is better than, about the same as, or worse than this golfer's usual.
+    /// Tempo is only ever "usual" or "worse" (off the golfer's rhythm), and only when it differs
+    /// from their usual by more than one reading can be trusted to (`Reference.tempoOffUsual`).
     func standing(_ area: FocusArea, amountOff off: Double) -> Standing? {
+        if area == .tempo {
+            guard let usualTempo, usualTempo > 0 else { return nil }
+            return off / usualTempo > Reference.tempoOffUsual ? .worse : .usual
+        }
         guard let a = areas[area] else { return nil }
         let tolerance = max(a.spread, area.noiseFloor)
         if off < a.usual - tolerance { return .better }
@@ -417,6 +423,10 @@ enum VoiceMode: String, CaseIterable, Identifiable {
         case .never:
             return nil
         case .always:
+            // Working on tempo and off the golfer's own rhythm: say that, as the quiet voice would.
+            if focus == .tempo, baseline?.standing(.tempo, m) == .worse, let row = focus.row(m) {
+                return "Tempo off your usual rhythm. \(row.spokenValue)."
+            }
             return m.spokenSummary(focus: focus)
         case .whenOff:
             // Tempo is only "off" against the golfer's own usual, never against the professionals.
@@ -478,8 +488,11 @@ enum Coaching {
             case .better?, .usual?:
                 parts.append("Your usual rhythm. Same again.")
             case nil:
+                // No usual to compare with yet: the number, and how the rest of the swing looked.
                 if let (_, other) = others.first(where: { $0.1.severity == .fault }) {
                     parts.append("Watch this: \(other.headline.lowercased()).")
+                } else if others.allSatisfy({ $0.1.severity == .good }) {
+                    parts.append("Everything else looks good.")
                 }
             }
             return parts.joined(separator: " ")

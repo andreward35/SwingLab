@@ -4,6 +4,9 @@
 # (often in short supply), from this one list of files, so the two can't drift apart.
 # Add a new pure file from SwingLab/Models or SwingLab/Analysis to PURE below.
 #
+# After a change to what the app says, copy the run-through the real-swing check writes
+# ($CHECKS_TMP/now.jsonl.script.md) over Docs/session-script.md, read it, and commit it.
+#
 # usage: Tools/checks.sh tests            the Swift tests on simulated swings
 #        Tools/checks.sh real-swings      the saved tracking of the reference swings, measured again
 #        Tools/checks.sh privacy          no network code outside the one allowed file
@@ -20,12 +23,13 @@ mkdir -p "$WORK"
 MEASURE="SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift
   SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift
   SwingLab/Analysis/LiveFollower.swift SwingLab/Analysis/SwingSpotter.swift
-  SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift"
+  SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift
+  SwingLab/Models/SessionScript.swift SwingLab/Models/SetupGuide.swift SwingLab/Models/RangeMinder.swift"
 # Everything pure, for the tests.
 PURE="$MEASURE
   SwingLab/Analysis/SyntheticSwing.swift SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift
-  SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift
-  SwingLab/Models/OverlayGeometry.swift SwingLab/Models/RangeMinder.swift SwingLab/Models/Clubs.swift
+  SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift
+  SwingLab/Models/OverlayGeometry.swift SwingLab/Models/Clubs.swift
   SwingLabWatch/WristSwingDetector.swift SwingLabWatch/WatchClubs.swift"
 
 evaluate_tool() {
@@ -56,6 +60,9 @@ case "${1:-}" in
     "$WORK/evaluate" "$REF/poses" "$REF/labels.tsv" "$WORK/now.jsonl"
     python3 Tools/baseline/report.py "$WORK/now.jsonl" > "$WORK/report.txt"
     sed -n 1,45p "$WORK/report.txt"
+    # What a session says, written out from the same run (Docs/session-script.md is the copy
+    # the owner reads; check.py fails when the two differ).
+    echo "session run-through written to $WORK/now.jsonl.script.md"
     python3 Tools/baseline/check.py "$WORK/now.jsonl"
     ;;
 

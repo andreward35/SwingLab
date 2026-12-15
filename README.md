@@ -512,6 +512,38 @@ face-on, and 2% and 1% are given a "fault". Every build fails if those shares cl
 This makes the wording more honest. It does not show the advice works: that needs the owner's
 own swings, a coach's eye, and whether the ball improves.
 
+## What a session sounds like, written out
+
+`Docs/session-script.md` is every line range mode would show and say over six practice
+sessions, under each voice setting: a clean session, hips toward the ball, the session after
+it, working on a slice, working on tempo, and a face-on sway. It is written by the app's own
+code. Range mode asks one place (`SwingLab/Models/SessionScript.swift`) what to show and say
+after each swing, and the real-swing check replays professionals' tracked swings through that
+same place, as measured or with a fault of known size added.
+
+Every Linux build writes the page again and fails if it differs from the saved copy, so a
+change to what the app says has to be read before it goes in. The same run counts how much is
+said over all 62 professional sessions (494 swings) and fails if it grows:
+
+| Setting | Swings spoken after | Words a swing | Longest line |
+|---|---|---|---|
+| Quiet voice (the default), first session | 14% | 0.9 | 7 words |
+| Quiet voice, with a usual to compare with | 13% | 0.8 | 7 words |
+| Quiet voice, working on tempo | 12% | 1.0 | 8 words |
+| Voice after every swing | all | 10.2 | 13 words |
+| Headphones in | all | 9.8 | 22 words |
+
+Writing it out found two things, both fixed. With a usual to compare with, the quiet voice
+was speaking after 23% of the professionals' swings, not 14%: "Automatic" lands on tempo when
+nothing is off, and one swing's tempo reading wobbles enough to be called "off your usual
+rhythm" often. Now the quiet voice says nothing about tempo unless tempo is what the golfer
+chose to work on, and one swing is only "off your usual rhythm" when it is more than a quarter
+from the usual (`Reference.tempoOffUsual`; 8% of the professionals' single swings down the
+line are, against 16% at the old limit).
+
+Not shown by it: these are professionals' swings with one thing moved, not an amateur's, and
+nobody has heard any of it on a phone at a range.
+
 ## Privacy
 
 - Video, sound and measurements stay on the phone. There is no server, account, analytics or ads.

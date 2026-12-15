@@ -339,6 +339,13 @@ summary says "Tempo kept changing" and gives the range it ran over: the changing
 work on, never the number, quick or slow. Three of the 62 (5%)
 lead with tempo that way, two of them mistimed face-on swings.
 
+One swing needs a wider limit than a session, because one tempo reading is only good to about
+15%. Against each professional's own middle value, 16% of their single swings down the line
+read more than 18% away and 8% more than 25% away (face-on: 27% and 17%). So a single swing is
+called "off your usual rhythm" only beyond a quarter of the golfer's usual
+(`Reference.tempoOffUsual`), and the quiet voice says it only to a golfer who chose tempo as
+the thing to work on. Written out in `Docs/session-script.md`.
+
 ### Left-handers
 
 The owner is left-handed, and only 27 of the 1,046 reference swings are a left-hander's. A
