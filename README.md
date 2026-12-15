@@ -521,7 +521,7 @@ marks are frozen where the golfer stood at address, as fine white dots: a box at
 line behind the backside (outside the trail hip when filmed face-on) and the line of the
 spine. They are the pictures of what the app measures: head lifting, hips toward the ball,
 sway and posture. "Swing trace picture" in the ••• menu makes one still of the golfer at
-address with the whole line on it, to keep or share.
+address with the whole line on it, to keep or share. (The plane line is described below.)
 
 The line follows the hands (the middle of the two wrists, smoothed). It follows the club head
 only when the experimental club tracking found the club in seven pictures of ten from address
@@ -535,11 +535,34 @@ found gets a line with all three parts; down the line the hip line is behind the
 582 of 585; the head box is round the head in 1,038; and every clip's mirror image (a
 left-hander) gets exactly the mirror image of the line and marks. Every build checks those.
 
-Not shown by that: the line over real video. The backside line is placed from body
-proportions (0.22 of the torso behind the hip joints) and has never been looked at on a real
-golfer; the simulator has no video, so its screenshots show the line on a black stage. The
-plane line from the ball through the elbow is not drawn, because the app cannot yet be
-trusted to find the ball.
+### The plane line
+
+Down the line there is a fourth mark: the plane line coaches draw, from the ball up through
+the elbows at address and on past the head. Golfers read "over the top" off it: a downswing
+that comes down outside it, toward the ball. The app shows the line and says how coaches read
+it; it does not grade the swing against it (the scorecard's Hand path line is the measurement).
+
+The line needs the ball's spot, and the app takes the best it has:
+
+1. the club-head end of the shaft line the golfer drew with the Plane tool (exact),
+2. the ball they tapped with the Ball tool (exact),
+3. the head of a club tracked confidently at address (experimental),
+4. otherwise an estimate: the ball is put where a club of that kind would meet the ground,
+   running down from the hands at that club's lean (driver 48 degrees, mid irons 60, wedges
+   63: round figures as commonly taught), with the ground 0.12 of a torso below the ankles.
+
+A small ring marks the spot: dotted for an estimate, solid when the golfer marked it, and the
+note under the switches says which. On the 585 reference swings down the line every one gets
+a plane line; the middle driver's is 52 degrees up from the ground with the ball 1.47 torso
+lengths out from the hands, the middle iron's 63 degrees and 0.94. Those reaches are what real
+clubs of those lengths give (a driver about 110 cm, an iron about 91), which is the only check
+on the estimate so far: nothing says where the ball really was in those clips. Every build
+holds the estimate to those figures, and to a left-hander getting the mirror image.
+
+Not shown by any of this: the lines over real video. The backside line is placed from body
+proportions (0.22 of the torso behind the hip joints) and the ball from the figures above;
+neither has been looked at on a real golfer. The simulator has no video, so its screenshots
+show the lines on a black stage.
 
 ## What a session sounds like, written out
 

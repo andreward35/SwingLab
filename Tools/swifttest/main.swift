@@ -1488,6 +1488,55 @@ do {
     check(holed?.source == .hands, "a club lost for a third of the swing falls back to the hands")
     check(good?.hipLine == plain.trace?.hipLine && good?.headBox == plain.trace?.headBox, "the marks are the same whichever line is drawn")
 
+    // The plane line: from the ball up through the elbows at address, down the line only.
+    if let trace = plain.trace, let frame = addressFrame, let start = handsOf(frame), let hipX = hipMiddleX(frame),
+       let plane = trace.plane, let le = frame.point(.leftElbow), let re = frame.point(.rightElbow),
+       let la = frame.point(.leftAnkle), let ra = frame.point(.rightAnkle), let nose = frame.point(.nose) {
+        let ball = plane.ball
+        let line = plane.line
+        print("plane line: ball estimated \(fmt(abs(ball.x - start.x) * plain.track.aspect, 2)) of the picture's height out from the hands, \(fmt(ball.y - start.y, 2)) below them")
+        check(ball.source == .estimated && !ball.isExact, "with nothing marked the ball's spot is an estimate, and says so")
+        let sameSide: Double = (ball.x - hipX) * (start.x - hipX)
+        check(sameSide > 0 && abs(ball.x - hipX) > abs(start.x - hipX), "the ball is out beyond the hands, on their side of the hips")
+        check(ball.y > Double(max(la.y, ra.y)), "the ball is on the ground, below the ankles")
+        check(line.x1 == ball.x && line.y1 == ball.y, "the plane line starts at the ball")
+        // Through the middle of the elbows: the same slope from the ball to them as to the far end.
+        let elbowX: Double = Double(le.x + re.x) / 2, elbowY: Double = Double(le.y + re.y) / 2
+        let cross: Double = (elbowX - ball.x) * (line.y2 - ball.y) - (elbowY - ball.y) * (line.x2 - ball.x)
+        check(abs(cross) < 1e-9, "the plane line runs through the elbows")
+        check(line.y2 < Double(nose.y), "the plane line carries on up past the head")
+    } else {
+        check(false, "a swing filmed down the line should get a plane line")
+    }
+    check(front.trace != nil && front.trace?.plane == nil, "face-on there is no plane line")
+    if let a = plain.trace?.plane, let b = lefty.trace?.plane {
+        check(near(a.ball.x, 1 - b.ball.x, 0.01) && near(a.line.x2, 1 - b.line.x2, 0.02) && near(a.line.y2, b.line.y2, 0.02), "a left-hander's plane line is the mirror image")
+    } else {
+        check(false, "a left-handed swing should get a plane line too")
+    }
+    func planeFor(_ clubName: String?, ball: SwingTrace.Ball? = nil) -> SwingTrace.Plane? {
+        SwingTrace.make(track: plain.track, metrics: plain.metrics, faceOn: false, clubName: clubName, ball: ball)?.plane
+    }
+    let handX: Double = addressFrame.flatMap(handsOf)?.x ?? 0
+    let driverReach: Double = abs((planeFor("Driver")?.ball.x ?? handX) - handX)
+    let ironReach: Double = abs((planeFor("7 Iron")?.ball.x ?? handX) - handX)
+    let wedgeReach: Double = abs((planeFor("SW")?.ball.x ?? handX) - handX)
+    check(driverReach > ironReach && ironReach > wedgeReach && wedgeReach > 0, "a longer club puts the ball farther out")
+    check(SwingTrace.shaftAngle(club: "5 Iron") < SwingTrace.shaftAngle(club: "9 Iron") && SwingTrace.shaftAngle(club: "PW") == SwingTrace.shaftAngle(club: "wedge")
+          && SwingTrace.shaftAngle(club: "3 Wood") == SwingTrace.shaftAngle(club: "fairway") && SwingTrace.shaftAngle(club: nil) == 58, "each kind of club has its lean")
+    // A spot the golfer marked is used as it is: the club-head end of the shaft line they drew, else the ball they tapped.
+    let shaft = Drawing(kind: .plane, points: [CGPoint(x: 0.5, y: 0.6), CGPoint(x: 0.62, y: 0.9)])
+    let tap = Drawing(kind: .ball, points: [CGPoint(x: 0.7, y: 0.88)])
+    let drawnBall = SwingTrace.markedBall(in: [tap, shaft])
+    check(drawnBall == SwingTrace.Ball(x: 0.62, y: 0.9, source: .drawn), "the lower end of a drawn shaft line is the ball")
+    check(SwingTrace.markedBall(in: [tap]) == SwingTrace.Ball(x: 0.7, y: 0.88, source: .tapped) && SwingTrace.markedBall(in: []) == nil, "a tapped ball is used when no shaft line is drawn")
+    let exact = planeFor("7 Iron", ball: drawnBall)
+    check(exact?.ball == drawnBall && exact?.ball.isExact == true && exact?.line.x1 == 0.62, "a marked ball is where the plane line starts")
+    // A club tracked confidently at address points at the ball with its head.
+    let clubAtBall = SwingTrace.make(track: plain.track, metrics: plain.metrics, faceOn: false, club: clubTrack { _ in true })
+    check(clubAtBall?.plane?.ball.source == .club, "a club tracked at address gives the ball's spot")
+    check(SwingTrace.make(track: plain.track, metrics: plain.metrics, faceOn: false, club: clubTrack { _ in true }, ball: drawnBall)?.plane?.ball == drawnBall, "what the golfer marked beats the tracked club")
+
     // No swing found, no line.
     check(SwingTrace.make(track: plain.track, metrics: SwingMetrics(), faceOn: false) == nil, "no swing found gives no trace")
     check(SwingTrace.Source.hands.name == "Hands" && SwingTrace.Source.clubHead.name == "Club head", "the line says what it follows")

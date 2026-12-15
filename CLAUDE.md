@@ -70,7 +70,8 @@ spoken setup lines and the slow-down of a hot phone, resting and ending by itsel
 club list and "End", the spoken summary, the nearly-full warning, the removal of old videos
 (chosen in Settings) and the screens for a swing without its video, the export of a clip
 with body lines, and the swing line and its marks over real video (where the backside line
-sits is an estimate, `SwingTrace.backsideBehindHips`) and the swing trace picture. The `invite.yml` job has only ever run as far as reporting
+sits is an estimate, `SwingTrace.backsideBehindHips`, and so is where the plane line's ball
+is) and the swing trace picture. The `invite.yml` job has only ever run as far as reporting
 that its secret is missing. Signing and uploading to TestFlight have never run (no Apple
 Developer account yet); only the unsigned device build has.
 
@@ -105,8 +106,11 @@ never been run on mirrored video.
 - The owner likes the "trace" look (a glowing swing line, dotted marks at address). The swing
   screen shows the line and marks by default and the skeleton one tap away
   (`SwingLab/Models/SwingTrace.swift`, `SwingLab/Views/TraceDrawing.swift`). The line is shown,
-  never graded. It follows the hands unless the club was tracked well; the automatic plane
-  line waits until the ball can be found reliably on the owner's own videos.
+  never graded. It follows the hands unless the club was tracked well. The owner asked for
+  the plane line too (ball through the elbows, down the line): it is drawn from the spot the
+  golfer marked with the Plane or Ball tool, else from an estimate of where the ball is
+  (`SwingTrace.shaftAngle`, `groundBelowAnkles`), shown with a dotted ring and said to be
+  approximate. It is shown and explained ("coaches call… over the top"), never graded.
 - Home screen leads with "Start a range session". Results are a short scorecard that expands.
   Options that rarely change live in the Settings sheet (gear on the home screen).
 - Sessions must be as non-disruptive as possible: quiet one-line results, voice only when

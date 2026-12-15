@@ -24,6 +24,9 @@ struct VideoStage: View {
     var showSkeleton: Bool = true
     var showReference: Bool = true
     var showTrace: Bool = false
+    /// The plane line (down the line only). `clubName` helps place the ball when it isn't marked.
+    var showPlane: Bool = false
+    var clubName: String? = nil
     var club: ClubTrack? = nil
     var ball: BallTrack? = nil
     var showClub: Bool = false
@@ -46,7 +49,8 @@ struct VideoStage: View {
     }
 
     private var traceKey: String {
-        "\(track?.frames.count ?? 0) \(club?.frames.count ?? 0) \(metrics?.addressTime ?? -1) \(metrics?.topTime ?? -1) \(metrics?.impactTime ?? -1) \(faceOn)"
+        let marked = SwingTrace.markedBall(in: drawings)
+        return "\(track?.frames.count ?? 0) \(club?.frames.count ?? 0) \(metrics?.addressTime ?? -1) \(metrics?.topTime ?? -1) \(metrics?.impactTime ?? -1) \(faceOn) \(clubName ?? "") \(marked?.x ?? -1) \(marked?.y ?? -1)"
     }
 
     var body: some View {
@@ -66,7 +70,10 @@ struct VideoStage: View {
                     if showReference, let trace {
                         OverlayRenderer.drawMarks(context, trace: trace, rect: rect)
                     }
-                    OverlayRenderer.drawPlane(&context, drawings: drawings, track: track, metrics: metrics, rect: rect)
+                    if showPlane, let plane = trace?.plane {
+                        OverlayRenderer.drawPlaneLine(context, plane: plane, rect: rect)
+                    }
+                    OverlayRenderer.drawPlane(&context, drawings: drawings, rect: rect)
                     if showTrace, let trace {
                         OverlayRenderer.drawTrace(context, trace: trace, upTo: time, rect: rect)
                     }
@@ -118,7 +125,8 @@ struct VideoStage: View {
         }
         .task(id: traceKey) {
             if let track, let metrics {
-                trace = SwingTrace.make(track: track, metrics: metrics, faceOn: faceOn, club: club)
+                trace = SwingTrace.make(track: track, metrics: metrics, faceOn: faceOn, club: club,
+                                        clubName: clubName, ball: SwingTrace.markedBall(in: drawings))
             } else {
                 trace = nil
             }
@@ -234,18 +242,13 @@ enum OverlayRenderer {
         clipped.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2, dash: [10, 5]))
     }
 
-    /// The shaft line you drew at address, plus the matching line from the clubhead through your shoulders.
-    static func drawPlane(_ context: inout GraphicsContext, drawings: [Drawing], track: PoseTrack?,
-                          metrics: SwingMetrics?, rect: CGRect) {
+    /// The shaft line you drew at address, carried right across the picture. Its club-head end
+    /// is where the dotted plane line starts (`drawPlaneLine`).
+    static func drawPlane(_ context: inout GraphicsContext, drawings: [Drawing], rect: CGRect) {
         guard let plane = drawings.first(where: { $0.kind == .plane }), plane.points.count == 2 else { return }
         let a = map(plane.points[0], rect)
         let b = map(plane.points[1], rect)
         strokeExtended(context, from: a, through: b, rect: rect, color: .pink)
-
-        guard let track, let t = metrics?.addressTime, let frame = track.frame(nearest: t),
-              let s = mid(frame.point(.leftShoulder), frame.point(.rightShoulder)) ?? frame.point(.neck) else { return }
-        let clubhead = a.y > b.y ? a : b
-        strokeExtended(context, from: clubhead, through: map(s, rect), rect: rect, color: .pink.opacity(0.6))
     }
 
     /// The tracked shaft at `time` (yellow) and the path the clubhead has taken so far (white).

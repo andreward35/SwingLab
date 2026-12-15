@@ -85,6 +85,28 @@ extension OverlayRenderer {
         }
     }
 
+    /// The plane line, as the same fine white dots: from the ball up through the elbows at
+    /// address. A small ring shows where the ball is taken to be: dotted when that is an
+    /// estimate, solid when the golfer marked it.
+    static func drawPlaneLine(_ context: GraphicsContext, plane: SwingTrace.Plane, rect: CGRect) {
+        var layer = context
+        layer.clip(to: Path(rect))
+        let from = map(CGPoint(x: plane.line.x1, y: plane.line.y1), rect)
+        let to = map(CGPoint(x: plane.line.x2, y: plane.line.y2), rect)
+        var path = Path()
+        path.move(to: from)
+        path.addLine(to: to)
+        layer.stroke(path, with: .color(.black.opacity(0.3)), style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [0.1, 7]))
+        layer.stroke(path, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [0.1, 7]))
+        let radius = max(5, min(rect.width, rect.height) * 0.014)
+        let ring = Path(ellipseIn: CGRect(x: from.x - radius, y: from.y - radius, width: radius * 2, height: radius * 2))
+        if plane.ball.isExact {
+            layer.stroke(ring, with: .color(.white.opacity(0.95)), lineWidth: 2)
+        } else {
+            layer.stroke(ring, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
+        }
+    }
+
     /// The marks frozen at address, as fine white dots: a box at the head, a line behind the
     /// backside (or outside the trail hip, face-on) and the line of the spine.
     static func drawMarks(_ context: GraphicsContext, trace: SwingTrace, rect: CGRect) {
@@ -155,6 +177,7 @@ struct TracePoster: View {
     let trace: SwingTrace
     /// Drawn only when there is no picture (a swing whose video was removed), so the line has a body to belong to.
     let skeleton: PoseFrame?
+    var showPlane = true
     let size: CGSize
     let caption: String
 
@@ -172,6 +195,9 @@ struct TracePoster: View {
                         OverlayRenderer.drawSkeleton(&copy, frame: skeleton, rect: rect)
                     }
                     OverlayRenderer.drawMarks(context, trace: trace, rect: rect)
+                    if showPlane, let plane = trace.plane {
+                        OverlayRenderer.drawPlaneLine(context, plane: plane, rect: rect)
+                    }
                     OverlayRenderer.drawTrace(context, trace: trace, upTo: nil, rect: rect)
                 }
             }
@@ -195,7 +221,10 @@ enum TracePicture {
     static func make(swing: Swing) async -> UIImage? {
         guard let metrics = swing.metrics, let track = swing.decodePoseTrack(),
               let trace = SwingTrace.make(track: track, metrics: metrics, faceOn: swing.isFaceOn,
-                                          club: swing.decodeClubTrack()) else { return nil }
+                                          club: swing.decodeClubTrack(), clubName: swing.club,
+                                          ball: SwingTrace.markedBall(in: swing.drawings)) else { return nil }
+        // The picture carries the plane line unless it is switched off on the swing screen.
+        let showPlane = UserDefaults.standard.object(forKey: "overlayPlane") as? Bool ?? true
         let address = metrics.addressTime ?? 0
 
         var picture: UIImage?
@@ -212,12 +241,12 @@ enum TracePicture {
         // 540 points wide, drawn at twice that in pixels.
         let aspect = picture.map { $0.size.width / max(1, $0.size.height) } ?? CGFloat(track.aspect > 0 ? track.aspect : 0.5625)
         let size = CGSize(width: 540, height: (540 / aspect).rounded())
-        let poster = TracePoster(picture: picture, trace: trace, skeleton: track.frame(nearest: address), size: size,
+        let poster = TracePoster(picture: picture, trace: trace, skeleton: track.frame(nearest: address), showPlane: showPlane, size: size,
                                  caption: "\(swing.club) · SwingLab")
         let renderer = ImageRenderer(content: poster)
         renderer.scale = 2
         let image = renderer.uiImage
-        Diagnostics.note("Trace picture: \(image == nil ? "not made" : "made"), line follows the \(trace.source.name.lowercased()), still from the clip \(picture == nil ? "missing" : "found")")
+        Diagnostics.note("Trace picture: \(image == nil ? "not made" : "made"), line follows the \(trace.source.name.lowercased()), still from the clip \(picture == nil ? "missing" : "found"), plane line \(trace.plane.map { "from a ball that was \($0.ball.source.rawValue)" } ?? "none")")
         return image
     }
 }

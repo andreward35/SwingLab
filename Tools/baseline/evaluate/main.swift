@@ -250,7 +250,9 @@ struct Row: Encodable {
     var mirror: Mirror?             // the same clip as its mirror image: a left-handed copy
     /// The swing drawn as one line (SwingTrace): points going back, coming down and through; whether
     /// the hip line stands behind the backside (1 yes, 0 the wrong side, -1 none drawn); whether the
-    /// head box is round the nose; and the most the mirror image's line differs once flipped back.
+    /// head box is round the nose; the most the mirror image's line differs once flipped back; and,
+    /// down the line, the plane line: how steep it is (degrees up from the ground, -1 if none) and
+    /// how far out from the hands the ball was put, in torso lengths.
     var trace: [Double]?
     var metrics: SwingMetrics
 }
@@ -406,7 +408,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     let mirror = Mirror(numbers: numbers(left), remarks: remarks(left), unset: numbers(leftUnset), unsetRemarks: remarks(leftUnset),
                         spotted: mirrorCrowd.map { swingsSpotted($0, aspect: dump.aspect) }, bent: leftBent.isEmpty ? nil : leftBent)
     var drawn: [Double]?
-    if let trace = SwingTrace.make(track: track, metrics: metrics, faceOn: faceOn),
+    if let trace = SwingTrace.make(track: track, metrics: metrics, faceOn: faceOn, clubName: label.club),
        let frame = track.frame(nearest: metrics.addressTime ?? 0) {
         var hipSide = -1.0
         if let line = trace.hipLine, let l = frame.point(.leftHip), let r = frame.point(.rightHip),
@@ -421,7 +423,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
             boxed = box.contains(x: Double(nose.x), y: Double(nose.y)) ? 1 : 0
         }
         var apart = 1.0
-        if let other = SwingTrace.make(track: leftTrack, metrics: left, faceOn: faceOn) {
+        if let other = SwingTrace.make(track: leftTrack, metrics: left, faceOn: faceOn, clubName: label.club) {
             let mine = trace.back + trace.down + trace.through
             let theirs = other.back + other.down + other.through
             if mine.count == theirs.count {
@@ -431,9 +433,24 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
                 }
                 if let a = trace.hipLine, let b = other.hipLine { apart = max(apart, abs(a.x1 - (1 - b.x1))) }
                 if (trace.hipLine == nil) != (other.hipLine == nil) { apart = 1 }
+                if let a = trace.plane, let b = other.plane {
+                    apart = max(apart, abs(a.ball.x - (1 - b.ball.x)), abs(a.line.x2 - (1 - b.line.x2)), abs(a.line.y2 - b.line.y2))
+                }
+                if (trace.plane == nil) != (other.plane == nil) { apart = 1 }
             }
         }
-        drawn = [Double(trace.back.count), Double(trace.down.count), Double(trace.through.count), hipSide, boxed, apart]
+        var steep = -1.0, reach = 0.0
+        if let plane = trace.plane, let s = trace.spineLine,
+           let hands = frame.point(.leftWrist) ?? frame.point(.rightWrist) {
+            let across = abs(plane.line.x2 - plane.line.x1) * track.aspect
+            steep = atan2(plane.line.y1 - plane.line.y2, across) * 180 / .pi
+            // The spine line runs 1.35 torso lengths, hips to beyond the shoulders.
+            let dx = (s.x2 - s.x1) * track.aspect, dy = s.y2 - s.y1
+            let torso = (dx * dx + dy * dy).squareRoot() / 1.35
+            let handX = Double(frame.point(.rightWrist).map { ($0.x + hands.x) / 2 } ?? hands.x)
+            if torso > 0 { reach = abs(plane.ball.x - handX) * track.aspect / torso }
+        }
+        drawn = [Double(trace.back.count), Double(trace.down.count), Double(trace.through.count), hipSide, boxed, apart, steep, reach]
     }
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex, player: label.player,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,

@@ -13,7 +13,8 @@ import CoreGraphics      // not on the Linux machines that run the checks; Found
 /// The marks are frozen where the golfer stood at address: a box at the head, a line behind
 /// the backside (down the line) or outside the trail hip (face-on), and the line of the spine.
 /// They are the pictures of what the app measures: head lifting, hips toward the ball, sway and
-/// posture. Nothing here judges the line: it is to look at, and to compare with your own.
+/// posture. Down the line there is also the plane line coaches draw: from the ball up through
+/// the elbows. Nothing here judges the swing line: it is to look at, and to compare with your own.
 ///
 /// Pure arithmetic on tracked joints, so it is tested without any video. All positions are
 /// fractions of the upright picture, origin top-left, as the joints are.
@@ -38,6 +39,21 @@ struct SwingTrace: Sendable {
     struct Segment: Sendable, Equatable {
         var x1: Double, y1: Double, x2: Double, y2: Double
     }
+    /// Where the ball is at address, and how the app knows: the golfer drew the club or tapped
+    /// the ball (exact), the club was tracked (experimental), or it is worked out from how the
+    /// golfer stands (an estimate).
+    struct Ball: Sendable, Equatable {
+        enum Source: String, Sendable { case drawn, tapped, club, estimated }
+        var x: Double
+        var y: Double
+        var source: Source
+        var isExact: Bool { source == .drawn || source == .tapped }
+    }
+    /// The plane line: from the ball up through the elbows at address and on past the head.
+    struct Plane: Sendable, Equatable {
+        var ball: Ball
+        var line: Segment
+    }
 
     var source: Source
     var back: [Point]
@@ -46,6 +62,8 @@ struct SwingTrace: Sendable {
     var headBox: Box?
     var hipLine: Segment?
     var spineLine: Segment?
+    /// Down the line only.
+    var plane: Plane?
 
     func points(_ part: Part) -> [Point] {
         switch part {
@@ -87,8 +105,11 @@ struct SwingTrace: Sendable {
     /// off the turn at the top.
     static let smoothingWindow = 0.05
 
-    /// Nil when no full swing was found. `faceOn` decides which hip mark is drawn.
-    static func make(track: PoseTrack, metrics: SwingMetrics, faceOn: Bool, club: ClubTrack? = nil) -> SwingTrace? {
+    /// Nil when no full swing was found. `faceOn` decides which hip mark is drawn. `clubName`
+    /// (as the swing is filed: "Driver", "7 Iron") and `ball` (a spot the golfer marked) place
+    /// the plane line; without them the ball's spot is estimated.
+    static func make(track: PoseTrack, metrics: SwingMetrics, faceOn: Bool, club: ClubTrack? = nil,
+                     clubName: String? = nil, ball: Ball? = nil) -> SwingTrace? {
         guard let address = metrics.addressTime, let top = metrics.topTime, let impact = metrics.impactTime,
               address < top, top < impact else { return nil }
         // Through the ball to the finish; without one, about as long again as back and down.
@@ -130,7 +151,15 @@ struct SwingTrace: Sendable {
                     if abs(out) > abs(swungOut) { swungOut = out }
                 }
             }
-            trace.addMarks(frame: frame, aspect: track.aspect, faceOn: faceOn, swungOut: swungOut)
+            // A club tracked confidently at address points at the ball with its head.
+            var marked = ball
+            if marked == nil, let club, let still = club.frame(nearest: address),
+               abs(still.t - address) < 0.1, still.conf >= 0.5 {
+                let tip = club.tip(still)
+                marked = Ball(x: Double(tip.x), y: Double(tip.y), source: .club)
+            }
+            trace.addMarks(frame: frame, aspect: track.aspect, faceOn: faceOn, swungOut: swungOut,
+                           clubName: clubName, ball: marked)
         }
         return trace
     }
@@ -190,7 +219,39 @@ struct SwingTrace: Sendable {
     /// Side of the head box, in torso lengths.
     static let headBoxSide = 0.5
 
-    private mutating func addMarks(frame: PoseFrame, aspect: Double, faceOn: Bool, swungOut: Double) {
+    /// The spot a golfer marked on the video: the club-head end of the shaft line they drew at
+    /// address (the lower end), or failing that the ball they tapped.
+    static func markedBall(in drawings: [Drawing]) -> Ball? {
+        if let shaft = drawings.first(where: { $0.kind == .plane }), shaft.points.count == 2 {
+            let head = shaft.points[0].y > shaft.points[1].y ? shaft.points[0] : shaft.points[1]
+            return Ball(x: Double(head.x), y: Double(head.y), source: .drawn)
+        }
+        if let tap = drawings.first(where: { $0.kind == .ball })?.points.first {
+            return Ball(x: Double(tap.x), y: Double(tap.y), source: .tapped)
+        }
+        return nil
+    }
+
+    /// How steeply the shaft leans at address seen down the line, in degrees up from the
+    /// ground: flatter for the long clubs. Round figures as commonly taught, not measured here;
+    /// four degrees either way moves the estimated ball about a seventh of a torso length.
+    static func shaftAngle(club name: String?) -> Double {
+        let club = (name ?? "").lowercased()
+        if club.contains("driver") { return 48 }
+        if club.contains("wood") || club.contains("fairway") { return 52 }
+        if club.contains("hybrid") { return 55 }
+        if club.contains("wedge") || ["pw", "gw", "sw", "lw"].contains(club) { return 63 }
+        if club.contains("iron") {
+            if let number = Int(club.prefix(while: { $0.isNumber })) { return number <= 5 ? 57 : 60 }
+            return 59
+        }
+        return 58
+    }
+    /// The ground under the ball is this far below the ankle joints, in torso lengths.
+    static let groundBelowAnkles = 0.12
+
+    private mutating func addMarks(frame: PoseFrame, aspect: Double, faceOn: Bool, swungOut: Double,
+                                   clubName: String?, ball marked: Ball?) {
         guard aspect > 0,
               let shoulders = Self.middle(frame.point(.leftShoulder), frame.point(.rightShoulder)) ?? frame.point(.neck),
               let hips = Self.middle(frame.point(.leftHip), frame.point(.rightHip)) ?? frame.point(.root) else { return }
@@ -222,6 +283,28 @@ struct SwingTrace: Sendable {
             // Behind the backside: the far side of the hips from the ball.
             let x = hx - ballSide * Self.backsideBehindHips * across
             hipLine = Segment(x1: x, y1: top, x2: x, y2: bottom)
+
+            // The plane line. The ball is where the golfer marked it; otherwise where the club
+            // would meet the ground, running down from the hands at the lean that club has.
+            var ball = marked
+            if ball == nil, let hands = Self.middle(frame.point(.leftWrist), frame.point(.rightWrist)),
+               let ankleY = [frame.point(.leftAnkle), frame.point(.rightAnkle)].compactMap({ $0.map { Double($0.y) } }).max() {
+                let ground = ankleY + Self.groundBelowAnkles * torso
+                let drop = ground - Double(hands.y)
+                if drop > 0.3 * torso {
+                    let reach = drop / tan(Self.shaftAngle(club: clubName) * .pi / 180)
+                    ball = Ball(x: Double(hands.x) + ballSide * reach / aspect, y: ground, source: .estimated)
+                }
+            }
+            if let ball, let elbows = Self.middle(frame.point(.leftElbow), frame.point(.rightElbow)),
+               Double(elbows.y) < ball.y - 0.3 * torso {
+                // On past the elbows to well above the shoulders, where the hands get to.
+                let rise = ball.y - Double(elbows.y)
+                let stretch = min(3, max(1.2, (ball.y - (sy - 1.1 * torso)) / rise))
+                plane = Plane(ball: ball, line: Segment(x1: ball.x, y1: ball.y,
+                                                        x2: ball.x + (Double(elbows.x) - ball.x) * stretch,
+                                                        y2: ball.y - rise * stretch))
+            }
         } else if faceOn, abs(swungOut) > 0.25 * across,
                   let left = frame.point(.leftHip), let right = frame.point(.rightHip) {
             // The line stands just outside the trail hip: hips that slide across it have swayed.

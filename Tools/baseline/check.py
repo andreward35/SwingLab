@@ -230,6 +230,23 @@ if any(r.get("trace") for r in rows) and found_swings:
     check(boxed >= 0.98 * len(lines), "the head box is round the head in %d of %d (needs 98%%)" % (boxed, len(lines)))
     same = sum(1 for t in lines if t[5] < 0.005)
     check(same >= 0.99 * len(lines), "a left-hander's line is the mirror image in %d of %d (needs 99%%)" % (same, len(lines)))
+    # The plane line, down the line: from where the ball is estimated to be, up through the
+    # elbows. Nothing here says where the ball really was, so this only holds the estimate to
+    # sense: a line for nearly every swing, about as steep as when it was set (driver 52 degrees,
+    # irons 63), and the ball as far from the hands as a real club of that kind reaches (driver
+    # about 1.5 torso lengths, irons about 0.9).
+    planes = [(r["club"], r["trace"]) for r in found_swings if r.get("trace") and r["view"] == "down-the-line" and len(r["trace"]) >= 8]
+    if planes:
+        got = [(club, t) for club, t in planes if t[6] >= 0]
+        check(len(got) >= 0.98 * len(planes), "a plane line for %d of %d swings down the line (needs 98%%)" % (len(got), len(planes)))
+        for club, low, high, near, far in (("driver", 47, 57, 1.2, 1.75), ("iron", 57, 68, 0.75, 1.15)):
+            steep = sorted(t[6] for c, t in got if c == club)
+            reach = sorted(t[7] for c, t in got if c == club)
+            if len(steep) >= 20:
+                middle, out = steep[len(steep) // 2], reach[len(reach) // 2]
+                print("  plane line, %s: %.0f degrees up from the ground, ball %.2f torso lengths out from the hands (middle of %d)" % (club, middle, out, len(steep)))
+                check(low <= middle <= high, "%s plane line %.0f degrees (expected %d to %d)" % (club, middle, low, high))
+                check(near <= out <= far, "%s ball %.2f torso lengths from the hands (expected %.2f to %.2f)" % (club, out, near, far))
 
 # How much range mode talks. The same sessions are replayed through SessionScript, which is
 # what range mode itself calls after every swing. These are good swings, so the quiet voice (the

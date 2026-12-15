@@ -16,6 +16,7 @@ struct SwingDetailView: View {
     @AppStorage("overlayGuides") private var showReference = true
     @AppStorage("overlayTrace") private var showTrace = true
     @AppStorage("overlayClub") private var showClub = true
+    @AppStorage("overlayPlane") private var showPlane = true
     @State private var tool: DrawTool = .none
     @State private var showSequence = false
     // Launch argument used by the automated screenshot run: -showTracePicture YES.
@@ -51,7 +52,7 @@ struct SwingDetailView: View {
                     VideoStage(controller: controller, track: track, metrics: metrics,
                                leftHanded: metrics?.detectedLeftHanded ?? swing.isLeftHanded,
                                showSkeleton: showSkeleton, showReference: showReference,
-                               showTrace: showTrace,
+                               showTrace: showTrace, showPlane: showPlane && !swing.isFaceOn, clubName: swing.club,
                                club: club, ball: ball, showClub: showClub, faceOn: swing.isFaceOn,
                                drawings: $drawings, tool: tool)
                         .frame(height: geo.size.height * 0.46)
@@ -364,12 +365,21 @@ struct SwingDetailView: View {
 
     // MARK: Controls
 
+    /// What the dotted plane line is, how far to trust it, and how coaches read it.
+    private var planeNote: String {
+        let start = SwingTrace.markedBall(in: drawings) != nil
+            ? "The plane line runs from the spot you marked up through your elbows at address."
+            : "The plane line runs from the ball up through your elbows at address. The ball's spot is worked out from how you stand, so it is approximate: to set it exactly, pick Plane under Draw and drag along your club."
+        return start + " Coaches call a downswing that comes down outside it, toward the ball, over the top. The swing line follows your hands, a rough guide to the club; Hand path on the scorecard measures the same move."
+    }
+
     private var overlayControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("On the video").eyebrow()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Toggle("Trace", isOn: $showTrace)
+                    if !swing.isFaceOn { Toggle("Plane", isOn: $showPlane) }
                     Toggle("Marks", isOn: $showReference)
                     Toggle("Skeleton", isOn: $showSkeleton)
                     if club != nil { Toggle("Club", isOn: $showClub) }
@@ -382,6 +392,10 @@ struct SwingDetailView: View {
                     }
                 }
                 .toggleStyle(ChipToggleStyle())
+            }
+
+            if showPlane, !swing.isFaceOn, swing.metrics?.impactTime != nil {
+                Text(planeNote).font(.caption).foregroundStyle(Theme.secondaryText)
             }
 
             HStack(spacing: 12) {
@@ -408,7 +422,7 @@ struct SwingDetailView: View {
             case .angle:
                 Text("Tap three points: one end, the corner, the other end.").font(.caption).foregroundStyle(Theme.secondaryText)
             case .plane:
-                Text("Jump to Address, then drag along the club shaft from the clubhead to the grip. The app extends it and adds a second line through your shoulders.")
+                Text("Jump to Address, then drag along the club shaft from the clubhead to the grip. The app extends it, and the dotted plane line then starts exactly at your clubhead.")
                     .font(.caption).foregroundStyle(Theme.secondaryText)
             case .ball:
                 Text("Jump to Address, then tap the ball. The app tries to trace its flight from there.")
