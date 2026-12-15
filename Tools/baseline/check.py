@@ -28,8 +28,8 @@ def check(ok, message):
 # view: (clips expected at least, swing found %, top and impact right %, tempo error %, tempo bias %,
 #        professionals criticised %, professionals given a fault %)
 limits = {
-    "down-the-line": (500, 99, 98, 16, 8, 40, 5),
-    "face-on": (400, 97, 91, 18, 9, 42, 6),
+    "down-the-line": (500, 99, 98, 16, 8, 28, 4),
+    "face-on": (400, 97, 91, 18, 9, 25, 3),
 }
 for view, (clips, found_min, right_min, error_max, bias_max, criticised_max, fault_max) in limits.items():
     group = [r for r in rows if r["view"] == view]

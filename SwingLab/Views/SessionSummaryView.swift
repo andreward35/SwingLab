@@ -28,10 +28,11 @@ struct SessionSummaryContent: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(summary.headline).font(.title2.bold()).foregroundStyle(Theme.text)
-                Text(summary.detail).font(.subheadline).foregroundStyle(Theme.secondaryText)
+                // Your own usual comes first; the tour range is the outer fence, in the detail.
                 if let comparison = summary.comparison {
                     Text(comparison).font(.subheadline.bold()).foregroundStyle(Theme.accent)
                 }
+                Text(summary.detail).font(.subheadline).foregroundStyle(Theme.secondaryText)
             }
             .padding(.vertical, 6)
             .listRowBackground(Theme.surface)
@@ -83,13 +84,17 @@ struct SessionSummaryContent: View {
         if line.ownRhythm {
             parts.append("Your own rhythm: steady")
         } else {
-            parts.append(line.flagged == 0 ? "In range every swing" : "Off in \(line.flagged) of \(line.measured)")
+            parts.append(line.flagged == 0 ? "In the tour range every swing" : "Outside the tour range in \(line.flagged) of \(line.measured)")
         }
         if line.tendency != nil { parts.append("on the far side of tour players") }
         if let spread = line.spread {
             parts.append(String(format: line.area == .tempo ? "varied ± %.1f" : "varied ± %.0f", spread))
         }
-        if let standing = line.standing { parts.append(standing.label.lowercased()) }
+        if let standing = line.standing {
+            // Tempo has no better or worse, only nearer to or further from your own rhythm.
+            parts.append(line.area == .tempo ? (standing == .worse ? "off your usual rhythm" : "your usual rhythm")
+                                             : standing.label.lowercased())
+        }
         return parts.joined(separator: " · ")
     }
 }

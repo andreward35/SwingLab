@@ -1151,7 +1151,7 @@ struct RangeModeView: View {
         if let m = swing.metrics {
             if coaching {
                 speaker.say(Coaching.line(for: m, focus: cardFocus, baseline: baseline))
-            } else if let line = voice.line(for: m, focus: cardFocus) {
+            } else if let line = voice.line(for: m, focus: cardFocus, baseline: baseline) {
                 speaker.say(line)
             }
         } else if coaching || voice != .never, swing.poseData == nil, !saidLimit {

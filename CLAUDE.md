@@ -106,6 +106,15 @@ never been run on mirrored video.
   professional's own clips and fails if too many would be told of one.
 - Tempo is the golfer's own: a session tempo outside the professionals' range but steady is
   shown as "your own rhythm" and never leads the summary (`SessionSummary.isSteadyTempo`).
+  A quick or slow tempo is described, never marked down; one swing is judged only against the
+  golfer's own usual.
+- Wording follows the evidence review (`Docs/evidence-review.md`; the rules are in
+  `Docs/swing-knowledge.md`, "How the wording follows the evidence", and the Swift tests hold
+  them): describe against the professionals, never diagnose; a shot result is "coaches commonly
+  link this with…"; a drill is "A drill coaches commonly use for this:" (`Advice.drill`);
+  never "weight" (a camera sees hips); spoken pointers are about the club, the ground or the
+  ball, not a body part; a moving head is "watch" at most (only lifting is graded). Spoken
+  coaching on every swing with headphones stays as the owner chose it.
 - Range mode must not need checking on: what its screen says about the setup is spoken
   (`SwingLab/Models/RangeMinder.swift`: "Ready" once, a problem only after it has lasted, at most
   twice each, never to a golfer walking about), and a hot phone is slowed to 60 fps by itself.

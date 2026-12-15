@@ -11,6 +11,13 @@ struct ScoreRow: Identifiable {
     var note: String            // what the number means and the goal
 }
 
+/// How advice is framed. A review of the published research (Docs/evidence-review.md) found no
+/// drill here that has been tested and no measured link from a body movement to a ball flight,
+/// so nothing is worded as a proven cause or a proven fix.
+enum Advice {
+    static func drill(_ text: String) -> String { "A drill coaches commonly use for this: " + text }
+}
+
 /// What the golfer has chosen to work on. The scorecard, the voice and the home screen follow it.
 enum FocusArea: String, CaseIterable, Identifiable {
     case auto, earlyExtension, posture, head, tempo, sway, weightShift, overTheTop, clubPlane
@@ -19,13 +26,13 @@ enum FocusArea: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .auto: return "Automatic (my most common fault)"
+        case .auto: return "Automatic (what's off most often)"
         case .earlyExtension: return "Early extension"
-        case .posture: return "Holding posture"
-        case .head: return "Steady head"
+        case .posture: return "Posture through impact"
+        case .head: return "Head movement"
         case .tempo: return "Tempo"
         case .sway: return "Sway (face-on)"
-        case .weightShift: return "Weight shift (face-on)"
+        case .weightShift: return "Hips toward the target (face-on)"
         case .overTheTop: return "Over the top"
         case .clubPlane: return "Club plane (experimental)"
         }
@@ -62,21 +69,23 @@ enum FocusArea: String, CaseIterable, Identifiable {
             let (s, issue) = Reference.head(travel: v, rise: m.filmedFaceOn ? nil : m.headRisePct)
             let head: String
             switch issue {
-            case .none: head = "Head steady"
+            case .none: head = "Head in the tour range"
             case .lifting: head = s == .fault ? "Head lifted" : "Head came up a little"
-            case .travelling: head = s == .fault ? "Head moved a lot" : "Some head movement"
-            case .dropping: head = "Head dropped a long way"
+            case .travelling: head = "Head travelled a long way"
+            case .dropping: head = "Head sank a long way"
             }
             let (text, spoken) = pct(v)
             return ScoreRow(name: "Head", value: text, spokenValue: spoken, severity: s, headline: head,
-                            note: "Head travel from address to impact. Tour players average 21%, mostly from sinking a little; lifting is what to avoid.")
+                            note: "Head travel from address to impact. Tour players average 21%, mostly from sinking a little, so a moving head is normal. Lifting is what they almost never do.")
         case .tempo:
             guard let v = m.tempoRatio else { return nil }
-            let s = Reference.tempo.severity(v)
-            let head = s == .good ? "Tempo on rhythm" : (v < Reference.tempo.typical ? "Quick backswing" : "Slow backswing")
+            // Never marked down against the professionals: a quick or slow tempo is described,
+            // and judged only against the golfer's own usual (PersonalBaseline, SessionSummary).
+            let inside = Reference.tempo.severity(v) == .good
+            let head = inside ? "Tempo in the tour range" : (v < Reference.tempo.typical ? "Quicker than tour tempo" : "Slower than tour tempo")
             return ScoreRow(name: "Tempo", value: String(format: "%.1f : 1", v),
-                            spokenValue: String(format: "%.1f to 1", v), severity: s, headline: head,
-                            note: "Backswing time against downswing time. Tour players average 3.3 : 1 and nearly all sit between 2.4 and 5.5.")
+                            spokenValue: String(format: "%.1f to 1", v), severity: .good, headline: head,
+                            note: "Backswing time against downswing time. Tour players average 3.3 : 1 and nearly all sit between 2.4 and 5.5. That is a yardstick, not a target: your tempo is compared with your own usual.")
         case .sway:
             guard let v = m.swayPct else { return nil }
             let s = Reference.sway.severity(v)
@@ -88,16 +97,18 @@ enum FocusArea: String, CaseIterable, Identifiable {
             guard let v = m.hipShiftImpactPct else { return nil }
             let s = Reference.hipShiftAtImpact.severity(v)
             let (text, spoken) = pct(v)
-            return ScoreRow(name: "Weight shift", value: text, spokenValue: spoken, severity: s,
-                            headline: s == .good ? "Weight moved forward" : "Hung back at impact",
-                            note: "How far your hips have moved toward the target by impact. Tour players average 15% and are almost never behind where they started.")
+            // About the hips, never "weight": a camera cannot see weight, and good players
+            // differ in how far they move. Something to watch at most.
+            return ScoreRow(name: "Hips to target", value: text, spokenValue: spoken, severity: s,
+                            headline: s == .good ? "Hips moved toward the target" : "Hips behind their start",
+                            note: "How far your hips have moved toward the target by impact. Tour players average 15% and are almost never behind where they started. The camera sees hips, not weight.")
         case .overTheTop:
             guard let v = m.handPathShiftPct else { return nil }
             let s = Reference.handPathOutside.severity(v)
             let spoken = String(format: "%.0f percent %@", abs(v), v < 0 ? "inside" : "outside")
             return ScoreRow(name: "Hand path", value: String(format: "%+.0f%%", v), spokenValue: spoken, severity: s,
                             headline: s == .good ? "Hands came down on path" : "Hands came down outside",
-                            note: "How far your hands come down outside (+) the path they went back on. Tour players average 9% and are nearly always under 40%. One swing can read 10 either way, so judge it over several.")
+                            note: "How far your hands come down outside (+) the path they went back on. Tour players average 9% and are nearly always under 40%. The hands are only a rough guide to the club. One swing can read 10 either way, so judge it over several.")
         case .clubPlane:
             guard let v = m.shaftSteepeningDeg else { return nil }
             let s = Reference.clubSteepening.severity(v)
@@ -109,6 +120,15 @@ enum FocusArea: String, CaseIterable, Identifiable {
     }
 
     static let measured: [FocusArea] = [.earlyExtension, .posture, .head, .tempo, .sway, .weightShift, .overTheTop, .clubPlane]
+
+    /// Whether this swing was outside the professionals' range in this area. The scorecard's
+    /// own verdict, except for tempo, which the scorecard never marks down: a session still
+    /// counts the swings outside the tour range, to tell a tempo that kept changing from one
+    /// that is the golfer's own.
+    func outsideRange(_ m: SwingMetrics) -> Severity? {
+        if self == .tempo { return m.tempoRatio.map { Reference.tempo.severity($0) } }
+        return row(m)?.severity
+    }
 
     /// For Automatic: the area flagged most often in recent swings (faults count double).
     static func mostCommonFault(in recent: [SwingMetrics]) -> FocusArea {

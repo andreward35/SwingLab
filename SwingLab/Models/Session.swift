@@ -110,13 +110,14 @@ extension FocusArea {
     func tendency(sessionMiddle v: Double) -> String? {
         guard let band, band.leans(v) else { return nil }
         switch self {
-        case .auto, .clubPlane: return nil
+        // Tempo has no tendency: where it sits against the professionals is never the thing
+        // to work on, only whether it repeats.
+        case .auto, .clubPlane, .tempo: return nil
         case .earlyExtension: return "Hips tend toward the ball"
         case .posture: return "Tends to come up through impact"
-        case .head: return "Head tends to move"
-        case .tempo: return v < band.typical ? "Backswing on the quick side" : "Backswing on the slow side"
+        case .head: return "Head tends to travel far"
         case .sway: return "Tends to sway going back"
-        case .weightShift: return "Weight tends to stay back"
+        case .weightShift: return "Hips tend to stay back from the target"
         case .overTheTop: return "Hands tend to come down outside"
         }
     }
@@ -129,31 +130,34 @@ extension FocusArea {
         case .head: return "Head"
         case .tempo: return "Tempo"
         case .sway: return "Sway"
-        case .weightShift: return "Weight shift"
+        case .weightShift: return "Hips to target"
         case .overTheTop: return "Hand path"
         case .clubPlane: return "Club coming down"
         }
     }
 
-    /// One thing to try next time, for the session summary.
+    /// One thing to try next time, for the session summary. Worded as what coaches commonly
+    /// use, because none of these has been tested (see `Advice`).
     var drill: String? {
+        let text: String
         switch self {
         case .auto: return nil
         case .earlyExtension:
-            return "Chair drill: set up with your backside touching a chair back or your bag and make slow swings keeping contact through impact."
+            text = "Chair drill: set up with your backside touching a chair back or your bag and make slow swings keeping contact through impact."
         case .posture:
-            return "Make half swings holding your chest over the ball until after contact, then build up speed."
+            text = "Make half swings holding your chest over the ball until after contact, then build up speed."
         case .head:
-            return "Pick a spot just behind the ball and keep your eyes on it until the club has passed through."
+            text = "Pick a spot just behind the ball and keep your eyes on it until the club has passed through."
         case .tempo:
-            return "Count \"one-and-two\" on the way back and \"three\" at the ball, the same on every swing. The tempo trainer on the Trends tab plays the beat."
+            text = "Count \"one-and-two\" on the way back and \"three\" at the ball, the same on every swing. The tempo trainer on the Trends tab plays the beat."
         case .sway:
-            return "Put a club or bag just outside your trail hip and turn in the backswing without bumping it."
+            text = "Put a club or bag just outside your trail hip and turn in the backswing without bumping it."
         case .weightShift:
-            return "Step-through drill: hit half shots and let your trail foot step toward the target right after contact, like walking after the ball."
+            text = "Step-through drill: hit half shots and let your trail foot step toward the target right after contact, like walking after the ball."
         case .overTheTop, .clubPlane:
-            return "Pump drill: from the top, rehearse dropping your hands with your trail elbow toward your hip twice, then swing through on the third."
+            text = "Pump drill: from the top, rehearse dropping your hands with your trail elbow toward your hip twice, then swing through on the third."
         }
+        return Advice.drill(text)
     }
 }
 
@@ -203,8 +207,16 @@ struct PersonalBaseline {
         return standing(area, amountOff: off)
     }
 
-    /// "Better than your usual", for the result shown after a swing.
+    /// "Better than your usual", for the result shown after a swing. Tempo has no better or
+    /// worse, only nearer to or further from the golfer's own rhythm.
     func phrase(_ area: FocusArea, _ m: SwingMetrics) -> String? {
+        if area == .tempo {
+            switch standing(area, m) {
+            case .better?, .usual?: return "Your usual rhythm"
+            case .worse?: return "Off your usual rhythm"
+            case nil: return nil
+            }
+        }
         switch standing(area, m) {
         case .better?: return "Better than your usual"
         case .usual?: return "About your usual"
@@ -272,7 +284,7 @@ struct SessionSummary {
         for area in FocusArea.measured {
             let readings = measured.compactMap { area.reading($0) }
             guard !readings.isEmpty, let mid = SessionMath.median(readings), let typical = area.row(value: mid) else { continue }
-            let severities = measured.compactMap { area.row($0)?.severity }
+            let severities = measured.compactMap { area.outsideRange($0) }
             let faults = severities.filter { $0 == .fault }.count
             let flagged = severities.filter { $0 != .good }.count
             var standing: PersonalBaseline.Standing?
@@ -282,13 +294,15 @@ struct SessionSummary {
             }
             // A steady lean that no single swing's limit catches. Needs enough swings for the
             // middle one to mean something.
-            var tendency = readings.count >= Reference.sessionSwingsNeeded && typical.severity == .good
-                ? area.tendency(sessionMiddle: mid) : nil
+            let enough = readings.count >= Reference.sessionSwingsNeeded
+            let tendency = enough && typical.severity == .good ? area.tendency(sessionMiddle: mid) : nil
             var repeating = isRepeating(flagged: flagged, of: readings.count)
-            // A tempo outside the professionals' range that repeats is the golfer's own rhythm:
-            // shown on its line, never the headline, as a fault or as a tendency.
-            let ownRhythm = area == .tempo && (repeating || tendency != nil) && isSteadyTempo(readings)
-            if ownRhythm { repeating = false; tendency = nil }
+            // Tempo is judged only against itself. Outside the professionals' range and steady,
+            // it is the golfer's own rhythm: shown on its line, never the headline. What can
+            // lead is a tempo outside that range that also kept changing.
+            let leans = enough && Reference.tempo.severity(mid) == .good && Reference.tempo.leans(mid)
+            let ownRhythm = area == .tempo && (repeating || leans) && isSteadyTempo(readings)
+            if ownRhythm { repeating = false }
             summary.lines.append(Line(area: area, typical: typical, flagged: flagged, faults: faults,
                                       measured: readings.count, spread: SessionMath.spread(readings),
                                       repeating: repeating, standing: standing,
@@ -316,13 +330,14 @@ struct SessionSummary {
         } else if let main = summary.mainFault {
             // Name the fault from the swings that had it: the session's middle swing can sit just
             // inside the limit while half the swings are past it.
-            let off = measured.filter { main.area.row($0).map { $0.severity != .good } ?? false }.compactMap { main.area.reading($0) }
+            let off = measured.filter { main.area.outsideRange($0).map { $0 != .good } ?? false }.compactMap { main.area.reading($0) }
             let offRow = SessionMath.median(off).flatMap { main.area.row(value: $0) }
-            let quick = off.filter { $0 < Reference.tempo.typical }.count
-            if main.area == .tempo, quick > 0, quick < off.count, let low = off.min(), let high = off.max() {
-                // Quick on some swings and slow on others: the fault is the changing, not the number.
+            let tempos = measured.compactMap { $0.tempoRatio }
+            if main.area == .tempo, let low = tempos.min(), let high = tempos.max() {
+                // Tempo only leads when it would not repeat: the changing is what to work on,
+                // never the number, quick or slow.
                 summary.headline = "Tempo kept changing"
-                summary.detail = String(format: "Outside the usual range in \(main.flagged) of \(main.measured) swings, from %.1f : 1 to %.1f : 1. A rhythm you repeat matters more than the number itself.", low, high)
+                summary.detail = String(format: "It ran from %.1f : 1 to %.1f : 1 and was outside the tour range in \(main.flagged) of \(main.measured) swings. A rhythm you repeat matters more than the number itself.", low, high)
             } else {
                 let name = offRow.map { $0.severity == .good ? main.typical.headline : $0.headline } ?? main.typical.headline
                 summary.headline = "\(name) in \(main.flagged) of \(main.measured) swings"
@@ -331,13 +346,13 @@ struct SessionSummary {
             summary.drill = main.area.drill
         } else if let lean = summary.mainTendency, let name = lean.tendency {
             summary.headline = name
-            summary.detail = "Your middle swing: \(lean.typical.value). No single swing was far enough off to call a fault, but across \(lean.measured) swings that is \(lean.area == .tempo ? "outside what nearly all tour players average" : "further than nine in ten tour players average"). Something to keep an eye on."
+            summary.detail = "Your middle swing: \(lean.typical.value). No single swing was far outside what tour players do, but across \(lean.measured) swings that is further than nine in ten of them average. Something to keep an eye on."
             summary.drill = lean.area.drill
         } else {
-            summary.headline = "Nothing kept going wrong"
+            summary.headline = "Nothing kept standing out"
             let oneOffs = summary.lines.filter { $0.flagged > 0 && !$0.ownRhythm }.map { $0.area.shortName.lowercased() }
             let every = summary.lines.contains { $0.ownRhythm } ? "Every other measured area" : "Every measured area"
-            summary.detail = oneOffs.isEmpty ? "\(every) was in range on every swing."
+            summary.detail = oneOffs.isEmpty ? "\(every) was inside the tour range on every swing."
                 : "A swing or two was off (\(oneOffs.joined(separator: ", "))), but not often enough to chase."
         }
         // Said after whatever leads, and never instead of it.
@@ -351,6 +366,20 @@ struct SessionSummary {
             case .better: summary.comparison = "That's better than your usual."
             case .usual: summary.comparison = "That's about your usual."
             case .worse: summary.comparison = "That's worse than your usual."
+            }
+        } else if summary.mainFault == nil, summary.mainTendency == nil {
+            // Nothing past the professionals' range kept showing, so the session is read
+            // against the golfer's own usual. Needs enough swings for the middle one to mean
+            // something. Tempo is left to its own line.
+            let judged = summary.lines.filter { $0.area != .tempo && $0.standing != nil && $0.measured >= Reference.sessionSwingsNeeded }
+            let better = judged.filter { $0.standing == .better }.map { $0.area.shortName.lowercased() }
+            let worse = judged.filter { $0.standing == .worse }.map { $0.area.shortName.lowercased() }
+            if !judged.isEmpty {
+                var parts: [String] = []
+                if !better.isEmpty { parts.append("better on " + better.joined(separator: ", ")) }
+                if !worse.isEmpty { parts.append("worse on " + worse.joined(separator: ", ")) }
+                summary.comparison = parts.isEmpty ? "Everything measured was about your usual."
+                    : "Against your own usual: " + parts.joined(separator: "; ") + "."
             }
         }
         return summary
@@ -383,13 +412,18 @@ enum VoiceMode: String, CaseIterable, Identifiable {
     }
 
     /// What to say after a swing, or nil to stay silent.
-    func line(for m: SwingMetrics, focus: FocusArea) -> String? {
+    func line(for m: SwingMetrics, focus: FocusArea, baseline: PersonalBaseline? = nil) -> String? {
         switch self {
         case .never:
             return nil
         case .always:
             return m.spokenSummary(focus: focus)
         case .whenOff:
+            // Tempo is only "off" against the golfer's own usual, never against the professionals.
+            if focus == .tempo {
+                guard let row = focus.row(m), baseline?.standing(.tempo, m) == .worse else { return nil }
+                return "Tempo off your usual rhythm. \(row.spokenValue)."
+            }
             // Silence means the thing you're working on was fine. No full swing found is also not worth interrupting for.
             guard m.tempoRatio != nil, let row = focus.row(m), row.severity != .good else { return nil }
             return "\(row.headline). \(row.spokenValue)."
@@ -399,20 +433,22 @@ enum VoiceMode: String, CaseIterable, Identifiable {
 
 /// Spoken coaching for headphones: private, so it can talk after every swing and add one pointer.
 enum Coaching {
-    /// One thought to take into the next swing.
+    /// One thought to take into the next swing. Each points at the club, the ground, the ball
+    /// or a picture, not at a body part: in the studies found, cues about the body helped
+    /// golfers no more than saying nothing, and cues about what the swing acts on helped more.
+    /// The body description stays in the written scorecard. None of these wordings has been
+    /// tested itself. Tempo gets no "slower" or "quicker": only the golfer's own beat.
     static func cue(_ area: FocusArea, _ m: SwingMetrics) -> String? {
         switch area {
         case .auto: return nil
-        case .earlyExtension: return "Next swing, keep your backside back through the ball."
-        case .posture: return "Next swing, keep your chest down through the ball."
-        case .head: return "Next swing, keep your eyes on the back of the ball."
-        case .tempo:
-            guard let t = m.tempoRatio else { return nil }
-            return t < Reference.tempo.typical ? "Next swing, take the club back slower." : "Next swing, keep the backswing moving."
-        case .sway: return "Next swing, turn around your trail hip instead of sliding."
-        case .weightShift: return "Next swing, finish with your weight on your front foot."
-        case .overTheTop: return "Next swing, let your hands drop before you turn."
-        case .clubPlane: return "Next swing, let your hands drop before you turn."
+        case .earlyExtension: return "Next swing, stay against a wall behind you until the ball has gone."
+        case .posture: return "Next swing, brush the ground where the ball was."
+        case .head: return "Next swing, watch the spot where the ball was until it has gone."
+        case .tempo: return m.tempoRatio == nil ? nil : "Next swing, the same beat as your usual."
+        case .sway: return "Next swing, picture a barrel around you and wind up inside it."
+        case .weightShift: return "Next swing, push off the ground under your lead foot."
+        case .overTheTop: return "Next swing, let the club fall behind you before it swings out to the ball."
+        case .clubPlane: return "Next swing, let the club fall behind you before it swings out to the ball."
         }
     }
 
@@ -429,6 +465,22 @@ enum Coaching {
                 if let cue = cue(area, m) { parts.append(cue) }
             } else {
                 parts.append("Swing saved.")
+            }
+            return parts.joined(separator: " ")
+        }
+        if focus == .tempo {
+            // No "good" or "off" against the professionals: the number, then the golfer's own usual.
+            parts.append("Tempo \(row.spokenValue).")
+            switch baseline?.standing(.tempo, m) {
+            case .worse?:
+                parts.append("Off your usual rhythm.")
+                if let cue = cue(.tempo, m) { parts.append(cue) }
+            case .better?, .usual?:
+                parts.append("Your usual rhythm. Same again.")
+            case nil:
+                if let (_, other) = others.first(where: { $0.1.severity == .fault }) {
+                    parts.append("Watch this: \(other.headline.lowercased()).")
+                }
             }
             return parts.joined(separator: " ")
         }

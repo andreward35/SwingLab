@@ -8,6 +8,20 @@ matters:
 - **Taught**: what golf instruction broadly agrees on. Nothing in this repository has tested these
   claims; they are here so the app's wording and priorities make sense.
 
+**How well each taught claim is supported.** In December 2026 the taught claims were checked
+against published golf research (`Docs/evidence-review.md`; searches only, no full paper could
+be opened, so treat the grades as a first pass). Each taught claim below now carries a grade:
+
+- **Well supported**: measured, published and repeated.
+- **Partly supported**: measured, but thinly, or true on average and not for everyone.
+- **Disputed**: published measurements point against it or disagree with each other.
+- **Unsupported**: no published test was found. It is coaching convention, which can still be
+  right, but nobody has shown it.
+
+The short of it: research backs the descriptions of what good players do far better than the
+explanations of why a ball missed or the drills that are meant to fix it. The app's wording
+follows that (see "How the wording follows the evidence").
+
 All descriptions are for a right-handed golfer. "Lead" is the side nearer the target (left for a
 right-hander), "trail" is the other.
 
@@ -17,26 +31,41 @@ A good swing is one that returns the club to the ball the same way every time, w
 Professionals look very different from each other and still do that. What they share is less a
 set of positions than a few things that stay constant:
 
-1. **They set up the same way every time**, bent forward from the hips with a fairly straight back.
-2. **They turn around a steady centre.** The hips turn instead of sliding; the head stays roughly
-   where it started, and sinks a little rather than lifting.
-3. **They keep their forward bend** until the ball has gone. The hips stay back and the chest stays
-   over the ball.
-4. **The downswing starts from the ground.** Weight moves toward the target first, then hips,
-   chest, arms and club follow in that order, each one faster than the last.
+1. **They set up the same way every time**, bent forward from the hips with a fairly straight
+   back. *Disputed as "one right posture"*: studies disagree on how much good players bend, and
+   one research group finds setup more repeatable in low handicappers while others find body
+   positions vary as much in good players as in poor ones.
+2. **They turn around a centre that moves the same way each time.** The hips turn more than they
+   slide; the head sinks a little rather than lifting. *"A still head" and "no move off the
+   ball" are disputed*: skilled heads move and skilled hips drift a few centimetres away from
+   the target and come back. What repeats is the pattern.
+3. **Seen from behind the ball they look as if they keep their forward bend.** *Disputed as
+   literally true*: by impact the pelvis has tucked under and the trunk bends sideways, and
+   rising through the lead leg goes with more speed. Only movement of the hips toward the ball
+   is plausibly what good players avoid (*partly supported at best*).
+4. **The downswing starts from the ground.** Pressure moves toward the target first, then hips,
+   chest, arms and club follow, each faster than the last. *Partly supported on average*: a
+   sizeable minority of golfers at every level, professionals included, move pressure back
+   toward the trail foot through impact, and neither style is an error.
 5. **Their rhythm repeats.** The backswing takes about three to four times as long as the
-   downswing, and for any one player that ratio barely changes from swing to swing.
-6. **They finish in balance**, weight on the lead foot, facing the target.
+   downswing, and for any one player that ratio barely changes. *Partly supported.* That a
+   quick backswing is a fault is *unsupported*: where measured, better golfers are quicker.
+6. **They finish in balance**, facing the target. *Unsupported (untested).*
+7. **They deliver the club to the ball the same way each time.** *Well supported*, and the one
+   thing on this list a body-tracking camera cannot see.
 
-What ruins a swing is nearly always the opposite of one of these: a changing setup, a slide
+What coaches say ruins a swing is the opposite of one of these: a changing setup, a slide
 instead of a turn, standing up through the ball, starting down with the shoulders and arms, a
-rushed or changing rhythm, or falling backward at the finish.
+changing rhythm, or falling backward at the finish. No published study was found that ties any
+of those body movements to a particular miss (*unsupported*).
 
 ## The swing, stage by stage
 
 ### Setup (address)
 
-*Taught.* Most faults start here, before the club moves.
+*Taught. Unsupported as a list (no trial of setup advice was found); the grip and clubface
+line rests on ball-flight physics, which is well supported.* Coaches say most faults start
+here, before the club moves.
 
 - **Posture**: bend forward from the hips, not the waist; back fairly straight; knees slightly
   flexed; arms hanging under the shoulders; weight over the middle of the feet.
@@ -49,7 +78,10 @@ rushed or changing rhythm, or falling backward at the finish.
 
 ### Backswing
 
-*Taught.* The job of the backswing is to turn and load without moving off the ball.
+*Taught. Disputed where it says "without moving off the ball" or "head centred": skilled
+golfers drift a little away from the target and their heads move. The rest is unsupported
+(untested), and elite players differ from each other most in the backswing.* The job of the
+backswing is to turn and load without sliding off the ball.
 
 - Shoulders turn roughly 90 degrees, hips about half that.
 - The hips turn inside the trail foot. They do not slide away from the target.
@@ -59,7 +91,10 @@ rushed or changing rhythm, or falling backward at the finish.
 
 ### Transition and downswing
 
-*Taught.* This is where good and poor swings differ most.
+*Taught. The order of movement and the early move of pressure toward the target are partly
+supported (measured for clubhead speed, on average). The club dropping behind the hands rests
+on one simulation and a sensor maker's data. "Forward bend is kept" is disputed as literally
+true.* Coaches say this is where good and poor swings differ most.
 
 - The lower body starts toward the target while the club is still finishing the backswing.
 - Order of movement: hips, then chest, then arms, then club. Each reaches its top speed later than
@@ -71,37 +106,41 @@ rushed or changing rhythm, or falling backward at the finish.
 
 ### Impact
 
-*Taught.* With an iron: hands slightly ahead of the ball, most of the weight on the lead foot,
+*Taught. "Most of the weight on the lead foot" is partly supported on average and disputed as
+a rule (two pressure styles exist at every level). The rest is unsupported (untested).* With
+an iron: hands slightly ahead of the ball, most of the weight on the lead foot,
 hips turned open to the target, head level with or behind the ball, ball struck before the ground.
 With a driver the head stays further behind the ball and the club is travelling slightly upward.
 
 ### Finish
 
-*Taught.* Chest facing the target, nearly all the weight on the lead foot, trail foot up on its
+*Taught. Unsupported (untested).* Chest facing the target, nearly all the weight on the lead foot, trail foot up on its
 toe, and balanced enough to hold the pose. A finish you cannot hold usually means something
 earlier went wrong.
 
 ## What ruins it
 
-Each fault below lists what it is, what it usually does to the shot (*taught*), and whether
-SwingLab measures it.
+Each fault below lists what it is, what coaches commonly say it does to the shot (*taught*),
+how well research supports that, and whether SwingLab measures it. The "what coaches link it
+with" column is never shown to the golfer as a fact: the app says "coaches commonly link this
+with…".
 
-| Fault | What happens | Typical result | Does SwingLab measure it? |
-|---|---|---|---|
-| **Early extension** | Hips move toward the ball in the downswing; the body stands up | Blocks, hooks, thin shots; arms get trapped | Yes, down the line: hips toward ball |
-| **Loss of posture** | Forward bend is lost before impact | Thin and topped shots, inconsistent contact | Yes, down the line: posture change |
-| **Head lifting** | Head rises before impact ("looking up") | Thin and topped shots | Yes, down the line: head rise |
-| **Dipping** | Head drops a long way in the downswing | Fat shots (ground first) | Yes, down the line: head rise, when far below the professional range |
-| **Sway** | Hips slide away from the target going back instead of turning | Fat and thin shots; hard to get back to the ball | Yes, face-on: sway |
-| **Hanging back** | Weight stays on the trail foot at impact | Fat shots, weak high shots | Yes, face-on: hip shift at impact |
-| **Head sliding forward** | Head moves toward the target ahead of the ball | Steep, glancing contact | Yes, face-on: head shift at impact |
-| **Over the top** | Downswing starts with shoulders and arms; club comes down steep and from outside | Slices and pulls | Partly, down the line: hand path (only a large shift is flagged) and club steepening (experimental) |
-| **Rushed or changing tempo** | Rhythm differs from swing to swing | Everything, unpredictably | Yes: tempo, and its swing-to-swing spread |
-| **Reverse pivot** | Upper body leans toward the target at the top | Weak contact, back strain | Partly, face-on: head sway at the top |
-| **Casting** | Wrist angle thrown away from the top | Lost distance, fat shots | No. Needs reliable club tracking |
-| **Scooping / flipping** | Hands behind the ball at impact, wrists flick | High weak shots, thin shots | No |
-| **Chicken wing** | Lead elbow bends and pulls away after impact | Weak slices | No |
-| **Open or closed clubface, poor grip** | Face not square at impact | Slices, hooks | No. The face is too small and fast for a phone camera |
+| Fault | What happens | What coaches link it with | Evidence | Does SwingLab measure it? |
+|---|---|---|---|---|
+| **Early extension** | Hips move toward the ball in the downswing; the body stands up | Blocks, hooks, thin shots; arms get trapped | The description: partly supported at best. The shot results: unsupported (the same move is blamed for opposite misses) | Yes, down the line: hips toward ball |
+| **Loss of posture** | Forward bend is lost before impact | Thin and topped shots, uneven contact | "Professionals hold their bend": disputed. The shot results: unsupported | Yes, down the line: posture change |
+| **Head lifting** | Head rises before impact ("looking up") | Thin and topped shots | Unsupported. Measured only as a difference from the professionals, who almost never rise | Yes, down the line: head rise |
+| **Dipping** | Head drops a long way in the downswing | Fat shots (ground first) | Unsupported | Yes, down the line: head rise, when far below the professional range (watch only) |
+| **Sway** | Hips slide away from the target going back instead of turning | Fat and thin shots; hard to get back to the ball | "Good players don't move off the ball": disputed. The shot results: unsupported (the one faint signal is this project's own look at CaddieSet, below) | Yes, face-on: sway |
+| **Hips staying back** (taught as "hanging back") | Hips no closer to the target at impact than at address | Fat shots, weak high shots | On average partly supported; as a rule for everyone disputed (a second pressure style is normal). The shot results: unsupported. A camera cannot see weight | Yes, face-on: hips toward the target at impact (watch only, worded about the hips) |
+| **Head sliding forward** | Head moves toward the target ahead of the ball | Steep, glancing contact | Unsupported | Yes, face-on: head shift at impact |
+| **Over the top** | Downswing starts with shoulders and arms; club comes down steep and from outside | Slices and pulls | The club half (face open to path curves the ball) is well supported. The body half is partly supported at best, and the hands' path explains only about a third of the club's | Partly, down the line: hand path (only a large shift is flagged) and club steepening (experimental) |
+| **Changing tempo** | Rhythm differs from swing to swing | Everything, unpredictably | Tempo as the golfer's own: partly supported. A quick backswing as a fault: unsupported | Yes: tempo against the golfer's own usual, and its swing-to-swing spread. Never marked down against the professionals |
+| **Reverse pivot** | Upper body leans toward the target at the top | Weak contact | Unsupported (no link from swing technique to back pain was found either) | Partly, face-on: head sway at the top |
+| **Casting** | Wrist angle thrown away from the top | Lost distance, fat shots | Not reviewed | No. Needs reliable club tracking |
+| **Scooping / flipping** | Hands behind the ball at impact, wrists flick | High weak shots, thin shots | Not reviewed | No |
+| **Chicken wing** | Lead elbow bends and pulls away after impact | Weak slices | Not reviewed | No |
+| **Open or closed clubface, poor grip** | Face not square to the club's path at impact | Slices, hooks | Well supported: the face and the path decide where the ball starts and curves | No. The face is too small and fast for a phone camera |
 
 Things a camera on a tripod cannot judge at all: grip pressure, where on the face the ball was
 struck, and the ball's flight. Those need the golfer's own eyes or a launch monitor.
@@ -116,8 +155,8 @@ every movement so that distance from the camera doesn't matter. "Nearly all" mea
 
 | Measurement | Middle professional | Nearly all are between | SwingLab says "watch" | SwingLab says "fault" |
 |---|---|---|---|---|
-| Tempo (backswing time ÷ downswing time) | 3.3 | 2.4 and 5.3 | under 2.4 or over 5.5 | never |
-| Head travel, address to impact | 21% | 9% and 35% | over 38% | over 47% |
+| Tempo (backswing time ÷ downswing time) | 3.3 | 2.4 and 5.3 | never: described as quicker or slower than tour players under 2.4 or over 5.5, and judged only against the golfer's own usual | never |
+| Head travel, address to impact | 21% | 9% and 35% | over 38% | never (a moving head is not a fault; lifting is graded below) |
 
 | Pause at the top, share of the swing | 14% | 7% and 22% | not judged | not judged |
 
@@ -152,7 +191,9 @@ Forward bend depends on the club: about 28° with a driver and 34° with an iron
 1. **A professional's head does not stay still. It sinks.** By impact the middle professional's
    head is 16% of a torso length lower than at address, and only 1 in 20 finishes higher than
    they started. The app used to count all head movement as bad and so criticised three in four
-   tour players. It now flags a head that *rises*, or that travels unusually far.
+   tour players. It now grades a head that *rises*; one that travels unusually far or sinks
+   unusually far is something to watch at most, since research disputes that a still head marks
+   a good swing.
 2. **"3 to 1" tempo is a centre, not a rule.** Professionals range from about 2.4 to 5.3. What
    they share is repeatability: the same player's tempo varies about a third as much from swing
    to swing as tempo varies between players.
@@ -210,9 +251,11 @@ torso length (shoulders to hips, about half a metre, so 10% is about 5 cm) or de
 | Head moving toward the target by impact (face-on) | 95% | 28% (14 cm) | more than 35% |
 
 Tempo was tested by making the backswing of each real-time swing take longer or shorter, so
-the true ratio is known. Down the line: a true 1.8 to 1 is called "quick" in 93% of swings and
-2.1 in 78%; at the limit itself (2.4) it is a coin toss, as it must be. A true 6.5 to 1 is
-called "slow" in 56% and 7.5 in 73%; the app reads slow backswings about a tenth low.
+the true ratio is known. Down the line: a true 1.8 to 1 reads as quicker than the tour range
+(under 2.4) in 93% of swings and 2.1 in 78%; at the edge itself (2.4) it is a coin toss, as it
+must be. A true 6.5 to 1 reads as slower than the range in 56% and 7.5 in 73%; the app reads
+slow backswings about a tenth low. (Since the evidence review, being outside the range is
+described and no longer marked down.)
 
 What this says:
 
@@ -245,8 +288,7 @@ tracker follows a real hip or a real head.
 A fault half the size in the table is missed on about half the swings, but it shows in the
 middle swing of a session, which one odd swing cannot move. So the session summary holds that
 middle swing to a second, tighter set of limits (`Reference.swift`, "Session limits"): the
-line nine in ten professionals' own averages stay inside (for tempo, which can be off either
-way, nineteen in twenty on each side). It needs five measured swings, and what it reports is a
+line nine in ten professionals' own averages stay inside. It needs five measured swings, and what it reports is a
 "tendency" ("Hips tend toward the ball"), never a fault, and only in the summary: nothing is
 said during the session.
 
@@ -258,7 +300,9 @@ said during the session.
 | Hand path outside | 40% | 28% |
 | Sway going back (face-on) | 18% | 13% |
 | Hips toward the target at impact (face-on) | less than 0% | less than 8% |
-| Tempo | under 2.4 or over 5.5 | under 2.6 or over 5.0 |
+
+Tempo has no tendency: where a tempo sits against the professionals is never the thing to work
+on (see below).
 
 How much it helps is uneven, and less than one might hope. Professionals genuinely differ from
 each other about as much as one player differs from swing to swing, so their session averages
@@ -289,10 +333,11 @@ players known for an unusually slow or quick backswing, which the hand-marked mo
 Telling them so after every session is noise. So a session's tempo that is outside the
 professionals' range but steady (swing-to-swing spread under 18% of its middle value; three in
 four professionals' sets of clips vary less than 16%) is called the golfer's own rhythm: its
-line says so and one sentence explains it, but it is never the headline, as a fault or as a
-tendency. What can still lead is a tempo that is outside the range and not steady, and when it
-is quick on some swings and slow on others the summary says "Tempo kept changing". Three of
-the 62 (5%) still lead with tempo, two of them mistimed face-on swings.
+line says so and one sentence explains it, but it is never the headline. What can still lead
+is a tempo that is outside the range on at least half the swings and not steady, and then the
+summary says "Tempo kept changing" and gives the range it ran over: the changing is what to
+work on, never the number, quick or slow. Three of the 62 (5%)
+lead with tempo that way, two of them mistimed face-on swings.
 
 ### Left-handers
 
@@ -311,7 +356,7 @@ What it found, and what was changed:
   face-on golfer faces was read from where the hands are at the top compared with address. In
   19 of 455 clips the hands finish hidden behind the head, back above where they started, so
   the app fell back on the switch; a left-hander who had not set it had sway and weight shift
-  measured backwards and was told "Hung back at impact". The farthest the hands reach to the
+  measured backwards and was told they had hung back at impact. The farthest the hands reach to the
   side on the way to the top is now used when the top itself says nothing: 454 of 455 read
   correctly with the switch off, and the one face-on clip of a left-handed professional that
   used to read right-handed now reads left-handed (27 of 27).
@@ -334,16 +379,19 @@ that is a small sample.
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and
 names what it cannot see. The order is the app's judgment of what teaching blames most often.
+The app words every one as "coaches commonly link it with…" and adds "That link is taught, not
+measured", because the review found no study tying a body movement to any of these misses.
 
-| Miss | Body causes the app measures, in order | Usual causes it cannot see |
-|---|---|---|
-| Slice | Hands coming down outside; club steepening (experimental) | Open clubface, weak grip |
-| Hook | Hips toward the ball; standing up through impact | Closed clubface, strong grip |
-| Fat (ground first) | Sway; hanging back; head dropping a long way | Casting |
-| Thin or topped | Head lifting; standing up; hips toward the ball; sway | Scooping |
+| Miss | Body movements coaches link with it, in order | What it cannot see | Evidence for the body link |
+|---|---|---|---|
+| Slice | Hands coming down outside; club steepening (experimental) | Open clubface, weak grip | Partly supported at best. The open face, the larger part, is well supported and invisible to the app |
+| Hook | Hips toward the ball; standing up through impact | Closed clubface, strong grip | Unsupported. Coaching blames the same movement for a block and a hook, two opposite misses |
+| Fat (ground first) | Sway; hips staying back from the target; head sinking a long way | Casting | Unsupported, partly contradicted (pressure toward the trail foot through impact is a normal style; skilled heads move) |
+| Thin or topped | Head lifting; standing up; hips toward the ball; sway | Scooping | Unsupported. No study of any kind was found |
 
-A lifting head counts toward a thin shot and a dropping head toward a fat one, not the reverse.
-A slice, hook or thin shot is best filmed down the line and a fat shot face-on.
+A lifting head counts toward a thin shot and a sinking head toward a fat one, not the reverse:
+a guess from geometry with no published test behind it. A slice, hook or thin shot is best
+filmed down the line and a fat shot face-on.
 
 ### What amateur data exists, and what it says
 
@@ -366,10 +414,50 @@ line, 800 face-on):
   under 0.15). The largest was sway: more hip slide away from the target at the top went with
   shots farther off line (0.20, in 10 of 11 golfer-and-club groups).
 - **What that means for the app.** A body remark on one swing cannot explain that swing's ball
-  flight. The remarks describe habits that make a miss more likely over many swings, which is
-  why "My miss is…" says "usual causes", why the session summary matters more than one card,
-  and why nothing ball-related is graded as a fault from the body alone.
+  flight. At most the remarks describe habits that coaches link with a miss over many swings,
+  which is why "My miss is…" says "coaches commonly link it with", why the session summary
+  matters more than one card, and why nothing ball-related is graded as a fault from the body
+  alone.
 - **Between golfers** the set is too small (eight people) to say anything.
+
+## How the wording follows the evidence
+
+The rules below came out of the evidence review (`Docs/evidence-review.md`). They are held in
+place by the Swift tests, which fail if a cue names a body part, if the hips-to-target wording
+says "weight", or if a quick tempo is marked down.
+
+1. **Describe, don't diagnose.** A remark says what was seen against the professionals the app
+   measured ("Your hips moved toward the ball more than…"). A shot consequence is only ever
+   "coaches commonly link this with…". A drill is "A drill coaches commonly use for this:"
+   (`Advice.drill`), because none of the seven has been tested. Nothing promises a fix.
+2. **Hips, not weight.** What used to read "Weight tends to stay back" and "Hung back at
+   impact" is now about the hips ("Hips behind their start", "Hips tend to stay back
+   from the target"). A camera cannot see pressure under the feet, some good players move
+   pressure back through impact, and the remark is "watch" at most, never "fault".
+3. **Tempo is the golfer's own.** A quick or slow backswing is described ("Quicker than tour
+   tempo") and never marked down. A swing is judged against the golfer's own usual ("Off your
+   usual rhythm"); a session only leads with tempo when it would not repeat ("Tempo kept
+   changing"). "Take the club back slower" is gone.
+4. **Spoken cues point outward.** What is said in the ear is about the club, the ground, the
+   ball or a picture ("Push off the ground under your lead foot", "Brush the ground where the
+   ball was"), not about a body part. The body description stays in the written scorecard.
+   These wordings follow the pattern of the published examples and are themselves untested;
+   expect a modest gain or none.
+5. **The head moves.** "Steady head" and "keep it still" are gone. Lifting is graded against
+   the professionals, who almost never rise; travelling or sinking further than they do is
+   "watch" at most.
+6. **Your own usual first, the tour range as an outer fence.** The session summary shows how
+   the session sat against the golfer's own usual directly under the headline; when nothing
+   outside the tour range repeated, that comparison is what it has to say. Being outside the
+   range is "outside the tour range", never "wrong".
+7. **Left as the owner chose them:** spoken coaching after every swing with headphones in
+   (untested, not shown harmful), and five swings for a tendency (published answers run from 4
+   to 12; a tendency firms up at eight to ten).
+
+Not acted on yet: the posture remark can still fire on side bend seen from behind the ball,
+which skilled golfers add plenty of; and nothing here has been checked by a qualified coach or
+against where the ball went. The owner's own record (whether a tendency shrinks and stays
+shrunk, and whether the ball improves with it) is the evidence that matters most.
 
 ## Where the numbers come from
 

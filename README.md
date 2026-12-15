@@ -27,7 +27,8 @@ Everything runs on the phone: no account, no upload.
   appear under Numbers. These describe your hands, not the club, so they aren't graded.
 - **Swing sequence** – share menu > Swing sequence image: six key positions in one picture.
 - **Ghost overlay** – in Compare, lay one swing semi-transparent over the other.
-- **Drills** – each flagged fault comes with one thing to try.
+- **Drills** – each remark comes with one drill coaches commonly use for it (none has been
+  tested; see "Wording that follows the evidence").
 - **Voice-over** – share menu > Record voice-over captures the screen and your microphone
   while you scrub, draw and talk, then gives you a video to send. iOS asks permission each time.
 
@@ -116,8 +117,8 @@ again with the current analysis (`Tools/baseline`). On those swings:
   leaning less than 5% either way overall. Two people marking the same swing differ by about 7%. Treat
   differences smaller than about 0.5 between two swings as noise.
 - The limits for "watch" and "fault" are set from what those professionals measure
-  (`SwingLab/Models/Reference.swift`, explained in `Docs/swing-knowledge.md`). About 3 in 10
-  professionals still get one "watch" remark and about 1 in 25 a "fault".
+  (`SwingLab/Models/Reference.swift`, explained in `Docs/swing-knowledge.md`). About 1 in 5
+  professionals still get one "watch" remark and about 1 in 50 a "fault".
 - What this does not show: these clips are small broadcast pictures of good swings. Nothing has
   been checked on phone video or on amateur faults yet.
 
@@ -386,8 +387,9 @@ swing differs from the next. Treating those groups of clips as practice sessions
 professionals would be told of a tendency. Every build checks that share.
 
 Tempo is treated as the golfer's own: quick or slow but steady from swing to swing is shown as
-"your own rhythm" and never leads the summary. A tempo that is quick on some swings and slow on
-others leads as "Tempo kept changing".
+"your own rhythm" and never leads the summary. A tempo that is outside the tour range on most
+swings and would not repeat leads as "Tempo kept changing". There is no "quick side" or "slow
+side" tendency.
 
 ## Left-handers, measured on mirror images
 
@@ -466,8 +468,8 @@ from them is published, so they were checked for number and size only.
 ## Version 10: start from your miss
 
 - **"My miss is…"** in the "Working on" menu: pick slice, hook, fat or thin and the scorecard
-  leads with whichever of that miss's usual body causes showed on the swing, with a line saying
-  why. When none did, it says so and points at what a camera cannot see (clubface, grip).
+  leads with whichever of the body movements coaches link with that miss showed on the swing,
+  with a line saying so. When none did, it says so and points at what a camera cannot see (clubface, grip).
   The links from a movement to a ball flight are what golf teaching says; nothing here has
   measured them.
 - **Tempo in four parts:** the ratio, the backswing, the pause at the top and the downswing.
@@ -477,7 +479,38 @@ from them is published, so they were checked for number and size only.
 - **"Over the top" is graded**, cautiously. Professionals' hands also come down a little outside
   the path they went back on (9% of torso length for the middle one), so only a shift beyond
   nearly all of them (over 40%) is flagged, as "watch" and never "fault".
-- **Weight shift** (face-on) and **hand path** have their own scorecard lines and trend charts.
+- **Hips toward the target** (face-on; first called "weight shift") and **hand path** have their
+  own scorecard lines and trend charts.
+
+## Wording that follows the evidence
+
+The app's swing advice was checked against published golf research
+(`Docs/evidence-review.md`; from searches only, since no full paper could be opened). Research
+backs the app's descriptions of what good players do far better than its explanations of why a
+ball missed or its drills. So the wording was changed, and the Swift tests hold it there:
+
+- **Describe, don't diagnose.** A remark says what was seen against the professionals the app
+  measured. A shot consequence is "coaches commonly link this with…", a drill is "A drill
+  coaches commonly use for this:", and "My miss is…" adds "That link is taught, not measured".
+- **Hips, not weight.** "Weight shift" and "Hung back at impact" became "Hips to target" and
+  "Hips behind their start": a camera cannot see weight, and some professionals move
+  pressure back through impact. It is "watch" at most.
+- **Tempo is your own.** A quick or slow backswing is described ("Quicker than tour tempo")
+  and never marked down. A swing is compared with your own usual ("Off your usual rhythm"),
+  and "Take the club back slower" is gone.
+- **Spoken pointers are about the club, the ground or the ball**, not a body part: "Push off
+  the ground under your lead foot", "Brush the ground where the ball was". The body description
+  stays in the written scorecard. These wordings are themselves untested.
+- **The head moves.** "Steady head" is gone. Lifting is graded against the professionals;
+  travelling or sinking further than they do is "watch" at most.
+- **Your own usual first.** The session summary shows how the session sat against your own
+  usual directly under the headline; the tour range is an outer fence, never "wrong".
+
+With these changes fewer professionals are remarked on: 22% down the line (31% before) and 18%
+face-on, and 2% and 1% are given a "fault". Every build fails if those shares climb back.
+
+This makes the wording more honest. It does not show the advice works: that needs the owner's
+own swings, a coach's eye, and whether the ball improves.
 
 ## Privacy
 

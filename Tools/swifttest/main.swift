@@ -68,15 +68,18 @@ run("Eight-times slow motion at 30 fps", { $0.fps = 30; $0.timeScale = 8 }) { m,
 }
 run("Quick 2:1 swing", { $0.back = 0.6; $0.down = 0.3 }) { m, _ in
     check((m.tempoRatio ?? 9) < 2.4, "2:1 swing should read under 2.4")
-    check(m.findings.contains { $0.title.contains("quick backswing") }, "2:1 swing should be flagged quick")
+    // Described, never marked down: studies find better golfers quicker if anything.
+    check(m.findings.contains { $0.title.contains("quicker than tour players") && $0.severity == .good && $0.drill == nil }, "2:1 swing should be described as quicker than tour players and not marked down")
+    check(FocusArea.tempo.row(m)?.severity == .good && FocusArea.tempo.row(m)?.headline == "Quicker than tour tempo", "a quick tempo is not off on the scorecard")
 }
 run("4:1 swing (normal for a tour player)", { $0.back = 1.2; $0.down = 0.3 }) { m, _ in
     check(abs((m.tempoRatio ?? 0) - 4) < 0.5, "4:1 swing should read about 4")
-    check(!m.findings.contains { $0.title.contains("slow backswing") }, "4:1 is inside the tour range and should not be flagged")
+    check(!m.findings.contains { $0.title.contains("than tour players") }, "4:1 is inside the tour range and should not be remarked on")
 }
 run("Very slow 6:1 swing", { $0.back = 1.8; $0.down = 0.3 }) { m, _ in
     check((m.tempoRatio ?? 0) > 5.5, "6:1 swing should read above 5.5")
-    check(m.findings.contains { $0.title.contains("slow backswing") }, "6:1 swing should be flagged slow")
+    check(m.findings.contains { $0.title.contains("slower than tour players") && $0.severity == .good }, "6:1 swing should be described as slower than tour players and not marked down")
+    check(!m.findings.contains { $0.detail.contains("takeaway") }, "tempo comes with no instruction to speed up or slow down")
 }
 run("Early extension 30% + standing up", { $0.earlyExtension = 0.3; $0.standUp = 0.3 }) { m, _ in
     check(abs((m.hipDriftPct ?? 0) - 30) < 5, "hip drift should be about 30%, got \(m.hipDriftPct ?? -99)")
@@ -426,19 +429,22 @@ do {
     let quick = SessionSummary.make(swings: [2.5, 2.45, 2.55, 2.5, 2.6, 2.5].map { swing(hips: 2, tempo: $0) })
     let slow = SessionSummary.make(swings: [5.8, 5.7, 6.0, 5.9, 5.8, 6.1].map { swing(hips: 2, tempo: $0) })
     print("steady slow tempo: \(slow.headline). \(slow.detail)")
-    check(quick.mainTendency == nil && quick.mainFault == nil && quick.headline == "Nothing kept going wrong" && quick.detail.contains("quicker than most tour players"),
+    check(quick.mainTendency == nil && quick.mainFault == nil && quick.headline == "Nothing kept standing out" && quick.detail.contains("quicker than most tour players"),
           "a steady quick tempo is the golfer's own rhythm (\(quick.headline). \(quick.detail))")
-    check(slow.mainFault == nil && slow.drill == nil && slow.detail.hasPrefix("Every other measured area was in range") && slow.detail.contains("slower than most tour players") && slow.lines.first { $0.area == .tempo }?.ownRhythm == true,
+    check(slow.mainFault == nil && slow.drill == nil && slow.detail.hasPrefix("Every other measured area was inside the tour range") && slow.detail.contains("slower than most tour players") && slow.lines.first { $0.area == .tempo }?.ownRhythm == true,
           "a steady slow tempo, off on every swing, is not the thing to work on (\(slow.headline))")
     let slowAndHips = SessionSummary.make(swings: [5.8, 5.7, 6.0, 5.9, 5.8, 6.1].map { swing(hips: 24, tempo: $0) })
     check(slowAndHips.mainFault?.area == .earlyExtension && slowAndHips.detail.contains("your own rhythm"), "with a steady slow tempo, the body fault leads and the tempo is still explained")
     check(SessionSummary.isSteadyTempo([5.8, 6.0]) && !SessionSummary.isSteadyTempo([2.2, 5.8]) && !SessionSummary.isSteadyTempo([3.0]), "two readings are enough to tell steady from not")
-    // Not steady: the old rules still apply.
+    // Not steady but mostly inside the tour range: where a tempo sits is never the thing to
+    // work on, so there is no "quick side" or "slow side" any more.
     let quickLean = SessionSummary.make(swings: [2.5, 2.0, 3.2, 2.5, 2.1, 3.1, 2.5].map { swing(hips: 2, tempo: $0) })
     let slowLean = SessionSummary.make(swings: [5.1, 4.2, 6.0, 4.0, 6.1, 4.1, 5.9].map { swing(hips: 2, tempo: $0) })
-    check(quickLean.headline == "Backswing on the quick side" && slowLean.headline == "Backswing on the slow side", "an unsteady tempo still leans either way (\(quickLean.headline) / \(slowLean.headline))")
+    check(quickLean.mainTendency == nil && slowLean.mainTendency == nil && FocusArea.tempo.tendency(sessionMiddle: 2.5) == nil && FocusArea.tempo.tendency(sessionMiddle: 5.2) == nil,
+          "tempo has no quick or slow tendency (\(quickLean.headline) / \(slowLean.headline))")
     let mostlySlow = SessionSummary.make(swings: [4.7, 4.3, 5.8, 7.0, 7.1].map { swing(hips: 2, tempo: $0) })
-    check(mostlySlow.headline == "Slow backswing in 3 of 5 swings", "slow on most swings and not steady still leads (\(mostlySlow.headline))")
+    check(mostlySlow.headline == "Tempo kept changing" && mostlySlow.detail.contains("4.3 : 1 to 7.1 : 1") && !mostlySlow.headline.lowercased().contains("slow"),
+          "outside the tour range on most swings and not steady leads as changing, never as slow (\(mostlySlow.headline))")
     let allOver = SessionSummary.make(swings: [2.0, 6.0, 2.1, 6.2, 3.3, 2.2, 6.1].map { swing(hips: 2, tempo: $0) })
     print("quick and slow by turns: \(allOver.headline). \(allOver.detail)")
     check(allOver.headline == "Tempo kept changing" && allOver.detail.contains("2.0 : 1 to 6.2 : 1") && allOver.drill != nil, "quick on some swings and slow on others is named as changing (\(allOver.headline))")
@@ -498,19 +504,41 @@ do {
     // Headphone coaching: a verdict and one pointer after every swing.
     let off = Coaching.line(for: swing(hips: 24), focus: .earlyExtension)
     let fine = Coaching.line(for: swing(hips: 3), focus: .earlyExtension)
-    let fineButHead = Coaching.line(for: swing(hips: 3, head: 50), focus: .earlyExtension)
+    var lifted = swing(hips: 3); lifted.headRisePct = 15
+    let fineButHead = Coaching.line(for: lifted, focus: .earlyExtension)
+    // A head that travels far is never a fault, so it is not brought up after a good swing.
+    check(Coaching.line(for: swing(hips: 3, head: 50), focus: .earlyExtension) == "Good. Hips stayed back. Same again.", "a far-travelling head is not a fault to interrupt for")
     let progress = Coaching.line(for: swing(hips: 14), focus: .earlyExtension, baseline: baseline)
     print("headphones, hips moved:   \(off)")
     print("headphones, clean swing:  \(fine)")
     print("headphones, head moved:   \(fineButHead)")
     print("headphones, improving:    \(progress)")
-    check(off == "Hips moved toward the ball, 24 percent. Next swing, keep your backside back through the ball.", "an off swing gets the verdict and one pointer")
+    check(off == "Hips moved toward the ball, 24 percent. Next swing, stay against a wall behind you until the ball has gone.", "an off swing gets the verdict and one pointer")
     check(fine == "Good. Hips stayed back. Same again.", "a clean swing gets a short confirmation")
-    check(fineButHead == "Good. Hips stayed back. Watch this: head moved a lot.", "a clean focus area with another fault mentions that fault")
+    check(fineButHead == "Good. Hips stayed back. Watch this: head lifted.", "a clean focus area with another fault mentions that fault")
     check(progress.contains("Still better than your usual."), "an off swing that beats the golfer's usual should say so")
     check(Coaching.line(for: SwingMetrics(), focus: .earlyExtension) == "Didn't catch a full swing.", "no swing found")
     check(Coaching.line(for: swing(hips: 3, struck: false), focus: .earlyExtension).hasPrefix("Practice swing."), "practice swings are named")
-    check(Coaching.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo).contains("take the club back slower"), "a quick backswing gets the slow-down pointer")
+    // Tempo: never "slower" or "quicker" against the professionals, only the golfer's own usual.
+    let quickTempo = Coaching.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo)
+    let offOwn = Coaching.line(for: swing(hips: 3, tempo: 3.1), focus: .tempo, baseline: baseline)
+    let onOwn = Coaching.line(for: swing(hips: 3, tempo: 2.5), focus: .tempo, baseline: baseline)
+    print("headphones, quick tempo:  \(quickTempo)")
+    print("headphones, off own beat: \(offOwn)")
+    check(quickTempo == "Tempo 2.0 to 1." && !quickTempo.lowercased().contains("slow"), "a quick backswing is told its number and nothing to fix (\(quickTempo))")
+    check(offOwn == "Tempo 3.1 to 1. Off your usual rhythm. Next swing, the same beat as your usual.", "a tempo off the golfer's own usual says so (\(offOwn))")
+    check(onOwn == "Tempo 2.5 to 1. Your usual rhythm. Same again.", "their own usual tempo, quick for a tour player, is confirmed (\(onOwn))")
+    check(VoiceMode.whenOff.line(for: swing(hips: 3, tempo: 2.0), focus: .tempo) == nil && VoiceMode.whenOff.line(for: swing(hips: 3, tempo: 2.5), focus: .tempo, baseline: baseline) == nil,
+          "the quiet voice says nothing about a tempo that is quick for a tour player or the golfer's usual")
+    check(VoiceMode.whenOff.line(for: swing(hips: 3, tempo: 3.1), focus: .tempo, baseline: baseline) == "Tempo off your usual rhythm. 3.1 to 1.", "the quiet voice speaks up for a tempo off the golfer's own usual")
+    check(baseline.phrase(.tempo, swing(hips: 3, tempo: 3.1)) == "Off your usual rhythm" && baseline.phrase(.tempo, swing(hips: 3, tempo: 2.5)) == "Your usual rhythm", "tempo has no better or worse, only the golfer's usual rhythm")
+    // No cue names a body part to hold or move, and none says how fast to swing.
+    for area in FocusArea.measured {
+        let cue = (Coaching.cue(area, swing(hips: 24, tempo: 2.0)) ?? "").lowercased()
+        for word in ["backside", "chest", "hips", "hip", "hands", "head", "weight", "slower", "quicker", "faster"] {
+            check(!cue.split { !$0.isLetter }.map(String.init).contains(word), "\(area.rawValue): the spoken pointer should not be about \"\(word)\" (\(cue))")
+        }
+    }
     check(Coaching.line(for: swing(hips: 3), focus: .sway) == "Swing saved.", "no reading for the focus area and nothing else wrong")
     for area in FocusArea.measured {
         check(Coaching.line(for: swing(hips: 24, posture: -17, head: 50, tempo: 2.0), focus: area).split(separator: " ").count <= 22, "\(area.rawValue): coaching line should stay short")
@@ -546,7 +574,7 @@ do {
     check(Reference.head(travel: 22, rise: -16) == (.good, .none), "a head that sinks a little is steady")
     check(Reference.head(travel: 12, rise: 8) == (.watch, .lifting), "a head that comes up is flagged even if it moved little")
     check(Reference.head(travel: 20, rise: 15) == (.fault, .lifting), "a head that lifts a lot is a fault")
-    check(Reference.head(travel: 50, rise: -10) == (.fault, .travelling), "a lot of head travel is a fault")
+    check(Reference.head(travel: 50, rise: -10) == (.watch, .travelling), "a lot of head travel is worth watching, never a fault: tour players' heads move too")
     check(Reference.head(travel: 30, rise: -40) == (.watch, .dropping), "sinking a very long way is worth watching")
     check(Reference.head(travel: 30, rise: nil) == (.good, .none), "face-on clips judge travel only")
     var lifter = pro
@@ -1135,7 +1163,12 @@ do {
     let faceOn = analyse { $0.faceOn = true }
     check(faceOn.handPathShiftPct == nil && FocusArea.overTheTop.row(faceOn) == nil, "hand path is only judged down the line")
     check(FocusArea.weightShift.row(faceOn) != nil && FocusArea.weightShift.row(plain) == nil, "weight shift is only judged face-on")
-    check(FocusArea.weightShift.row(value: -3)?.headline == "Hung back at impact", "hanging back wording")
+    // About the hips, never "weight" (a camera cannot see it), and never a fault.
+    check(FocusArea.weightShift.row(value: -3)?.headline == "Hips behind their start" && FocusArea.weightShift.row(value: -40)?.severity == .watch, "hips behind their start: watch at most")
+    for text in [FocusArea.weightShift.title, FocusArea.weightShift.shortName, FocusArea.weightShift.row(value: -3)?.headline ?? "", FocusArea.weightShift.row(value: -3)?.name ?? "",
+                 FocusArea.weightShift.row(value: 15)?.headline ?? "", FocusArea.weightShift.tendency(sessionMiddle: 5) ?? "", Coaching.cue(.weightShift, plain) ?? ""] {
+        check(!text.isEmpty && !text.lowercased().contains("weight"), "the hips-to-target wording must not claim to see weight: \(text)")
+    }
 
     // My miss: the scorecard leads with the usual cause that showed up.
     func made(_ set: (inout SwingMetrics) -> Void) -> SwingMetrics {
@@ -1195,8 +1228,8 @@ do {
         Issue(name: "Hips move toward the ball (early extension)", area: .earlyExtension, miss: .hook) { $0.earlyExtension = 0.3 },
         Issue(name: "Standing up out of posture", area: .posture, miss: .thin) { $0.standUp = 0.5 },
         Issue(name: "Over the top", area: .overTheTop, miss: .slice) { $0.handsOutside = 0.6 },
-        Issue(name: "Quick backswing", area: .tempo, miss: nil) { $0.back = 0.6; $0.down = 0.3 },
-        Issue(name: "Slow backswing", area: .tempo, miss: nil) { $0.back = 1.8; $0.down = 0.3 },
+        Issue(name: "Tempo quicker than tour players", area: .tempo, miss: nil) { $0.back = 0.6; $0.down = 0.3 },
+        Issue(name: "Tempo slower than tour players", area: .tempo, miss: nil) { $0.back = 1.8; $0.down = 0.3 },
         Issue(name: "Sway off the ball (face-on)", area: .sway, miss: .fat) { $0.faceOn = true; $0.sway = 0.35 },
     ]
     for issue in issues {
@@ -1216,7 +1249,9 @@ do {
         print("  right-handed: \(rr.headline), \(rr.value)   left-handed: \(lr.headline), \(lr.value)")
         check(r.detectedLeftHanded == false && l.detectedLeftHanded == true && forgot.detectedLeftHanded == true,
               "\(issue.name): the mirror image must read as left-handed, switch on or off")
-        check(rr.severity != .good, "\(issue.name): the right-hander's fault should be remarked on (\(rr.headline))")
+        // Tempo is described, never marked down; everything else here should be remarked on.
+        check(issue.area == .tempo ? rr.headline.contains("tour tempo") && rr.severity == .good : rr.severity != .good,
+              "\(issue.name): the right-hander should be told (\(rr.headline))")
         check(lr.headline == rr.headline && lr.severity == rr.severity && fr.headline == rr.headline,
               "\(issue.name): the left-hander is told \(lr.headline), the right-hander \(rr.headline)")
         check(abs(lv - rv) <= max(1.5, 0.05 * abs(rv)), "\(issue.name): left-hander reads \(lv), right-hander \(rv)")

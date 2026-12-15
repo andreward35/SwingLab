@@ -1,9 +1,11 @@
 import Foundation
 
 /// The shot the golfer wants rid of. Choosing one makes the scorecard lead with the body
-/// movements that usually cause it, in the order golf teaching blames them (see
+/// movements coaches commonly link with it, in the order golf teaching blames them (see
 /// Docs/swing-knowledge.md, "What ruins it"). The links from a movement to a ball flight are
-/// taught, not measured: this app has never seen a sliced or topped ball.
+/// taught, not measured: this app has never seen a sliced or topped ball, and a review of the
+/// research (Docs/evidence-review.md) found none of these links measured for hook, fat or
+/// thin. So the wording says "commonly linked", never "causes".
 enum Miss: String, CaseIterable, Identifiable, Sendable {
     case slice, hook, fat, thin
 
@@ -31,31 +33,33 @@ enum Miss: String, CaseIterable, Identifiable, Sendable {
 
     struct Cause: Sendable {
         var area: FocusArea
+        /// The movement, as it reads after "coaches commonly link it with".
         var why: String
     }
 
-    /// The measurable body causes, most often blamed first.
+    /// The measurable movements coaches link with this miss, most often blamed first.
     var causes: [Cause] {
         switch self {
         case .slice:
-            return [Cause(area: .overTheTop, why: "hands thrown outward from the top bring the club across the ball"),
-                    Cause(area: .clubPlane, why: "a shaft that steepens coming down cuts across the ball")]
+            return [Cause(area: .overTheTop, why: "hands thrown outward from the top, which can bring the club across the ball"),
+                    Cause(area: .clubPlane, why: "a shaft that steepens coming down, which can cut across the ball")]
         case .hook:
-            return [Cause(area: .earlyExtension, why: "hips moving toward the ball trap the arms, and the hands flip the face shut to catch up"),
-                    Cause(area: .posture, why: "standing up through the ball leaves the hands to save the shot")]
+            return [Cause(area: .earlyExtension, why: "hips moving toward the ball, leaving the hands to flip the face shut"),
+                    Cause(area: .posture, why: "standing up through the ball, leaving the hands to save the shot")]
         case .fat:
-            return [Cause(area: .sway, why: "sliding off the ball going back makes the club bottom out early"),
-                    Cause(area: .weightShift, why: "weight left on the back foot puts the low point behind the ball"),
-                    Cause(area: .head, why: "a head that drops a long way brings the club into the ground")]
+            return [Cause(area: .sway, why: "sliding off the ball going back, so the club bottoms out early"),
+                    Cause(area: .weightShift, why: "hips that stay back from the target, so the club bottoms out behind the ball"),
+                    Cause(area: .head, why: "a head that sinks a long way, bringing the club into the ground")]
         case .thin:
-            return [Cause(area: .head, why: "a head that lifts pulls the club up off the ball"),
-                    Cause(area: .posture, why: "standing up through the ball raises the club"),
-                    Cause(area: .earlyExtension, why: "hips moving toward the ball stand the body up"),
-                    Cause(area: .sway, why: "sliding off the ball going back makes the low point wander")]
+            return [Cause(area: .head, why: "a head that lifts, pulling the club up off the ball"),
+                    Cause(area: .posture, why: "standing up through the ball, which raises the club"),
+                    Cause(area: .earlyExtension, why: "hips moving toward the ball, which stands the body up"),
+                    Cause(area: .sway, why: "sliding off the ball going back, so the low point wanders")]
         }
     }
 
-    /// The usual causes this app cannot see.
+    /// What decides this miss most directly, which this app cannot see. For curve this is the
+    /// best-supported part of the whole subject: the clubface and the club's path.
     var unseen: String {
         switch self {
         case .slice: return "an open clubface or a weak grip"
@@ -100,14 +104,14 @@ enum Miss: String, CaseIterable, Identifiable, Sendable {
         let measured = causes.compactMap { cause in severity(of: cause, in: m).map { (cause, $0) } }
         guard let first = measured.first else {
             return Lead(area: nil, found: false,
-                        note: "The usual body causes of a \(name) show best filmed \(bestAngle). This clip has no reading for them.")
+                        note: "The body movements coaches commonly link with a \(name) show best filmed \(bestAngle). This clip has no reading for them.")
         }
         if let (cause, _) = measured.first(where: { $0.1 == .fault }) ?? measured.first(where: { $0.1 == .watch }) {
             return Lead(area: cause.area, found: true,
-                        note: "For your \(name): \(cause.why).")
+                        note: "For your \(name): coaches commonly link it with \(cause.why). That link is taught, not measured.")
         }
         return Lead(area: first.0.area, found: false,
-                    note: "The body movements that usually cause a \(name) were in range on this swing. If the ball still did it, look at \(unseen), which the camera can't see.")
+                    note: "The body movements coaches commonly link with a \(name) were in range on this swing. If the ball still did it, look at \(unseen), which the camera can't see.")
     }
 }
 

@@ -130,7 +130,9 @@ enum Reference {
     /// Lifting matters most, then a lot of travel in any direction, then sinking unusually far.
     static func head(travel: Double?, rise: Double?) -> (severity: Severity, issue: HeadIssue) {
         if let rise, let limit = headRise.watchAbove, rise > limit { return (headRise.severity(rise), .lifting) }
-        if let travel, headTravel.severity(travel) != .good { return (headTravel.severity(travel), .travelling) }
+        // A head that moves is not a fault in itself (theirs move too), so travel past the
+        // professionals' range is something to watch at most. Lifting is the one thing graded.
+        if let travel, headTravel.severity(travel) != .good { return (.watch, .travelling) }
         if let rise, headRise.severity(rise) != .good { return (.watch, .dropping) }
         return (.good, .none)
     }
