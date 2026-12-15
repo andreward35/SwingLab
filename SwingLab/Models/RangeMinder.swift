@@ -1,0 +1,193 @@
+import Foundation
+
+/// What range mode says aloud about the setup, so nobody has to walk back and read the phone.
+///
+/// The phone is propped up a few metres away. Its setup checks (whole body in the picture, phone
+/// steady and upright) were only ever shown as text on a screen the golfer can't read from the
+/// mat. This turns them into speech, sparingly: "Ready" once when everything is fine, a problem
+/// only after it has lasted a few seconds, and at most a couple of times each. It only speaks
+/// to a golfer who is standing in one place: someone propping the phone up, walking to the mat
+/// or off fetching balls is left alone. Pure rules, so they are tested without a camera.
+struct RangeMinder {
+
+    /// What the camera and the phone report at one moment.
+    struct Look {
+        var framing: SetupGuide.Framing
+        /// Where the golfer's hips are in the picture (0...1 each way), or nil when they can't
+        /// be seen. Used only to tell standing in place from walking about.
+        var spot: (x: Double, y: Double)?
+        var steady = true
+        var leaning = false         // the phone leans or tips enough to spoil posture angles
+        var lightOK = true
+        var cameraLive = true
+        /// A swing is being measured or a result is being spoken: nothing may talk over it.
+        var busy = false
+    }
+
+    enum Problem: String {
+        case cutOff, tooFar, tooClose, offCentre, moving, leaning
+
+        var spoken: String {
+            switch self {
+            case .cutOff: return "I can't see all of you. Stand so you're in the picture from head to feet."
+            case .tooFar: return "You're a long way off. Bring the phone closer."
+            case .tooClose: return "Too close. Move the phone back."
+            case .offCentre: return "Stand nearer the middle of the picture."
+            case .moving: return "The phone is moving. Prop it somewhere solid."
+            case .leaning: return "The phone isn't upright. Straighten it."
+            }
+        }
+    }
+
+    /// A problem is only said once it has lasted this long: a swing, a waggle or bending down to
+    /// tee a ball is over sooner.
+    static let settle = 3.0
+    /// The phone moving has to last longer: it wobbles for a moment whenever it is touched.
+    static let settleMoving = 8.0
+    /// Hips that stay within this much of the picture count as standing in one place.
+    static let standingWithin = 0.06
+    /// Everything has to be fine for this long before "Ready".
+    static let readyAfter = 2.0
+    /// A problem that is still there is repeated once, after this long, and then dropped.
+    static let repeatAfter = 40.0
+    static let timesEach = 2
+
+    /// The short name of what was last said, for Diagnostics ("ready", "cutOff", ...).
+    private(set) var lastSaid: String?
+
+    private var problem: Problem?
+    private var since = 0.0
+    private var saidAt: [Problem: Double] = [:]
+    private var saidCount: [Problem: Int] = [:]
+    private var goodSince: Double?
+    private var anchor: (x: Double, y: Double)?
+    private var saidReady = false
+    private var owesAllClear = false
+    private var saidDim = false
+
+    /// The first thing wrong, in the order the screen lists them.
+    static func problem(in look: Look) -> Problem? {
+        switch look.framing {
+        case .cutOff: return .cutOff
+        case .tooFar: return .tooFar
+        case .tooClose: return .tooClose
+        case .offCentre: return .offCentre
+        case .nobody, .good: break
+        }
+        if !look.steady { return .moving }
+        if look.leaning { return .leaning }
+        return nil
+    }
+
+    /// Call a couple of times a second with what the camera sees. Returns a line to say, or nil.
+    mutating func step(_ look: Look, t: Double) -> String? {
+        // Camera away, nobody there, or a result on its way: say nothing and start timing afresh,
+        // so a problem has to last from when the golfer is back and free to hear it.
+        guard look.cameraLive, !look.busy, look.framing != .nobody, let spot = look.spot else {
+            problem = nil
+            goodSince = nil
+            anchor = nil
+            return nil
+        }
+        // Walking about (or the phone being carried, which moves everybody in the picture):
+        // timing starts again from wherever the golfer comes to rest.
+        var moved = true
+        if let anchor, abs(spot.x - anchor.x) <= Self.standingWithin, abs(spot.y - anchor.y) <= Self.standingWithin { moved = false }
+        if moved {
+            anchor = spot
+            since = t
+            goodSince = nil
+        }
+        if let now = Self.problem(in: look) {
+            goodSince = nil
+            if now != problem {
+                problem = now
+                since = t
+            }
+            guard t - since >= (now == .moving ? Self.settleMoving : Self.settle) else { return nil }
+            let count = saidCount[now] ?? 0
+            if count >= Self.timesEach { return nil }
+            if let last = saidAt[now], t - last < Self.repeatAfter { return nil }
+            saidAt[now] = t
+            saidCount[now] = count + 1
+            owesAllClear = true
+            lastSaid = now.rawValue
+            return now.spoken
+        }
+        problem = nil
+        let start = goodSince ?? t
+        goodSince = start
+        guard t - start >= Self.readyAfter else { return nil }
+        if !saidReady {
+            saidReady = true
+            owesAllClear = false
+            lastSaid = "ready"
+            return "Ready. I can see all of you."
+        }
+        if owesAllClear {
+            owesAllClear = false
+            lastSaid = "better"
+            return "That's better. Ready."
+        }
+        if !look.lightOK, !saidDim {
+            saidDim = true
+            lastSaid = "dim"
+            return "It's dim here, so tracking will be less reliable."
+        }
+        return nil
+    }
+}
+
+/// Looks after the phone itself during a long session in the sun: heat and battery.
+///
+/// Recording slow motion for an hour heats a phone, and a hot phone takes the camera away with no
+/// warning. Dropping to normal speed in good time keeps the session going. Pure rules.
+struct PhoneCare {
+    enum Heat: Int, Comparable {
+        case fine, warm, hot, tooHot
+        static func < (a: Heat, b: Heat) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    struct Advice: Equatable {
+        var say: String?
+        /// Record at this many pictures a second from now on.
+        var fps: Int?
+        /// The short name of what happened, for Diagnostics.
+        var event: String?
+    }
+
+    /// The speed a hot phone is dropped to: the slowest the app records at, and still enough to
+    /// time a swing.
+    static let coolFPS = 60
+
+    private var loweredSpeed = false
+    private var saidTooHot = false
+    private var saidBattery20 = false
+    private var saidBattery10 = false
+
+    /// `battery` is 0...1, or nil when the phone doesn't report it.
+    mutating func step(heat: Heat, battery: Double?, charging: Bool, fps: Int) -> Advice {
+        if heat >= .tooHot, !saidTooHot {
+            saidTooHot = true
+            let lower = fps > Self.coolFPS && !loweredSpeed
+            loweredSpeed = true
+            return Advice(say: "The phone is too hot. Move it into the shade.", fps: lower ? Self.coolFPS : nil, event: "too hot")
+        }
+        if heat >= .hot, !loweredSpeed, fps > Self.coolFPS {
+            loweredSpeed = true
+            return Advice(say: "The phone is getting hot, so I'm recording at normal speed to let it cool.", fps: Self.coolFPS, event: "hot, slowed to \(Self.coolFPS)")
+        }
+        if let battery, !charging {
+            if battery <= 0.10, !saidBattery10 {
+                saidBattery10 = true
+                saidBattery20 = true
+                return Advice(say: "Battery at 10 percent.", fps: nil, event: "battery 10")
+            }
+            if battery <= 0.20, !saidBattery20 {
+                saidBattery20 = true
+                return Advice(say: "Battery at 20 percent.", fps: nil, event: "battery 20")
+            }
+        }
+        return Advice()
+    }
+}

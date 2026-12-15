@@ -889,6 +889,109 @@ do {
     print("framing and lean checks done")
 }
 
+print("\n== Range mode: saying the setup aloud, and looking after the phone ==")
+do {
+    /// Feeds the minder twice a second, as the screen does, and returns what it said and when.
+    func play(_ minder: inout RangeMinder, from start: Double, seconds: Double, _ look: (Double) -> RangeMinder.Look) -> [(Double, String)] {
+        var said: [(Double, String)] = []
+        var t = start
+        while t < start + seconds {
+            if let line = minder.step(look(t), t: t) { said.append((t, line)) }
+            t += 0.5
+        }
+        return said
+    }
+    let mat = (x: 0.5, y: 0.6)
+    func standing(_ framing: SetupGuide.Framing, steady: Bool = true, leaning: Bool = false, lightOK: Bool = true, busy: Bool = false) -> RangeMinder.Look {
+        RangeMinder.Look(framing: framing, spot: mat, steady: steady, leaning: leaning, lightOK: lightOK, cameraLive: true, busy: busy)
+    }
+
+    // Propped well: "Ready" once, about two seconds after the golfer comes to rest, then silence.
+    var minder = RangeMinder()
+    var said = play(&minder, from: 0, seconds: 120) { _ in standing(.good) }
+    check(said.count == 1 && said[0].1.hasPrefix("Ready") && said[0].0 >= 2 && said[0].0 <= 3, "a good setup says Ready once (\(said))")
+
+    // Feet out of the picture: said after three seconds, once more forty seconds on, then dropped.
+    minder = RangeMinder()
+    said = play(&minder, from: 0, seconds: 300) { _ in standing(.cutOff) }
+    check(said.count == 2 && said[0].1.contains("head to feet") && said[0].0 >= 3 && said[0].0 < 4 && said[1].0 - said[0].0 >= 40,
+          "a golfer who stays cut off is told twice and then left alone (\(said.map { $0.0 }))")
+    // Fixed: one "That's better", and the session is not announced as ready twice.
+    said = play(&minder, from: 300, seconds: 60) { _ in standing(.good) }
+    check(said.count == 1 && said[0].1 == "Ready. I can see all of you.", "the first all-clear is the Ready line (\(said))")
+    said = play(&minder, from: 360, seconds: 10) { _ in standing(.tooFar) } + play(&minder, from: 370, seconds: 30) { _ in standing(.good) }
+    check(said.count == 2 && said[0].1.contains("closer") && said[1].1 == "That's better. Ready.", "a later problem, once fixed, gets That's better (\(said.map { $0.1 }))")
+
+    // Nobody talks to a golfer who isn't standing at the mat.
+    minder = RangeMinder()
+    said = play(&minder, from: 0, seconds: 60) { _ in RangeMinder.Look(framing: .nobody, spot: nil) }
+    check(said.isEmpty, "an empty picture says nothing")
+    said = play(&minder, from: 60, seconds: 8) { t in        // walking away from the phone, too close all the way
+        RangeMinder.Look(framing: .tooClose, spot: (x: 0.5, y: 0.95 - (t - 60) * 0.05))
+    }
+    check(said.isEmpty, "a golfer walking to the mat is not told they are too close (\(said))")
+    said = play(&minder, from: 68, seconds: 32) { _ in RangeMinder.Look(framing: .cutOff, spot: nil) }
+    check(said.isEmpty, "someone right at the phone, hips out of sight, is left alone")
+    said = play(&minder, from: 100, seconds: 20) { t in      // the phone carried about: everything jumps
+        RangeMinder.Look(framing: .good, spot: (x: 0.3 + 0.4 * Double(Int(t) % 2), y: 0.6), steady: false)
+    }
+    check(said.isEmpty, "a phone being carried says nothing")
+
+    // A swing or a bend to tee a ball is over before three seconds are up.
+    minder = RangeMinder()
+    _ = play(&minder, from: 0, seconds: 10) { _ in standing(.good) }
+    said = play(&minder, from: 10, seconds: 120) { t in standing(Int(t) % 10 < 2 ? .cutOff : .good) }
+    check(said.isEmpty, "two seconds out of the picture every ten is not worth a word (\(said))")
+    // Nothing talks over a result.
+    said = play(&minder, from: 130, seconds: 30) { _ in standing(.cutOff, busy: true) }
+    check(said.isEmpty, "silent while a swing is being measured or read out")
+    said = play(&minder, from: 160, seconds: 10) { _ in standing(.cutOff) }
+    check(said.count == 1 && said[0].0 >= 163, "and the three seconds start again afterwards (\(said.map { $0.0 }))")
+
+    // The phone's own problems: a wobble passes, a phone that keeps moving or leans is mentioned.
+    minder = RangeMinder()
+    said = play(&minder, from: 0, seconds: 6) { _ in standing(.good, steady: false) } + play(&minder, from: 6, seconds: 20) { _ in standing(.good) }
+    check(said.count == 1 && said[0].1.hasPrefix("Ready"), "a phone that wobbles for a few seconds is not mentioned (\(said.map { $0.1 }))")
+    said = play(&minder, from: 30, seconds: 20) { _ in standing(.good, steady: false) }
+    check(said.count == 1 && said[0].1.contains("moving") && said[0].0 >= 38, "a phone that keeps moving is (\(said))")
+    minder = RangeMinder()
+    said = play(&minder, from: 0, seconds: 20) { _ in standing(.good, leaning: true) }
+    check(said.count == 1 && said[0].1.contains("upright") && minder.lastSaid == "leaning", "a leaning phone is mentioned (\(said.map { $0.1 }))")
+    // Dim light is a remark, not a reason to hold back Ready.
+    minder = RangeMinder()
+    said = play(&minder, from: 0, seconds: 60) { _ in standing(.good, lightOK: false) }
+    check(said.count == 2 && said[0].1.hasPrefix("Ready") && said[1].1.contains("dim"), "dim light is said once, after Ready (\(said.map { $0.1 }))")
+    for problem in [RangeMinder.Problem.cutOff, .tooFar, .tooClose, .offCentre, .moving, .leaning] {
+        let words = problem.spoken.lowercased().split { !$0.isLetter }.map(String.init)
+        check(!words.contains("left") && !words.contains("right"), "a spoken setup line must not name a side: \(problem.spoken)")
+    }
+
+    // Heat: drop to normal speed once when the phone gets hot, and say so once.
+    var care = PhoneCare()
+    check(care.step(heat: .warm, battery: 0.8, charging: false, fps: 240) == PhoneCare.Advice(), "a warm phone is left alone")
+    let hot = care.step(heat: .hot, battery: 0.8, charging: false, fps: 240)
+    check(hot.fps == 60 && hot.say?.contains("hot") == true, "a hot phone drops to 60 pictures a second")
+    check(care.step(heat: .hot, battery: 0.8, charging: false, fps: 60) == PhoneCare.Advice(), "and is not told again")
+    let tooHot = care.step(heat: .tooHot, battery: 0.8, charging: false, fps: 60)
+    check(tooHot.say?.contains("shade") == true && tooHot.fps == nil, "too hot is said once")
+    check(care.step(heat: .tooHot, battery: 0.8, charging: false, fps: 60).say == nil, "and only once")
+    care = PhoneCare()
+    check(care.step(heat: .hot, battery: nil, charging: false, fps: 60) == PhoneCare.Advice(), "already at normal speed: nothing to do when hot")
+    check(care.step(heat: .tooHot, battery: nil, charging: false, fps: 240).fps == 60, "straight to too hot still slows the recording")
+    // Battery: 20 and 10 percent, once each, and never while charging.
+    care = PhoneCare()
+    check(care.step(heat: .fine, battery: 0.21, charging: false, fps: 240).say == nil, "21 percent is fine")
+    check(care.step(heat: .fine, battery: 0.20, charging: false, fps: 240).say == "Battery at 20 percent.", "20 percent is said")
+    check(care.step(heat: .fine, battery: 0.15, charging: false, fps: 240).say == nil, "once")
+    check(care.step(heat: .fine, battery: 0.10, charging: false, fps: 240).say == "Battery at 10 percent.", "10 percent is said")
+    check(care.step(heat: .fine, battery: 0.05, charging: false, fps: 240).say == nil, "once")
+    care = PhoneCare()
+    check(care.step(heat: .fine, battery: 0.08, charging: true, fps: 240).say == nil, "a phone on charge is not mentioned")
+    check(care.step(heat: .fine, battery: 0.08, charging: false, fps: 240).say == "Battery at 10 percent."
+          && care.step(heat: .fine, battery: 0.08, charging: false, fps: 240).say == nil, "starting under 10 percent says 10 and not 20 as well")
+    print("spoken setup and phone care checks done")
+}
+
 print("\n== Drawing body lines into a stored video frame ==")
 do {
     func near(_ p: (x: Double, y: Double)?, _ x: Double, _ y: Double) -> Bool {

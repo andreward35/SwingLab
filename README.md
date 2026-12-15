@@ -399,6 +399,23 @@ its original, and reads as left-handed without the switch in all 585 down-the-li
 454 of 455 face-on. No remark, drill or spoken pointer names a side. Every build checks this.
 Not shown: Apple's body tracking was not run on mirrored video.
 
+## Range mode speaks up about the setup, and looks after the phone
+
+The phone is propped up a few metres away, and its setup checks were only text on a screen
+nobody can read from the mat. They are now spoken, sparingly (`SwingLab/Models/RangeMinder.swift`):
+
+- "Ready. I can see all of you." once, two seconds after the golfer comes to rest in a good spot.
+- A problem (cut off, too far, too close, off centre, phone moving, phone not upright) only after
+  it has lasted three seconds with the golfer standing in one place, once more forty seconds
+  later if it is still there, and then dropped. "That's better. Ready." when it is fixed.
+- Nothing while the golfer is walking about, right at the phone, out of the picture, or while a
+  swing is being measured or read out. Nothing at all with Voice set to Never.
+- A phone getting hot is dropped to 60 pictures a second for the rest of the session before it
+  takes the camera away, and says so; too hot, and battery at 20 and 10 percent, are said once.
+
+The rules are tested without a camera. On a phone they have never run: how often the lines are
+actually heard, and whether "Ready" comes at the right moment, are things to learn at the range.
+
 ## A dress rehearsal for the owner's own videos
 
 The owner's swing videos go to a private repository, where a job measures them with the app's

@@ -25,7 +25,8 @@ MEASURE="SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Model
 PURE="$MEASURE
   SwingLab/Analysis/SyntheticSwing.swift SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift
   SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift
-  SwingLab/Models/OverlayGeometry.swift SwingLabWatch/WristSwingDetector.swift"
+  SwingLab/Models/OverlayGeometry.swift SwingLab/Models/RangeMinder.swift
+  SwingLabWatch/WristSwingDetector.swift"
 
 evaluate_tool() {
   $SWIFTC -O -o "$1" $MEASURE Tools/baseline/evaluate/main.swift
@@ -67,7 +68,30 @@ case "${1:-}" in
     python3 -c 'import plistlib, sys
 for f in sys.argv[1:]:
     plistlib.load(open(f, "rb")); print(f + ": OK")' SwingLab/PrivacyInfo.xcprivacy SwingLabWatch/PrivacyInfo.xcprivacy
-    if [ -n "$bad" ] || [ "$hosts" != "https://www.apple.com/" ]; then echo "PRIVACY CHECK: FAILED"; exit 1; fi
+    # Apple refuses an upload that reads certain system values without saying why in the
+    # privacy label. Each line: what to look for in the code, then the label entry that covers it.
+    undeclared=""
+    while read -r line; do
+      [ -z "$line" ] && continue
+      pattern="${line%% => *}"
+      category="${line##* => }"
+      for target in SwingLab SwingLabWatch; do
+        used=$(grep -rnE "$pattern" "$target" --include='*.swift' | head -3 || true)
+        if [ -n "$used" ] && ! grep -q "$category" "$target/PrivacyInfo.xcprivacy"; then
+          undeclared="$undeclared
+$category is not in $target/PrivacyInfo.xcprivacy but the code uses it:
+$used"
+        fi
+      done
+    done <<'LIST'
+systemUptime|mach_absolute_time => NSPrivacyAccessedAPICategorySystemBootTime
+contentModificationDate|creationDate|modificationDate => NSPrivacyAccessedAPICategoryFileTimestamp
+volumeAvailableCapacity|systemFreeSize|systemSize => NSPrivacyAccessedAPICategoryDiskSpace
+activeInputModes => NSPrivacyAccessedAPICategoryActiveKeyboards
+UserDefaults|AppStorage => NSPrivacyAccessedAPICategoryUserDefaults
+LIST
+    echo "system values read without a declared reason: ${undeclared:-none}"
+    if [ -n "$bad" ] || [ "$hosts" != "https://www.apple.com/" ] || [ -n "$undeclared" ]; then echo "PRIVACY CHECK: FAILED"; exit 1; fi
     echo "PRIVACY CHECK: passed"
     ;;
 

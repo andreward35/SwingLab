@@ -4,6 +4,7 @@ import AVFoundation
 import Vision
 import AudioToolbox
 import CoreMotion
+import UIKit
 
 /// Hands-free capture: the camera records continuously, watches for a full swing,
 /// and hands back a short clip of just that swing.
@@ -742,6 +743,9 @@ struct RangeModeView: View {
     @State private var glanceTask: Task<Void, Never>?
     @State private var showSummary = false
     @State private var saidLimit = false
+    /// Says the setup checks aloud and looks after a hot or flat phone (see RangeMinder.swift).
+    @State private var minder = RangeMinder()
+    @State private var care = PhoneCare()
 
     private var voice: VoiceMode { VoiceMode(rawValue: voiceRaw) ?? .whenOff }
 
@@ -796,6 +800,14 @@ struct RangeModeView: View {
             try? await Task.sleep(for: .seconds(1))
             headphones = Speaker.headphonesConnected
         }
+        .task {
+            // Twice a second is plenty: nothing here is said until it has lasted seconds.
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                mind()
+            }
+        }
         // Things that go wrong are said aloud: the phone is propped up out of reading distance.
         .onChange(of: session.missedStarts) { _, _ in
             if voice != .never { speaker.say("Missed the start of that swing.") }
@@ -810,6 +822,7 @@ struct RangeModeView: View {
         }
         .onDisappear {
             ScreenAwake.release()
+            UIDevice.current.isBatteryMonitoringEnabled = false
             session.stop()
             replay?.teardown()
         }
@@ -885,6 +898,57 @@ struct RangeModeView: View {
         // "Starting camera…" or "Paused": said as it is, not hidden behind "Step into frame".
         if !session.cameraLive { return session.status }
         return session.bodyVisible ? session.status : "Step into frame — whole body visible"
+    }
+
+    // MARK: Minding the setup and the phone
+
+    /// The phone is propped up out of reading distance, so what its screen would say about the
+    /// setup is spoken, and a phone getting hot is slowed down before it takes the camera away.
+    private func mind() {
+        guard !showSummary else { return }
+        let heat: PhoneCare.Heat
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: heat = .fine
+        case .fair: heat = .warm
+        case .serious: heat = .hot
+        case .critical: heat = .tooHot
+        @unknown default: heat = .fine
+        }
+        let device = UIDevice.current
+        let level = Double(device.batteryLevel)     // below zero when the phone doesn't report it
+        let charging = device.batteryState == .charging || device.batteryState == .full
+        let advice = care.step(heat: heat, battery: level >= 0 ? level : nil, charging: charging,
+                               fps: session.activeFPS > 0 ? session.activeFPS : fps)
+        if let event = advice.event { Diagnostics.note("Range: phone \(event)") }
+        if let slower = advice.fps {
+            // For this session only: the golfer's own choice of speed is kept for next time.
+            session.changeFPS(slower)
+            let text = "Phone is hot: recording at \(slower) fps"
+            session.notice = text
+            Task {
+                try? await Task.sleep(for: .seconds(8))
+                if session.notice == text { session.notice = nil }
+            }
+        }
+        guard voice != .never else { return }
+        if let line = advice.say {
+            speaker.say(line)
+            return
+        }
+        let frame = session.liveFrame
+        let hips = [Joint.leftHip, .rightHip, .root].compactMap { frame?.point($0) }
+        let spot: (x: Double, y: Double)? = hips.isEmpty ? nil : (x: hips.map { Double($0.x) }.reduce(0, +) / Double(hips.count),
+                                         y: hips.map { Double($0.y) }.reduce(0, +) / Double(hips.count))
+        let look = RangeMinder.Look(framing: SetupGuide.framing(frame), spot: spot, steady: session.steady,
+                                    leaning: SetupGuide.message(side: session.leanSide, back: session.leanBack) != nil,
+                                    lightOK: session.lightOK, cameraLive: session.cameraLive && session.errorMessage == nil,
+                                    busy: processing || speaker.isSpeaking)
+        // The wall clock, not time since the phone started: Apple asks apps to declare a reason
+        // for reading that one, and a clock change mid-session does no harm here.
+        if let line = minder.step(look, t: Date().timeIntervalSinceReferenceDate) {
+            Diagnostics.note("Range: setup said \(minder.lastSaid ?? "something")")
+            speaker.say(line)
+        }
     }
 
     // MARK: Processing clips one at a time
@@ -1229,6 +1293,8 @@ final class Speaker {
         let personal: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP]
         return AVAudioSession.sharedInstance().currentRoute.outputs.contains { personal.contains($0.portType) }
     }
+
+    var isSpeaking: Bool { synthesizer.isSpeaking }
 
     func say(_ text: String) {
         guard !text.isEmpty else { return }

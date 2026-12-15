@@ -60,8 +60,8 @@ Anything on a real iPhone, Apple Watch or phone video: camera and range mode, cl
 tracer, 3D pose on real footage, voice and headphone coaching, microphone impact detection, sound
 removal from clips, file encryption and backup exclusion (a simulator enforces neither), the
 "Your swings are locked" screen, the watch link, the live network date check, range mode's
-recovery after a call or app switch, its setup guides (framing marks, phone-lean check) and the
-export of a clip with body lines. The `invite.yml` job has only ever run as far as reporting
+recovery after a call or app switch, its setup guides (framing marks, phone-lean check), the
+spoken setup lines and the slow-down of a hot phone, and the export of a clip with body lines. The `invite.yml` job has only ever run as far as reporting
 that its secret is missing. Signing and uploading to TestFlight have never run (no Apple
 Developer account yet); only the unsigned device build has.
 
@@ -103,6 +103,9 @@ never been run on mirrored video.
   professional's own clips and fails if too many would be told of one.
 - Tempo is the golfer's own: a session tempo outside the professionals' range but steady is
   shown as "your own rhythm" and never leads the summary (`SessionSummary.isSteadyTempo`).
+- Range mode must not need checking on: what its screen says about the setup is spoken
+  (`SwingLab/Models/RangeMinder.swift`: "Ready" once, a problem only after it has lasted, at most
+  twice each, never to a golfer walking about), and a hot phone is slowed to 60 fps by itself.
 - Privacy is paramount: everything stays on the phone. The only network request allowed is the
   date check to apple.com in `SwingLab/App/AccessStore.swift`; the build fails on any other.
 - Swings (video, measurements, body tracking) are kept out of iCloud and computer backups and
