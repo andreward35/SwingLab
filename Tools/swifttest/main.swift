@@ -422,9 +422,30 @@ do {
     check(SessionSummary.make(swings: [8, 7, 9, 8, 6, 9, 8, 7].map { swing(hips: $0) }).mainTendency == nil, "8% is inside what most tour players average")
     check(summary.mainTendency == nil && summary.lines.allSatisfy { $0.tendency == nil || $0.typical.severity == .good },
           "a session with a repeating fault leads with the fault, and a flagged area is never also a tendency")
+    // Tempo is the golfer's own. Quick or slow but steady: shown, never the headline.
     let quick = SessionSummary.make(swings: [2.5, 2.45, 2.55, 2.5, 2.6, 2.5].map { swing(hips: 2, tempo: $0) })
-    let slow = SessionSummary.make(swings: [5.2, 5.1, 5.3, 5.2, 5.4, 5.2].map { swing(hips: 2, tempo: $0) })
-    check(quick.headline == "Backswing on the quick side" && slow.headline == "Backswing on the slow side", "tempo leans either way (\(quick.headline) / \(slow.headline))")
+    let slow = SessionSummary.make(swings: [5.8, 5.7, 6.0, 5.9, 5.8, 6.1].map { swing(hips: 2, tempo: $0) })
+    print("steady slow tempo: \(slow.headline). \(slow.detail)")
+    check(quick.mainTendency == nil && quick.mainFault == nil && quick.headline == "Nothing kept going wrong" && quick.detail.contains("quicker than most tour players"),
+          "a steady quick tempo is the golfer's own rhythm (\(quick.headline). \(quick.detail))")
+    check(slow.mainFault == nil && slow.drill == nil && slow.detail.hasPrefix("Every other measured area was in range") && slow.detail.contains("slower than most tour players") && slow.lines.first { $0.area == .tempo }?.ownRhythm == true,
+          "a steady slow tempo, off on every swing, is not the thing to work on (\(slow.headline))")
+    let slowAndHips = SessionSummary.make(swings: [5.8, 5.7, 6.0, 5.9, 5.8, 6.1].map { swing(hips: 24, tempo: $0) })
+    check(slowAndHips.mainFault?.area == .earlyExtension && slowAndHips.detail.contains("your own rhythm"), "with a steady slow tempo, the body fault leads and the tempo is still explained")
+    check(SessionSummary.isSteadyTempo([5.8, 6.0]) && !SessionSummary.isSteadyTempo([2.2, 5.8]) && !SessionSummary.isSteadyTempo([3.0]), "two readings are enough to tell steady from not")
+    // Not steady: the old rules still apply.
+    let quickLean = SessionSummary.make(swings: [2.5, 2.0, 3.2, 2.5, 2.1, 3.1, 2.5].map { swing(hips: 2, tempo: $0) })
+    let slowLean = SessionSummary.make(swings: [5.1, 4.2, 6.0, 4.0, 6.1, 4.1, 5.9].map { swing(hips: 2, tempo: $0) })
+    check(quickLean.headline == "Backswing on the quick side" && slowLean.headline == "Backswing on the slow side", "an unsteady tempo still leans either way (\(quickLean.headline) / \(slowLean.headline))")
+    let mostlySlow = SessionSummary.make(swings: [4.7, 4.3, 5.8, 7.0, 7.1].map { swing(hips: 2, tempo: $0) })
+    check(mostlySlow.headline == "Slow backswing in 3 of 5 swings", "slow on most swings and not steady still leads (\(mostlySlow.headline))")
+    let allOver = SessionSummary.make(swings: [2.0, 6.0, 2.1, 6.2, 3.3, 2.2, 6.1].map { swing(hips: 2, tempo: $0) })
+    print("quick and slow by turns: \(allOver.headline). \(allOver.detail)")
+    check(allOver.headline == "Tempo kept changing" && allOver.detail.contains("2.0 : 1 to 6.2 : 1") && allOver.drill != nil, "quick on some swings and slow on others is named as changing (\(allOver.headline))")
+    // Half the swings past the limit, the middle swing just inside it: the headline names the fault, not the good reading.
+    let halfOff = SessionSummary.make(swings: [14, 9, 14, 9, 14, 9].map { swing(hips: $0) })
+    check(halfOff.mainFault?.area == .earlyExtension && halfOff.headline.hasSuffix("in 3 of 6 swings")
+          && !halfOff.headline.hasPrefix(FocusArea.earlyExtension.row(value: 2)!.headline), "a fault in half the swings is named as the fault (\(halfOff.headline))")
     // Two at once: posture is nearly at its one-swing limit, hips only just past the session one.
     let two = SessionSummary.make(swings: (0..<6).map { _ in swing(hips: 10.2, posture: -10.9) })
     check(two.mainTendency?.area == .posture && two.lines.filter { $0.tendency != nil }.count == 2, "the more pronounced of two tendencies leads")

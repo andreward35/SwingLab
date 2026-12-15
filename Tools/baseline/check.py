@@ -158,11 +158,14 @@ if sessions:
         for area in s["tendencies"]:
             per_area[area] = per_area.get(area, 0) + 1
     print("  tendencies named: " + (", ".join("%s %d" % kv for kv in sorted(per_area.items())) or "none"))
-    # Tempo is each player's own: the ones a session calls quick or slow really are (the hand
-    # labels agree), so it is counted apart from the body faults.
+    # Tempo is each player's own. A tempo outside the range that repeats is shown as the
+    # player's own rhythm and never leads; what is left to lead is a tempo that also changes
+    # from clip to clip, which on these clips is mostly a mistimed swing.
+    own = [s for s in sessions if s.get("ownRhythm")]
+    print("  quick or slow but steady, so called the player's own rhythm: %d" % len(own))
     share = lambda group: 100 * len(group) / len(sessions)
     check(share(faulted) <= 10, "%.0f%% of professionals' sessions lead with a repeating body fault (limit 10%%)" % share(faulted))
-    check(share(tempo) <= 22, "%.0f%% lead with a tempo that is quick or slow for most of the session (limit 22%%)" % share(tempo))
+    check(share(tempo) <= 8, "%.0f%% lead with tempo (limit 8%%)" % share(tempo))
     check(share(told) <= 25, "%.0f%% are told of a tendency and nothing worse (limit 25%%)" % share(told))
 
 print("REAL-SWING CHECK: " + ("passed" if failures == 0 else "%d FAILED" % failures))

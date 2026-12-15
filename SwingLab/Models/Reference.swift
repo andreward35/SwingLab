@@ -64,6 +64,13 @@ enum Reference {
     // About one professional session in ten would hear it for any one measurement.
     static let sessionSwingsNeeded = 5
 
+    /// Tempo is each golfer's own: what separates good players is how little it changes, not
+    /// where it sits. A session's tempo counts as steady when its swing-to-swing spread is under
+    /// this share of its middle value. Three in four professionals' own sets of clips vary less
+    /// than 16%, and one reading is only good to about 15%. A steady tempo outside the
+    /// professionals' range is shown, never made the thing to work on.
+    static let tempoSteadyWithin = 0.18
+
     // MARK: Both camera angles
 
     /// Backswing time divided by downswing time. Professionals: middle 3.3, nearly all 2.4 to 5.5.

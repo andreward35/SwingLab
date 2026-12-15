@@ -281,9 +281,18 @@ sensitive measure.
 What it costs: treating each of those 62 groups of clips as a professional's practice session,
 7 (11%) are told of a tendency and nothing worse, never more than three for any one measurement.
 Three (5%) lead with a repeating body fault under the older rule (off in at least half the
-swings). Ten (16%) lead with tempo, and those are the players known for it: the hand-marked
-moments agree that their backswings are unusually slow or quick. Every build checks these
-shares.
+swings). Every build checks these shares.
+
+Tempo is the exception, because it is each golfer's own. Under the same rules thirteen of the
+62 would have been told about tempo, and for ten of them the readings were right and steady:
+players known for an unusually slow or quick backswing, which the hand-marked moments confirm.
+Telling them so after every session is noise. So a session's tempo that is outside the
+professionals' range but steady (swing-to-swing spread under 18% of its middle value; three in
+four professionals' sets of clips vary less than 16%) is called the golfer's own rhythm: its
+line says so and one sentence explains it, but it is never the headline, as a fault or as a
+tendency. What can still lead is a tempo that is outside the range and not steady, and when it
+is quick on some swings and slow on others the summary says "Tempo kept changing". Three of
+the 62 (5%) still lead with tempo, two of them mistimed face-on swings.
 
 ## Starting from the miss
 

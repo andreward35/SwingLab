@@ -229,6 +229,9 @@ struct SessionSummary {
         /// Set when the session's middle swing is in range for one swing but past the tighter
         /// session limit: "Hips tend toward the ball".
         var tendency: String? = nil
+        /// Tempo only: quicker or slower than tour players but steady from swing to swing, so it
+        /// is this golfer's own rhythm and never the thing to work on.
+        var ownRhythm = false
     }
 
     var swingCount = 0
@@ -251,6 +254,14 @@ struct SessionSummary {
         return flagged >= minimum && flagged * 2 >= measured
     }
 
+    /// Whether a session's tempo readings repeat closely enough to be called this golfer's own
+    /// rhythm (see `Reference.tempoSteadyWithin`). Two readings are enough to tell.
+    static func isSteadyTempo(_ readings: [Double]) -> Bool {
+        guard readings.count >= 2, let mid = SessionMath.median(readings), mid > 0,
+              let scatter = SessionMath.median(readings.map { abs($0 - mid) }) else { return false }
+        return scatter * 1.4826 / mid <= Reference.tempoSteadyWithin
+    }
+
     static func make(swings: [SwingMetrics], baseline: PersonalBaseline? = nil) -> SessionSummary {
         var summary = SessionSummary()
         summary.swingCount = swings.count
@@ -271,12 +282,17 @@ struct SessionSummary {
             }
             // A steady lean that no single swing's limit catches. Needs enough swings for the
             // middle one to mean something.
-            let tendency = readings.count >= Reference.sessionSwingsNeeded && typical.severity == .good
+            var tendency = readings.count >= Reference.sessionSwingsNeeded && typical.severity == .good
                 ? area.tendency(sessionMiddle: mid) : nil
+            var repeating = isRepeating(flagged: flagged, of: readings.count)
+            // A tempo outside the professionals' range that repeats is the golfer's own rhythm:
+            // shown on its line, never the headline, as a fault or as a tendency.
+            let ownRhythm = area == .tempo && (repeating || tendency != nil) && isSteadyTempo(readings)
+            if ownRhythm { repeating = false; tendency = nil }
             summary.lines.append(Line(area: area, typical: typical, flagged: flagged, faults: faults,
                                       measured: readings.count, spread: SessionMath.spread(readings),
-                                      repeating: isRepeating(flagged: flagged, of: readings.count), standing: standing,
-                                      tendency: tendency))
+                                      repeating: repeating, standing: standing,
+                                      tendency: tendency, ownRhythm: ownRhythm))
         }
 
         // The one thing to take away: the repeating fault that showed most often (clear faults weigh double).
@@ -298,8 +314,20 @@ struct SessionSummary {
             summary.headline = "One swing isn't a pattern"
             summary.detail = "Record a few more next time and this page will show what keeps happening."
         } else if let main = summary.mainFault {
-            summary.headline = "\(main.typical.headline) in \(main.flagged) of \(main.measured) swings"
-            summary.detail = "Typical: \(main.typical.value). \(main.typical.note)"
+            // Name the fault from the swings that had it: the session's middle swing can sit just
+            // inside the limit while half the swings are past it.
+            let off = measured.filter { main.area.row($0).map { $0.severity != .good } ?? false }.compactMap { main.area.reading($0) }
+            let offRow = SessionMath.median(off).flatMap { main.area.row(value: $0) }
+            let quick = off.filter { $0 < Reference.tempo.typical }.count
+            if main.area == .tempo, quick > 0, quick < off.count, let low = off.min(), let high = off.max() {
+                // Quick on some swings and slow on others: the fault is the changing, not the number.
+                summary.headline = "Tempo kept changing"
+                summary.detail = String(format: "Outside the usual range in \(main.flagged) of \(main.measured) swings, from %.1f : 1 to %.1f : 1. A rhythm you repeat matters more than the number itself.", low, high)
+            } else {
+                let name = offRow.map { $0.severity == .good ? main.typical.headline : $0.headline } ?? main.typical.headline
+                summary.headline = "\(name) in \(main.flagged) of \(main.measured) swings"
+                summary.detail = "Typical: \(main.typical.value). \(main.typical.note)"
+            }
             summary.drill = main.area.drill
         } else if let lean = summary.mainTendency, let name = lean.tendency {
             summary.headline = name
@@ -307,9 +335,15 @@ struct SessionSummary {
             summary.drill = lean.area.drill
         } else {
             summary.headline = "Nothing kept going wrong"
-            let oneOffs = summary.lines.filter { $0.flagged > 0 }.map { $0.area.shortName.lowercased() }
-            summary.detail = oneOffs.isEmpty ? "Every measured area was in range on every swing."
+            let oneOffs = summary.lines.filter { $0.flagged > 0 && !$0.ownRhythm }.map { $0.area.shortName.lowercased() }
+            let every = summary.lines.contains { $0.ownRhythm } ? "Every other measured area" : "Every measured area"
+            summary.detail = oneOffs.isEmpty ? "\(every) was in range on every swing."
                 : "A swing or two was off (\(oneOffs.joined(separator: ", "))), but not often enough to chase."
+        }
+        // Said after whatever leads, and never instead of it.
+        if summary.measuredCount >= 2, let tempo = summary.lines.first(where: { $0.ownRhythm }) {
+            let side = (SessionMath.median(measured.compactMap { $0.tempoRatio }) ?? 0) < Reference.tempo.typical ? "quicker" : "slower"
+            summary.detail += " Your tempo (\(tempo.typical.value)) is \(side) than most tour players', but it was steady from swing to swing. That makes it your own rhythm, and repeating it matters more than matching theirs."
         }
 
         if let main = summary.mainFault ?? summary.mainTendency, let standing = main.standing {

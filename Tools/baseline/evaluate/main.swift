@@ -195,6 +195,7 @@ struct SessionRow: Encodable {
     var swings: Int
     var fault: String?          // the area the summary would lead with as a repeating fault
     var tendencies: [String]    // areas the summary would call a tendency (the tighter session limits)
+    var ownRhythm: Bool         // tempo outside the professionals' range but steady: shown, not led with
 }
 
 let encoder = JSONEncoder()
@@ -321,7 +322,8 @@ for (key, swings) in byPlayer.sorted(by: { $0.key < $1.key }) where swings.count
     let parts = key.components(separatedBy: "\t")
     let summary = SessionSummary.make(swings: swings)
     let row = SessionRow(player: parts[0], view: parts[1], swings: swings.count, fault: summary.mainFault?.area.rawValue,
-                         tendencies: summary.lines.filter { $0.tendency != nil }.map { $0.area.rawValue })
+                         tendencies: summary.lines.filter { $0.tendency != nil }.map { $0.area.rawValue },
+                         ownRhythm: summary.lines.contains { $0.ownRhythm })
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) { sessions += text + "\n" }
 }
 try sessions.write(toFile: args[3] + ".sessions", atomically: true, encoding: .utf8)

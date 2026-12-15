@@ -80,7 +80,11 @@ struct SessionSummaryContent: View {
 
     private func caption(_ line: SessionSummary.Line) -> String {
         var parts: [String] = []
-        parts.append(line.flagged == 0 ? "In range every swing" : "Off in \(line.flagged) of \(line.measured)")
+        if line.ownRhythm {
+            parts.append("Your own rhythm: steady")
+        } else {
+            parts.append(line.flagged == 0 ? "In range every swing" : "Off in \(line.flagged) of \(line.measured)")
+        }
         if line.tendency != nil { parts.append("on the far side of tour players") }
         if let spread = line.spread {
             parts.append(String(format: line.area == .tempo ? "varied ± %.1f" : "varied ± %.0f", spread))

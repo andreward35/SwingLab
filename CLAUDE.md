@@ -96,6 +96,8 @@ so"). It also checks that the reference set's left-handers read as left-handed.
   ("Session limits" in `Reference.swift`): a "tendency", never a fault, only with five or more
   measured swings, only in the summary. The real-swing check runs the summary on each
   professional's own clips and fails if too many would be told of one.
+- Tempo is the golfer's own: a session tempo outside the professionals' range but steady is
+  shown as "your own rhythm" and never leads the summary (`SessionSummary.isSteadyTempo`).
 - Privacy is paramount: everything stays on the phone. The only network request allowed is the
   date check to apple.com in `SwingLab/App/AccessStore.swift`; the build fails on any other.
 - Swings (video, measurements, body tracking) are kept out of iCloud and computer backups and

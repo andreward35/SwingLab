@@ -384,6 +384,10 @@ posture (17 to 16 degrees), because professionals differ from each other nearly 
 swing differs from the next. Treating those groups of clips as practice sessions, 11% of
 professionals would be told of a tendency. Every build checks that share.
 
+Tempo is treated as the golfer's own: quick or slow but steady from swing to swing is shown as
+"your own rhythm" and never leads the summary. A tempo that is quick on some swings and slow on
+others leads as "Tempo kept changing".
+
 ## A dress rehearsal for the owner's own videos
 
 The owner's swing videos go to a private repository, where a job measures them with the app's
