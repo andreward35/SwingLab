@@ -66,7 +66,7 @@ struct SessionSummaryContent: View {
             } header: {
                 Text("Across the session")
             } footer: {
-                Text("Each number is your middle swing of the session, so one odd swing doesn't move it. \"Usual\" compares you with your own recent swings, not with a tour player.")
+                Text("Each number is your middle swing of the session, so one odd swing doesn't move it. With five or more swings it is held to a tighter line than any one swing: where nine in ten tour players' own sessions fall. \"Usual\" compares you with your own recent swings, not with a tour player.")
             }
         }
     }
@@ -81,6 +81,7 @@ struct SessionSummaryContent: View {
     private func caption(_ line: SessionSummary.Line) -> String {
         var parts: [String] = []
         parts.append(line.flagged == 0 ? "In range every swing" : "Off in \(line.flagged) of \(line.measured)")
+        if line.tendency != nil { parts.append("on the far side of tour players") }
         if let spread = line.spread {
             parts.append(String(format: line.area == .tempo ? "varied ± %.1f" : "varied ± %.0f", spread))
         }

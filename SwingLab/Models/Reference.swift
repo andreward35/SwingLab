@@ -19,6 +19,9 @@ enum Reference {
         var faultBelow: Double? = nil
         var watchAbove: Double? = nil
         var faultAbove: Double? = nil
+        /// Tighter limits for the middle swing of a whole session (see "Session limits" below).
+        var sessionBelow: Double? = nil
+        var sessionAbove: Double? = nil
 
         func severity(_ v: Double) -> Severity {
             if let f = faultBelow, v < f { return .fault }
@@ -28,22 +31,49 @@ enum Reference {
             return .good
         }
 
+        /// Whether a session's middle value is on the far side of what professionals average.
+        func leans(_ sessionMiddle: Double) -> Bool {
+            if let s = sessionBelow, sessionMiddle < s { return true }
+            if let s = sessionAbove, sessionMiddle > s { return true }
+            return false
+        }
+
+        /// How far past the session limit, as a share of the gap to the one-swing limit (1 = at
+        /// the one-swing limit). For choosing the most pronounced of several.
+        func leanAmount(_ sessionMiddle: Double) -> Double {
+            if let s = sessionBelow, sessionMiddle < s { return (s - sessionMiddle) / max(0.001, s - (watchBelow ?? s - 1)) }
+            if let s = sessionAbove, sessionMiddle > s { return (sessionMiddle - s) / max(0.001, (watchAbove ?? s + 1) - s) }
+            return 0
+        }
+
         /// The "fine" range for drawing on a chart. A side with no limit uses the value given.
         func range(openLow: Double, openHigh: Double) -> ClosedRange<Double> {
             (watchBelow ?? openLow)...(watchAbove ?? openHigh)
         }
     }
 
+    // MARK: Session limits
+    //
+    // One swing's limits sit beyond what nearly all professionals do on any one swing, and that
+    // spread is partly noise: the same professional reads a few percent differently from clip to
+    // clip. The middle swing of a session is steadier, so it can be held to a tighter line: where
+    // nine in ten professionals' own session averages fall (for tempo, nineteen in twenty either
+    // side). Worked out by drawing sessions from the reference swings: each professional's own
+    // level plus the clip-to-clip scatter. Past that line is a "tendency", never a fault, and it
+    // is only said in the session summary, with at least `sessionSwingsNeeded` measured swings.
+    // About one professional session in ten would hear it for any one measurement.
+    static let sessionSwingsNeeded = 5
+
     // MARK: Both camera angles
 
     /// Backswing time divided by downswing time. Professionals: middle 3.3, nearly all 2.4 to 5.5.
     /// One swing's reading is only good to about 15%, so the band is wide on purpose; what
     /// separates good players is how little this changes from swing to swing.
-    static let tempo = Band(typical: 3.3, watchBelow: 2.4, watchAbove: 5.5)
+    static let tempo = Band(typical: 3.3, watchBelow: 2.4, watchAbove: 5.5, sessionBelow: 2.6, sessionAbove: 5.0)
 
     /// Head travel from address to impact, % of torso length. Professionals: middle 21.
     /// Most of that is the head sinking, which is normal.
-    static let headTravel = Band(typical: 21, watchAbove: 38, faultAbove: 47)
+    static let headTravel = Band(typical: 21, watchAbove: 38, faultAbove: 47, sessionAbove: 32)
 
     /// How long the hands stay near the top (within a tenth of a torso length of their highest
     /// point), as % of the time from takeaway to impact. Professionals: middle 14, nearly all
@@ -57,17 +87,17 @@ enum Reference {
     /// top"). Professionals: middle 9, nearly all between -24 and 41: their hands come down a
     /// little outside too, so only a shift beyond nearly all of them counts. One swing's reading
     /// is only good to about 10, so there is no "fault" level.
-    static let handPathOutside = Band(typical: 9, watchAbove: 40)
+    static let handPathOutside = Band(typical: 9, watchAbove: 40, sessionAbove: 28)
 
     /// Forward bend at address in degrees, as this app measures it (hip-to-shoulder line against
     /// vertical). Professionals: middle 29 (about 28 with a driver, 34 with an iron).
     static let spineAtAddress = Band(typical: 29, watchBelow: 20, watchAbove: 42)
 
     /// Forward bend at impact minus address, degrees. Professionals: middle -3.
-    static let postureChange = Band(typical: -3, watchBelow: -11, faultBelow: -16)
+    static let postureChange = Band(typical: -3, watchBelow: -11, faultBelow: -16, sessionBelow: -9.5)
 
     /// Hips moving toward the ball by impact, % of torso length. Professionals: middle +1.
-    static let hipsTowardBall = Band(typical: 1, watchAbove: 12, faultAbove: 20)
+    static let hipsTowardBall = Band(typical: 1, watchAbove: 12, faultAbove: 20, sessionAbove: 10)
 
     /// Head higher (+) or lower (-) at impact than at address, % of torso length.
     /// Professionals: middle -16 (the head sinks); almost none finish higher than they started.
@@ -76,10 +106,10 @@ enum Reference {
     // MARK: Face-on
 
     /// Hips sliding away from the target by the top, % of torso length. Professionals: middle 6.
-    static let sway = Band(typical: 6, watchAbove: 18, faultAbove: 28)
+    static let sway = Band(typical: 6, watchAbove: 18, faultAbove: 28, sessionAbove: 13)
 
     /// Hips moved toward the target by impact, % of torso length. Professionals: middle 15.
-    static let hipShiftAtImpact = Band(typical: 15, watchBelow: 0)
+    static let hipShiftAtImpact = Band(typical: 15, watchBelow: 0, sessionBelow: 8)
 
     /// Head moved toward the target by impact, % of torso length. Professionals: middle -10
     /// (the head stays behind where it started).

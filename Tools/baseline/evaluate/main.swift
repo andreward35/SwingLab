@@ -188,9 +188,19 @@ struct Row: Encodable {
     var metrics: SwingMetrics
 }
 
+/// One professional's clips from one camera angle, treated as a practice session.
+struct SessionRow: Encodable {
+    var player: String
+    var view: String
+    var swings: Int
+    var fault: String?          // the area the summary would lead with as a repeating fault
+    var tendencies: [String]    // areas the summary would call a tendency (the tighter session limits)
+}
+
 let encoder = JSONEncoder()
 encoder.outputFormatting = [.sortedKeys]
 var out = ""
+var byPlayer: [String: [SwingMetrics]] = [:]
 var count = 0, found = 0
 let files = try FileManager.default.contentsOfDirectory(atPath: args[1]).filter { $0.hasSuffix(".json") }
 for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5)) ?? 0) }) {
@@ -296,7 +306,23 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
         out += text + "\n"
     }
     count += 1
-    if metrics.tempoRatio != nil { found += 1 }
+    if metrics.tempoRatio != nil {
+        found += 1
+        byPlayer[label.player.trimmingCharacters(in: .whitespaces) + "\t" + label.view, default: []].append(metrics)
+    }
 }
 try out.write(toFile: args[3], atomically: true, encoding: .utf8)
+
+// The session summary holds a session's middle swing to tighter limits than one swing. Run it on
+// each professional's own clips, as the nearest thing to a professional's practice session, to
+// see how often a good player would be told about a tendency.
+var sessions = ""
+for (key, swings) in byPlayer.sorted(by: { $0.key < $1.key }) where swings.count >= Reference.sessionSwingsNeeded {
+    let parts = key.components(separatedBy: "\t")
+    let summary = SessionSummary.make(swings: swings)
+    let row = SessionRow(player: parts[0], view: parts[1], swings: swings.count, fault: summary.mainFault?.area.rawValue,
+                         tendencies: summary.lines.filter { $0.tendency != nil }.map { $0.area.rawValue })
+    if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) { sessions += text + "\n" }
+}
+try sessions.write(toFile: args[3] + ".sessions", atomically: true, encoding: .utf8)
 print("evaluate: \(count) clips, a full swing found in \(found)")

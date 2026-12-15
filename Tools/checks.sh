@@ -19,11 +19,11 @@ mkdir -p "$WORK"
 # What the real-swing check compiles: tracking in, measurements out.
 MEASURE="SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Models/Reference.swift
   SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift
-  SwingLab/Analysis/LiveFollower.swift SwingLab/Analysis/SwingSpotter.swift"
+  SwingLab/Analysis/LiveFollower.swift SwingLab/Analysis/SwingSpotter.swift
+  SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift"
 # Everything pure, for the tests.
 PURE="$MEASURE
   SwingLab/Analysis/SyntheticSwing.swift SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift
-  SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift
   SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift
   SwingLab/Models/OverlayGeometry.swift SwingLabWatch/WristSwingDetector.swift"
 

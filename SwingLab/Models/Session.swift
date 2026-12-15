@@ -91,6 +91,36 @@ extension FocusArea {
         }
     }
 
+    /// The professionals' range this area is judged against. Nil where there is none yet.
+    var band: Reference.Band? {
+        switch self {
+        case .auto, .clubPlane: return nil
+        case .earlyExtension: return Reference.hipsTowardBall
+        case .posture: return Reference.postureChange
+        case .head: return Reference.headTravel
+        case .tempo: return Reference.tempo
+        case .sway: return Reference.sway
+        case .weightShift: return Reference.hipShiftAtImpact
+        case .overTheTop: return Reference.handPathOutside
+        }
+    }
+
+    /// What to call a session whose middle swing is inside the one-swing limit but past the
+    /// tighter session one: a tendency, worded as one.
+    func tendency(sessionMiddle v: Double) -> String? {
+        guard let band, band.leans(v) else { return nil }
+        switch self {
+        case .auto, .clubPlane: return nil
+        case .earlyExtension: return "Hips tend toward the ball"
+        case .posture: return "Tends to come up through impact"
+        case .head: return "Head tends to move"
+        case .tempo: return v < band.typical ? "Backswing on the quick side" : "Backswing on the slow side"
+        case .sway: return "Tends to sway going back"
+        case .weightShift: return "Weight tends to stay back"
+        case .overTheTop: return "Hands tend to come down outside"
+        }
+    }
+
     var shortName: String {
         switch self {
         case .auto: return "Automatic"
@@ -196,6 +226,9 @@ struct SessionSummary {
         var spread: Double?             // swing-to-swing variation of the raw number
         var repeating: Bool
         var standing: PersonalBaseline.Standing?
+        /// Set when the session's middle swing is in range for one swing but past the tighter
+        /// session limit: "Hips tend toward the ball".
+        var tendency: String? = nil
     }
 
     var swingCount = 0
@@ -203,6 +236,8 @@ struct SessionSummary {
     var practiceCount = 0
     var lines: [Line] = []
     var mainFault: Line?
+    /// The most pronounced tendency, when nothing repeated as a fault.
+    var mainTendency: Line?
     var headline = ""
     var detail = ""
     var drill: String?
@@ -234,14 +269,26 @@ struct SessionSummary {
                 let offs = measured.compactMap { area.amountOff($0, usualTempo: baseline.usualTempo) }
                 if let off = SessionMath.median(offs) { standing = baseline.standing(area, amountOff: off) }
             }
+            // A steady lean that no single swing's limit catches. Needs enough swings for the
+            // middle one to mean something.
+            let tendency = readings.count >= Reference.sessionSwingsNeeded && typical.severity == .good
+                ? area.tendency(sessionMiddle: mid) : nil
             summary.lines.append(Line(area: area, typical: typical, flagged: flagged, faults: faults,
                                       measured: readings.count, spread: SessionMath.spread(readings),
-                                      repeating: isRepeating(flagged: flagged, of: readings.count), standing: standing))
+                                      repeating: isRepeating(flagged: flagged, of: readings.count), standing: standing,
+                                      tendency: tendency))
         }
 
         // The one thing to take away: the repeating fault that showed most often (clear faults weigh double).
         func weight(_ l: Line) -> Double { Double(l.flagged + l.faults) / Double(max(1, l.measured)) }
         summary.mainFault = summary.lines.filter { $0.repeating }.max { weight($0) < weight($1) }
+        if summary.mainFault == nil {
+            func lean(_ l: Line) -> Double {
+                guard let band = l.area.band, let v = SessionMath.median(measured.compactMap { l.area.reading($0) }) else { return 0 }
+                return band.leanAmount(v)
+            }
+            summary.mainTendency = summary.lines.filter { $0.tendency != nil }.max { lean($0) < lean($1) }
+        }
 
         if summary.measuredCount == 0 {
             summary.headline = "No swings measured"
@@ -254,6 +301,10 @@ struct SessionSummary {
             summary.headline = "\(main.typical.headline) in \(main.flagged) of \(main.measured) swings"
             summary.detail = "Typical: \(main.typical.value). \(main.typical.note)"
             summary.drill = main.area.drill
+        } else if let lean = summary.mainTendency, let name = lean.tendency {
+            summary.headline = name
+            summary.detail = "Your middle swing: \(lean.typical.value). No single swing was far enough off to call a fault, but across \(lean.measured) swings that is \(lean.area == .tempo ? "outside what nearly all tour players average" : "further than nine in ten tour players average"). Something to keep an eye on."
+            summary.drill = lean.area.drill
         } else {
             summary.headline = "Nothing kept going wrong"
             let oneOffs = summary.lines.filter { $0.flagged > 0 }.map { $0.area.shortName.lowercased() }
@@ -261,7 +312,7 @@ struct SessionSummary {
                 : "A swing or two was off (\(oneOffs.joined(separator: ", "))), but not often enough to chase."
         }
 
-        if let main = summary.mainFault, let standing = main.standing {
+        if let main = summary.mainFault ?? summary.mainTendency, let standing = main.standing {
             switch standing {
             case .better: summary.comparison = "That's better than your usual."
             case .usual: summary.comparison = "That's about your usual."

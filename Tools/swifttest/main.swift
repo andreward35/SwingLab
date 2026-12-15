@@ -411,6 +411,26 @@ do {
     check(SessionSummary.isRepeating(flagged: 2, of: 6) == false && SessionSummary.isRepeating(flagged: 3, of: 6), "repeating needs half the swings and at least three in a session of six")
     check(SessionSummary.isRepeating(flagged: 1, of: 1) == false && SessionSummary.isRepeating(flagged: 2, of: 3), "repeating in short sessions")
 
+    // A steady lean that no single swing's limit catches: every swing between 9% and 12% is
+    // "in range", but a middle of 11% over eight swings is further than nine in ten tour players.
+    let leaning = SessionSummary.make(swings: [11, 10.5, 11.5, 9, 11, 12, 11.5, 10].map { swing(hips: $0) })
+    print("eight swings a little toward the ball: \(leaning.headline). \(leaning.detail)")
+    check(leaning.mainFault == nil && leaning.mainTendency?.area == .earlyExtension, "a steady 11% should be called a tendency, not a fault")
+    check(leaning.headline == "Hips tend toward the ball" && leaning.drill != nil, "the tendency is the headline and comes with one drill")
+    check(leaning.lines.first { $0.area == .posture }?.tendency == nil, "areas near the professionals' middle have no tendency")
+    check(SessionSummary.make(swings: [11, 10.5, 11.5, 11].map { swing(hips: $0) }).mainTendency == nil, "four swings are too few to call a tendency")
+    check(SessionSummary.make(swings: [8, 7, 9, 8, 6, 9, 8, 7].map { swing(hips: $0) }).mainTendency == nil, "8% is inside what most tour players average")
+    check(summary.mainTendency == nil && summary.lines.allSatisfy { $0.tendency == nil || $0.typical.severity == .good },
+          "a session with a repeating fault leads with the fault, and a flagged area is never also a tendency")
+    let quick = SessionSummary.make(swings: [2.5, 2.45, 2.55, 2.5, 2.6, 2.5].map { swing(hips: 2, tempo: $0) })
+    let slow = SessionSummary.make(swings: [5.2, 5.1, 5.3, 5.2, 5.4, 5.2].map { swing(hips: 2, tempo: $0) })
+    check(quick.headline == "Backswing on the quick side" && slow.headline == "Backswing on the slow side", "tempo leans either way (\(quick.headline) / \(slow.headline))")
+    // Two at once: posture is nearly at its one-swing limit, hips only just past the session one.
+    let two = SessionSummary.make(swings: (0..<6).map { _ in swing(hips: 10.2, posture: -10.9) })
+    check(two.mainTendency?.area == .posture && two.lines.filter { $0.tendency != nil }.count == 2, "the more pronounced of two tendencies leads")
+    check(Reference.hipsTowardBall.leans(10.5) && !Reference.hipsTowardBall.leans(9.5) && Reference.hipShiftAtImpact.leans(6) && !Reference.hipShiftAtImpact.leans(10),
+          "session limits sit inside the one-swing limits")
+
     // Edge cases: one swing, no swings, clips saved without measurements.
     check(SessionSummary.make(swings: [swing(hips: 30)]).mainFault == nil, "one swing can't be a pattern")
     check(SessionSummary.make(swings: []).headline == "No swings measured", "empty session")

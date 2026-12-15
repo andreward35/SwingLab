@@ -371,6 +371,19 @@ It also turned up a real mistake: three clips of a left-handed professional were
 right-handed. Down the line, which way the golfer faces is now read from the lean toward the
 ball at address, and every build checks the reference set's seven left-handers.
 
+### A session is held to tighter limits than one swing
+
+A moderate fault is missed on about half the swings but shows in a session's middle swing. The
+session summary now names a "tendency" ("Hips tend toward the ball") when that middle swing is
+inside the one-swing limit but past a tighter one: the line nine in ten professionals' own
+averages stay inside. It needs five measured swings, is never called a fault, and is only said
+in the summary. Measured by adding a fault to every clip of each professional with five or more
+clips: the size needed for nine in ten of them halves for sway (24% to 12%) and hanging back
+(26% to 15%), drops for the hand path (60% to 40%), and barely moves for hips (22% to 20%) and
+posture (17 to 16 degrees), because professionals differ from each other nearly as much as one
+swing differs from the next. Treating those groups of clips as practice sessions, 11% of
+professionals would be told of a tendency. Every build checks that share.
+
 ## A dress rehearsal for the owner's own videos
 
 The owner's swing videos go to a private repository, where a job measures them with the app's

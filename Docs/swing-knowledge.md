@@ -240,6 +240,51 @@ where several things are off at once and the tracking may behave differently. An
 are what the tracker saw, added to what the tracker saw: they say nothing about how well the
 tracker follows a real hip or a real head.
 
+### A whole session is held to tighter limits
+
+A fault half the size in the table is missed on about half the swings, but it shows in the
+middle swing of a session, which one odd swing cannot move. So the session summary holds that
+middle swing to a second, tighter set of limits (`Reference.swift`, "Session limits"): the
+line nine in ten professionals' own averages stay inside (for tempo, which can be off either
+way, nineteen in twenty on each side). It needs five measured swings, and what it reports is a
+"tendency" ("Hips tend toward the ball"), never a fault, and only in the summary: nothing is
+said during the session.
+
+| Measurement | One swing remarked on beyond | Session's middle swing named a tendency beyond |
+|---|---|---|
+| Hips toward the ball | 12% | 10% |
+| Posture lost by impact | 11 degrees | 9.5 degrees |
+| Head travel | 38% | 32% |
+| Hand path outside | 40% | 28% |
+| Sway going back (face-on) | 18% | 13% |
+| Hips toward the target at impact (face-on) | less than 0% | less than 8% |
+| Tempo | under 2.4 or over 5.5 | under 2.6 or over 5.0 |
+
+How much it helps is uneven, and less than one might hope. Professionals genuinely differ from
+each other about as much as one player differs from swing to swing, so their session averages
+spread nearly as wide as their single swings. Adding a fault to every clip of each professional
+with five or more clips from one angle (34 down the line, 28 face-on), the size needed before
+the summary says anything, for nine of ten of them:
+
+| Fault | One swing (nine in ten) | A session (nine in ten players) |
+|---|---|---|
+| Sway going back | 24% | 12% |
+| Hanging back at impact | 26% | 15% |
+| Hand path outside | 60% | 40% |
+| Hips toward the ball | 22% | 20% |
+| Standing up out of posture | 17 degrees | 16 degrees |
+
+So the session limits roughly halve the size needed for the two face-on faults, help the hand
+path, and barely help hips and posture. For those two the golfer's own usual remains the more
+sensitive measure.
+
+What it costs: treating each of those 62 groups of clips as a professional's practice session,
+7 (11%) are told of a tendency and nothing worse, never more than three for any one measurement.
+Three (5%) lead with a repeating body fault under the older rule (off in at least half the
+swings). Ten (16%) lead with tempo, and those are the players known for it: the hand-marked
+moments agree that their backswings are unusually slow or quick. Every build checks these
+shares.
+
 ## Starting from the miss
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and

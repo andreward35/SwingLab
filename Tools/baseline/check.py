@@ -141,5 +141,29 @@ if sided:
     check(read_left >= len(lefties) - 1, "left-handers read as left-handed in %d of %d clips (one miss allowed)" % (read_left, len(lefties)))
     check(wrongly_left <= 0.005 * len(others), "right-handers read as left-handed in %d of %d clips (limit 0.5%%)" % (wrongly_left, len(others)))
 
+# The session summary holds the middle swing of a session to tighter limits than any one swing
+# (Reference.swift, "Session limits"). Each professional's own clips from one angle stand in for
+# a practice session: most must come away with nothing said, and a repeating fault must be rare.
+try:
+    sessions = [json.loads(line) for line in open(sys.argv[1] + ".sessions") if line.strip()]
+except FileNotFoundError:
+    sessions = []
+if sessions:
+    told = [s for s in sessions if s["tendencies"] and not s.get("fault")]
+    tempo = [s for s in sessions if s.get("fault") == "tempo"]
+    faulted = [s for s in sessions if s.get("fault") and s.get("fault") != "tempo"]
+    print("sessions: %d professionals with five or more clips from one angle" % len(sessions))
+    per_area = {}
+    for s in sessions:
+        for area in s["tendencies"]:
+            per_area[area] = per_area.get(area, 0) + 1
+    print("  tendencies named: " + (", ".join("%s %d" % kv for kv in sorted(per_area.items())) or "none"))
+    # Tempo is each player's own: the ones a session calls quick or slow really are (the hand
+    # labels agree), so it is counted apart from the body faults.
+    share = lambda group: 100 * len(group) / len(sessions)
+    check(share(faulted) <= 10, "%.0f%% of professionals' sessions lead with a repeating body fault (limit 10%%)" % share(faulted))
+    check(share(tempo) <= 22, "%.0f%% lead with a tempo that is quick or slow for most of the session (limit 22%%)" % share(tempo))
+    check(share(told) <= 25, "%.0f%% are told of a tendency and nothing worse (limit 25%%)" % share(told))
+
 print("REAL-SWING CHECK: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)
