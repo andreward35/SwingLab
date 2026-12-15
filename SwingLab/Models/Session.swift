@@ -353,7 +353,7 @@ struct SessionSummary {
             let oneOffs = summary.lines.filter { $0.flagged > 0 && !$0.ownRhythm }.map { $0.area.shortName.lowercased() }
             let every = summary.lines.contains { $0.ownRhythm } ? "Every other measured area" : "Every measured area"
             summary.detail = oneOffs.isEmpty ? "\(every) was inside the tour range on every swing."
-                : "A swing or two was off (\(oneOffs.joined(separator: ", "))), but not often enough to chase."
+                : "A swing or two was outside the tour range (\(oneOffs.joined(separator: ", "))), but not often enough to chase."
         }
         // Said after whatever leads, and never instead of it.
         if summary.measuredCount >= 2, let tempo = summary.lines.first(where: { $0.ownRhythm }) {
