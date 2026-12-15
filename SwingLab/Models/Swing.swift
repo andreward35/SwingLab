@@ -146,6 +146,7 @@ enum VideoStore {
         var removed = 0
         for swing in swings where VideoKeeping.isDue(recorded: swing.date, now: now, keepDays: keepDays,
                                                      hasVideo: swing.hasVideo,
+                                                     measured: swing.metricsData != nil,
                                                      hasNotes: !swing.notes.isEmpty,
                                                      hasDrawings: !swing.drawings.isEmpty) {
             delete(swing.videoFileName)

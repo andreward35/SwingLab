@@ -82,11 +82,12 @@ struct RootView: View {
         .task {
             PhoneWatchLink.shared.activate()
             Housekeeping.runOnce()
+            // Before anything that waits: no swing can be open on screen yet.
+            Housekeeping.removeOldVideos(context)
             await AccessStore.shared.checkDateOnline()
             if UserDefaults.standard.bool(forKey: "demoSwings") {
                 DemoData.seedIfEmpty(context)
             }
-            Housekeeping.removeOldVideos(context)
         }
     }
 }

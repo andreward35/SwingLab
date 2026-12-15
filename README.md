@@ -438,8 +438,8 @@ on a phone or a watch):
 - **Storage.** Range mode says once when the phone has under 2 GB free. Settings has "Keep swing
   videos": for ever (the default), 3 months or 1 month. With a period chosen, swings older than
   that lose their video the next time the app opens; their measurements, trends and body lines
-  are kept, and so is the video of any swing with notes or drawings. A swing without its video
-  says so, and is left out of Compare.
+  are kept, and so is the video of any swing with notes or drawings, or one saved for replay
+  only. A swing without its video says so, and is left out of Compare.
 
 ## A dress rehearsal for the owner's own videos
 

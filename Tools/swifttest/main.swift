@@ -1025,6 +1025,14 @@ do {
     rest = SessionRest()
     events = run(&rest, from: 0, seconds: 1200, inView: { _ in false })
     check(events.map { $0.1 } == [.rest, .end], "a session nobody ever stepped into rests and ends (\(events))")
+    // A call, a message, the lock button: the app is away and nothing counts the minutes. The
+    // golfer coming back to it must not find the session resting, or over.
+    rest = SessionRest()
+    events = run(&rest, from: 0, seconds: 60, inView: { _ in true }, swinging: { $0 < 5 })
+        + run(&rest, from: 60 + 20 * 60, seconds: 120, inView: { _ in false })
+    check(events.isEmpty, "twenty minutes in another app is not twenty minutes away (\(events))")
+    events = run(&rest, from: 60 + 20 * 60 + 120, seconds: 120, inView: { _ in false })
+    check(events.count == 1 && events[0].1 == .rest, "the three minutes are counted from the time actually watched (\(events))")
     // After a rest, whoever steps back in hears Ready again.
     minder = RangeMinder()
     _ = play(&minder, from: 0, seconds: 10) { _ in standing(.good) }
@@ -1045,9 +1053,10 @@ do {
 
     // Old videos: only when chosen, never one the golfer annotated.
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    func due(_ daysOld: Double, keep: Int, video: Bool = true, notes: Bool = false, drawings: Bool = false) -> Bool {
-        VideoKeeping.isDue(recorded: now.addingTimeInterval(-daysOld * 86_400), now: now, keepDays: keep, hasVideo: video, hasNotes: notes, hasDrawings: drawings)
+    func due(_ daysOld: Double, keep: Int, video: Bool = true, measured: Bool = true, notes: Bool = false, drawings: Bool = false) -> Bool {
+        VideoKeeping.isDue(recorded: now.addingTimeInterval(-daysOld * 86_400), now: now, keepDays: keep, hasVideo: video, measured: measured, hasNotes: notes, hasDrawings: drawings)
     }
+    check(!due(400, keep: 30, measured: false), "a swing saved for replay only keeps its video: it is all there is of it")
     check(!due(400, keep: 0), "kept for ever unless a period is chosen")
     check(due(31, keep: 30) && !due(29, keep: 30) && !due(31, keep: 90) && due(91, keep: 90), "a video is due once it is older than the period")
     check(!due(400, keep: 30, notes: true) && !due(400, keep: 30, drawings: true) && !due(400, keep: 30, video: false), "notes, drawings or no video: left alone")

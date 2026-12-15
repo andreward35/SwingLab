@@ -81,6 +81,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     @ObservationIgnored private var failuresInARow = 0
     /// The screen has closed. Nothing may start after this.
     @ObservationIgnored private var closed = false
+    @ObservationIgnored private var soundKept = false
     @ObservationIgnored private var pictureCheck = 0
     @ObservationIgnored private var stillness = Stillness()
     // Counted for Diagnostics, so a swing that wasn't caught leaves a trace.
@@ -239,7 +240,9 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
     }
 
-    func stop() {
+    /// `keepSound`: the summary is about to be spoken, and handing the sound back now would cut
+    /// it off. The next plain `stop()` (when the screen closes) hands it back.
+    func stop(keepSound: Bool = false) {
         queue.async {
             let wasOpen = !self.closed
             self.closed = true
@@ -252,9 +255,19 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             // Let go of the screen, which would otherwise be kept alive by this for good. A clip
             // already being cut out keeps its own way back.
             if !self.fileOpen { self.onClip = nil }
-            guard wasOpen else { return }
-            // Hand the sound back, so music another app paused can carry on.
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            if !wasOpen {
+                if self.soundKept, !keepSound {
+                    self.soundKept = false
+                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                }
+                return
+            }
+            if keepSound {
+                self.soundKept = true
+            } else {
+                // Hand the sound back, so music another app paused can carry on.
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
             Diagnostics.note("Range: closed after \(self.swingsSpotted) swings spotted, \(self.missedStartCount) without their start, hands up without a swing \(self.spotter.handsUpNoSwing) times, \(self.idleRestarts) idle restarts")
         }
         motion.stopDeviceMotionUpdates()
@@ -753,6 +766,9 @@ struct RangeModeView: View {
     @State private var heatLimited = false
     @State private var screenHeld = false
     @State private var lastSpaceCheck = 0.0
+    /// Set once the session is over, and never cleared: the summary closing must not start the
+    /// minding, or a second ending, again.
+    @State private var ended = false
 
     private var voice: VoiceMode { VoiceMode(rawValue: voiceRaw) ?? .whenOff }
 
@@ -867,6 +883,8 @@ struct RangeModeView: View {
                 ForEach([60, 120, 240], id: \.self) { f in
                     Button("\(f) fps") {
                         fps = f
+                        // Chosen by hand: a rest ending must not put the old speed back.
+                        fpsBeforeRest = nil
                         session.changeFPS(f)
                     }
                 }
@@ -926,7 +944,7 @@ struct RangeModeView: View {
     /// The phone is propped up out of reading distance, so what its screen would say about the
     /// setup is spoken, and a phone getting hot is slowed down before it takes the camera away.
     private func mind() {
-        guard !showSummary else { return }
+        guard !ended else { return }
         // The wall clock, not time since the phone started: Apple asks apps to declare a reason
         // for reading that one, and a clock change mid-session does no harm here.
         let now = Date().timeIntervalSinceReferenceDate
@@ -936,14 +954,16 @@ struct RangeModeView: View {
         case .rest?:
             Diagnostics.note("Range: resting, nobody in the picture for \(Int(SessionRest.restAfter / 60)) minutes")
             let current = session.activeFPS > 0 ? session.activeFPS : fps
-            if current > PhoneCare.coolFPS {
+            // A camera that is refused or has stopped is left alone: changing its speed would
+            // wipe the message saying so.
+            if current > PhoneCare.coolFPS, session.cameraLive, session.errorMessage == nil {
                 fpsBeforeRest = current
                 session.changeFPS(PhoneCare.coolFPS)
             }
             session.notice = Self.restingText
         case .wake?:
             Diagnostics.note("Range: back from a rest")
-            if let back = fpsBeforeRest, !heatLimited { session.changeFPS(back) }
+            if let back = fpsBeforeRest, !heatLimited, session.errorMessage == nil { session.changeFPS(back) }
             fpsBeforeRest = nil
             if session.notice == Self.restingText { session.notice = nil }
             minder.rested()
@@ -1049,23 +1069,24 @@ struct RangeModeView: View {
     /// `byItself`: the session ended after a long absence, so nothing is said and the phone is
     /// allowed to lock. `fromWatch`: "End" was pressed on the wrist, so the summary is spoken.
     private func endSession(byItself: Bool = false, fromWatch: Bool = false) {
-        guard !showSummary else { return }
+        guard !ended else { return }
+        ended = true
         glanceTask?.cancel()
         let summary = SessionSummary.make(swings: sessionMetrics, baseline: baseline)
         // The watch stops with the phone and shows how it went.
         PhoneWatchLink.shared.sendEnded(headline: sessionMetrics.count >= 2 ? summary.headline : "", swings: count)
         if sessionMetrics.count >= 2 {
-            session.stop()
-            replay?.teardown()
-            replay = nil
-            showSummary = true
             // Heard without walking to the phone: when ended from the wrist, or privately
             // through headphones. Never to an empty bay.
             headphones = Speaker.headphonesConnected
-            if !byItself, voice != .never, fromWatch || (headphones && headphoneCoach) {
-                speaker.say(summary.spoken)
-            }
-            if byItself { letScreenSleep() }
+            let speak = !byItself && voice != .never && (fromWatch || (headphones && headphoneCoach))
+            session.stop(keepSound: speak)
+            replay?.teardown()
+            replay = nil
+            showSummary = true
+            if speak { speaker.say(summary.spoken) }
+            // The camera is off: the phone may dim and lock as it normally would.
+            letScreenSleep()
         } else {
             dismiss()
         }

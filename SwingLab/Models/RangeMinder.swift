@@ -224,11 +224,24 @@ struct SessionRest {
     private(set) var resting = false
     private var lastSeen: Double?
     private var lastSwing: Double?
+    private var lastStep: Double?
     private var ended = false
+
+    /// A longer silence than this between two calls means the app itself was away (a phone
+    /// call, a message, the lock button), not the golfer.
+    static let awayGap = 5.0
 
     /// Call a couple of times a second. `swinging` is true while a swing is being saved or measured.
     mutating func step(someoneInView: Bool, swinging: Bool, t: Double) -> Action? {
         guard !ended else { return nil }
+        // Time the app spent in the background is not counted as anybody's absence: the golfer
+        // coming back to the app must not find the session resting, or over.
+        if let last = lastStep, t - last > Self.awayGap {
+            let gap = t - last
+            if let seen = lastSeen { lastSeen = seen + gap }
+            if let swing = lastSwing { lastSwing = swing + gap }
+        }
+        lastStep = t
         // The session opening counts as both: an abandoned phone still ends by itself.
         if lastSeen == nil { lastSeen = t }
         if lastSwing == nil || swinging { lastSwing = t }
@@ -274,8 +287,10 @@ enum VideoKeeping {
         }
     }
 
-    static func isDue(recorded: Date, now: Date, keepDays: Int, hasVideo: Bool, hasNotes: Bool, hasDrawings: Bool) -> Bool {
-        guard keepDays > 0, hasVideo, !hasNotes, !hasDrawings else { return false }
+    /// `measured` is false for a swing saved for replay only (free analyses used up): its video
+    /// is all there is of it, so it is never removed.
+    static func isDue(recorded: Date, now: Date, keepDays: Int, hasVideo: Bool, measured: Bool, hasNotes: Bool, hasDrawings: Bool) -> Bool {
+        guard keepDays > 0, hasVideo, measured, !hasNotes, !hasDrawings else { return false }
         return now.timeIntervalSince(recorded) > Double(keepDays) * 86_400
     }
 }

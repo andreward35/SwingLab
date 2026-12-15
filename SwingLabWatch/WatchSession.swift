@@ -94,7 +94,16 @@ final class WatchSession: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate,
     func choose(_ club: String) {
         self.club = club
         send(["kind": "club", "club": club])
-        WKInterfaceDevice.current().play(.click)
+        DispatchQueue.main.async { WKInterfaceDevice.current().play(.click) }
+    }
+
+    /// Starts feeling for swings again after the watch stopped the workout, without ending the
+    /// phone's session or losing the count.
+    func restart() {
+        let felt = swings
+        stop()
+        start()
+        swings = felt
     }
 
     func stop() {

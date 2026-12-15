@@ -45,10 +45,13 @@ struct WatchHomeView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if !session.keepsRunning {
-                    Text("Only works while the screen is on. End and start again.")
+                    // "End" would end the phone's session too, so this has a button of its own.
+                    Text("Only works while the screen is on.")
                         .font(.caption2)
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.center)
+                    Button("Restart") { session.restart() }
+                        .font(.footnote)
                 }
                 HStack(spacing: 6) {
                     // Change club from the wrist: the phone files the next swings under it.
@@ -95,6 +98,8 @@ struct WatchHomeView: View {
                 }
             }
             .padding(.horizontal, 6)
+            // The phone ending the session must not leave the club list waiting to open next time.
+            .onAppear { pickingClub = false }
         }
     }
 }

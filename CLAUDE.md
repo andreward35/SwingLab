@@ -114,7 +114,8 @@ never been run on mirrored video.
   spoken when ended from the wrist or with headphones in, never to an empty bay.
 - Swing videos are kept for ever unless the owner picks a period in Settings ("Keep swing
   videos"). Removing video is the only thing the app deletes by itself: it must stay off by
-  default, keep everything measured, and spare swings with notes or drawings (`VideoKeeping`).
+  default, keep everything measured, and spare swings with notes or drawings and swings that
+  were never measured (`VideoKeeping`).
   A swing whose video was removed has an empty `videoFileName`; `VideoStore.delete` refuses an
   empty name because that would be the whole Videos folder.
 - Privacy is paramount: everything stays on the phone. The only network request allowed is the
