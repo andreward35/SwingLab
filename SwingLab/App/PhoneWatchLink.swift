@@ -19,6 +19,9 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     // Only changed on the main thread.
     var lastWrist: WristReading?
     var watchPaired = false
+    /// What the wrist asked for. Range mode watches these two counts go up.
+    var clubChanges = 0
+    var endRequests = 0
 
     @ObservationIgnored private var activated = false
 
@@ -33,17 +36,27 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     func sendVerdict(headline: String, value: String, severity: Severity?) {
+        send(["kind": "verdict", "headline": headline, "value": value, "severity": severity?.rawValue ?? "none"])
+    }
+
+    /// The club range mode is filing swings under, so the watch shows the same one.
+    func sendClub(_ club: String) {
+        // Only worth saying to a watch that is listening now.
+        send(["kind": "club", "club": club], liveOnly: true)
+    }
+
+    /// The phone's session is over, however it ended: the watch stops too and shows the headline.
+    func sendEnded(headline: String, swings: Int) {
+        send(["kind": "ended", "headline": headline, "swings": swings])
+    }
+
+    private func send(_ fields: [String: Any], liveOnly: Bool = false) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-        let message: [String: Any] = [
-            "kind": "verdict",
-            "headline": headline,
-            "value": value,
-            "severity": severity?.rawValue ?? "none",
-            "sent": Date().timeIntervalSince1970
-        ]
+        var message = fields
+        message["sent"] = Date().timeIntervalSince1970
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(message, replyHandler: nil, errorHandler: nil)
-        } else {
+        } else if !liveOnly {
             WCSession.default.transferUserInfo(message)
         }
     }
@@ -62,7 +75,26 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
                          "workoutEnded": "workout was ended by the watch, so it only works with the screen on"]
             if let event = message["event"] as? String, let meaning = known[event] {
                 Diagnostics.note("Watch: \(meaning)")
+                if event == "workoutStarted" {
+                    // The watch has just started: tell it which club the phone is on.
+                    sendClub(UserDefaults.standard.string(forKey: "defaultClub") ?? "7 Iron")
+                }
             }
+            return
+        }
+        if message["kind"] as? String == "club" {
+            // Only a club from the app's own list is taken, never free text.
+            guard let club = message["club"] as? String, Clubs.all.contains(club) else { return }
+            Diagnostics.note("Watch: club changed from the wrist")
+            DispatchQueue.main.async {
+                UserDefaults.standard.set(club, forKey: "defaultClub")
+                self.clubChanges += 1
+            }
+            return
+        }
+        if message["kind"] as? String == "endSession" {
+            Diagnostics.note("Watch: asked to end the session")
+            DispatchQueue.main.async { self.endRequests += 1 }
             return
         }
         guard message["kind"] as? String == "wristSwing", let tempo = message["tempo"] as? Double else { return }

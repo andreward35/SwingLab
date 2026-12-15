@@ -507,6 +507,10 @@ struct SettingsSheet: View {
     @AppStorage("rangeCompact") private var rangeCompact = true
     @AppStorage("headphoneCoach") private var headphoneCoach = true
     @AppStorage("rangeOnlyShots") private var onlyShots = false
+    /// 0 keeps every swing's video. Otherwise videos older than this many days are removed when
+    /// the app opens; the measurements are always kept.
+    @AppStorage("keepVideoDays") private var keepVideoDays = 0
+    @State private var videoSpace: String?
 
     var body: some View {
         NavigationStack {
@@ -530,6 +534,23 @@ struct SettingsSheet: View {
                     Text("You")
                 } footer: {
                     Text("Normally detected from your backswing; the switch is a fallback.")
+                }
+
+                Section {
+                    Picker("Keep swing videos", selection: $keepVideoDays) {
+                        ForEach(VideoKeeping.choices, id: \.self) { days in
+                            Text(VideoKeeping.title(days: days)).tag(days)
+                        }
+                    }
+                    if let videoSpace {
+                        LabeledContent("Videos on this iPhone", value: videoSpace)
+                    }
+                } header: {
+                    Text("Storage")
+                } footer: {
+                    Text(keepVideoDays == 0
+                         ? "Slow-motion video takes a lot of room. Every swing's video is kept until you delete the swing."
+                         : "The next time the app opens, swings older than this lose their video. Their measurements, trends and body lines are kept, and so is the video of any swing you wrote notes on or drew on.")
                 }
 
                 Section {
@@ -582,6 +603,9 @@ struct SettingsSheet: View {
             }
             .sheet(isPresented: $showAccess) {
                 AccessSheet()
+            }
+            .task {
+                videoSpace = ByteCountFormatter.string(fromByteCount: VideoStore.bytesUsed(), countStyle: .file)
             }
         }
         .tint(Theme.accent)

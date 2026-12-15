@@ -65,6 +65,13 @@ struct RangeMinder {
     private var owesAllClear = false
     private var saidDim = false
 
+    /// The session has been resting with nobody about: whoever steps back in hears "Ready" again,
+    /// so they know it is watching.
+    mutating func rested() {
+        saidReady = false
+        owesAllClear = false
+    }
+
     /// The first thing wrong, in the order the screen lists them.
     static func problem(in look: Look) -> Problem? {
         switch look.framing {
@@ -164,9 +171,18 @@ struct PhoneCare {
     private var saidTooHot = false
     private var saidBattery20 = false
     private var saidBattery10 = false
+    private var saidFull = false
 
-    /// `battery` is 0...1, or nil when the phone doesn't report it.
-    mutating func step(heat: Heat, battery: Double?, charging: Bool, fps: Int) -> Advice {
+    /// Under this much free space a session of slow-motion clips may not fit.
+    static let nearlyFullGB = 2.0
+
+    /// `battery` is 0...1, or nil when the phone doesn't report it. `freeGB` is the space left
+    /// on the phone, or nil when it hasn't been looked at.
+    mutating func step(heat: Heat, battery: Double?, charging: Bool, fps: Int, freeGB: Double? = nil) -> Advice {
+        if let freeGB, freeGB < Self.nearlyFullGB, !saidFull {
+            saidFull = true
+            return Advice(say: "The phone is nearly full. Swings may stop being saved.", fps: nil, event: "nearly full")
+        }
         if heat >= .tooHot, !saidTooHot {
             saidTooHot = true
             let lower = fps > Self.coolFPS && !loweredSpeed
@@ -189,5 +205,77 @@ struct PhoneCare {
             }
         }
         return Advice()
+    }
+}
+
+/// Lets a range session look after itself when the golfer walks off.
+///
+/// With nobody in the picture for a few minutes the session rests: it records at normal speed,
+/// which is what keeps a phone cool, and picks up again when somebody steps back in. With nobody
+/// there for a long while, or no swing for longer still (a neighbour in the picture can keep it
+/// awake), the session is over: the camera stops and the summary is kept. Pure rules.
+struct SessionRest {
+    enum Action: Equatable { case rest, wake, end }
+
+    static let restAfter = 3 * 60.0
+    static let endAfterNobody = 15 * 60.0
+    static let endAfterNoSwing = 45 * 60.0
+
+    private(set) var resting = false
+    private var lastSeen: Double?
+    private var lastSwing: Double?
+    private var ended = false
+
+    /// Call a couple of times a second. `swinging` is true while a swing is being saved or measured.
+    mutating func step(someoneInView: Bool, swinging: Bool, t: Double) -> Action? {
+        guard !ended else { return nil }
+        // The session opening counts as both: an abandoned phone still ends by itself.
+        if lastSeen == nil { lastSeen = t }
+        if lastSwing == nil || swinging { lastSwing = t }
+        if someoneInView || swinging {
+            lastSeen = t
+            if resting {
+                resting = false
+                return .wake
+            }
+            if t - (lastSwing ?? t) >= Self.endAfterNoSwing {
+                ended = true
+                return .end
+            }
+            return nil
+        }
+        if t - (lastSeen ?? t) >= Self.endAfterNobody {
+            ended = true
+            return .end
+        }
+        if !resting, t - (lastSeen ?? t) >= Self.restAfter {
+            resting = true
+            return .rest
+        }
+        return nil
+    }
+}
+
+/// Which old swing videos to remove, for golfers who choose not to keep them for ever.
+///
+/// Slow-motion clips are large and the measurements are what the trends are built from, so the
+/// app can drop the video of old swings and keep everything measured. Off unless chosen in
+/// Settings, and a swing the golfer wrote notes on or drew on keeps its video. Pure rules.
+enum VideoKeeping {
+    /// The choices offered, in days. 0 keeps every video.
+    static let choices = [0, 90, 30]
+
+    static func title(days: Int) -> String {
+        switch days {
+        case 0: return "For ever"
+        case 30: return "1 month"
+        case 90: return "3 months"
+        default: return "\(days) days"
+        }
+    }
+
+    static func isDue(recorded: Date, now: Date, keepDays: Int, hasVideo: Bool, hasNotes: Bool, hasDrawings: Bool) -> Bool {
+        guard keepDays > 0, hasVideo, !hasNotes, !hasDrawings else { return false }
+        return now.timeIntervalSince(recorded) > Double(keepDays) * 86_400
     }
 }

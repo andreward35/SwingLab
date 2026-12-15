@@ -17,6 +17,10 @@ final class WatchSession: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate,
     var value = ""
     var severity = "none"           // "good", "watch", "fault" or "none"
     var phoneReachable = false
+    /// The club the phone is filing swings under, once the phone has said or the wrist has chosen.
+    var club: String?
+    /// Shown after the phone's session ends, until the next one starts.
+    var lastSession: String?
     /// False when the workout that keeps the app running with the wrist down isn't running:
     /// swings are then only felt while the screen is on.
     var keepsRunning = true
@@ -40,6 +44,8 @@ final class WatchSession: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate,
         guard !running else { return }
         running = true
         keepsRunning = true
+        lastSession = nil
+        swings = 0
         headline = "Watching"
         value = ""
         severity = "none"
@@ -75,6 +81,20 @@ final class WatchSession: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate,
                 self.report(swing)
             }
         }
+    }
+
+    /// "End" on the wrist ends the phone's range session too: it shows its summary and, unless
+    /// its voice is off, says it, so nobody has to walk to the phone.
+    func endEverything() {
+        send(["kind": "endSession"])
+        stop()
+    }
+
+    /// Changes the club the phone files the next swings under.
+    func choose(_ club: String) {
+        self.club = club
+        send(["kind": "club", "club": club])
+        WKInterfaceDevice.current().play(.click)
     }
 
     func stop() {
@@ -156,11 +176,33 @@ final class WatchSession: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate,
     /// `queued` messages were held until the watch app could be reached. Without the checks
     /// below, opening the watch app after a session would replay every verdict it missed.
     private func handle(_ message: [String: Any], queued: Bool) {
-        guard message["kind"] as? String == "verdict" else { return }
         if queued {
             guard let sent = message["sent"] as? Double,
                   abs(Date().timeIntervalSince1970 - sent) < 30 else { return }
         }
+        let kind = message["kind"] as? String
+        if kind == "club" {
+            // Only a club from the watch's own list is shown.
+            guard let club = message["club"] as? String, WatchClubs.all.contains(club) else { return }
+            DispatchQueue.main.async { self.club = club }
+            return
+        }
+        if kind == "ended" {
+            // The phone's session is over (ended there, from here, or by itself after a long
+            // absence): stop feeling for swings so the watch isn't left running a workout.
+            let headline = message["headline"] as? String ?? ""
+            let swings = message["swings"] as? Int ?? 0
+            DispatchQueue.main.async {
+                if self.running {
+                    self.stop()
+                    WKInterfaceDevice.current().play(.stop)
+                }
+                let count = "\(swings) swing\(swings == 1 ? "" : "s")"
+                self.lastSession = headline.isEmpty ? count : "\(count). \(headline)"
+            }
+            return
+        }
+        guard kind == "verdict" else { return }
         let headline = message["headline"] as? String ?? ""
         let value = message["value"] as? String ?? ""
         let severity = message["severity"] as? String ?? "none"

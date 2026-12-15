@@ -357,6 +357,18 @@ struct SessionSummary {
     }
 }
 
+extension SessionSummary {
+    /// The summary in one breath, for when the session is ended from the wrist or heard through
+    /// headphones and nobody is looking at the phone.
+    var spoken: String {
+        let swings = "\(swingCount) swing\(swingCount == 1 ? "" : "s")"
+        guard measuredCount >= 2 else { return "Session over. \(swings)." }
+        var parts = ["Session over.", "\(swings).", headline + "."]
+        if let comparison { parts.append(comparison) }
+        return parts.joined(separator: " ")
+    }
+}
+
 /// How much the phone talks during a session.
 enum VoiceMode: String, CaseIterable, Identifiable {
     case never, whenOff, always

@@ -989,7 +989,74 @@ do {
     check(care.step(heat: .fine, battery: 0.08, charging: true, fps: 240).say == nil, "a phone on charge is not mentioned")
     check(care.step(heat: .fine, battery: 0.08, charging: false, fps: 240).say == "Battery at 10 percent."
           && care.step(heat: .fine, battery: 0.08, charging: false, fps: 240).say == nil, "starting under 10 percent says 10 and not 20 as well")
+    care = PhoneCare()
+    check(care.step(heat: .fine, battery: 0.8, charging: false, fps: 240, freeGB: 5).say == nil, "5 GB free is fine")
+    check(care.step(heat: .fine, battery: 0.8, charging: false, fps: 240, freeGB: 1.5).say?.contains("nearly full") == true
+          && care.step(heat: .fine, battery: 0.8, charging: false, fps: 240, freeGB: 1.0).say == nil, "a nearly full phone is mentioned once")
     print("spoken setup and phone care checks done")
+
+    // A session that looks after itself when the golfer walks off.
+    /// Twice a second from `start`; returns what happened and when.
+    func run(_ rest: inout SessionRest, from start: Double, seconds: Double, inView: (Double) -> Bool, swinging: (Double) -> Bool = { _ in false }) -> [(Double, SessionRest.Action)] {
+        var out: [(Double, SessionRest.Action)] = []
+        var t = start
+        while t < start + seconds {
+            if let action = rest.step(someoneInView: inView(t), swinging: swinging(t), t: t) { out.append((t, action)) }
+            t += 0.5
+        }
+        return out
+    }
+    var rest = SessionRest()
+    var events = run(&rest, from: 0, seconds: 3600, inView: { _ in true }, swinging: { Int($0) % 60 < 5 })
+    check(events.isEmpty, "an hour of hitting a ball a minute is never interrupted (\(events))")
+    // Off for a bucket of balls: rests after three minutes, wakes the moment somebody is back.
+    events = run(&rest, from: 3600, seconds: 300, inView: { _ in false }) + run(&rest, from: 3900, seconds: 60, inView: { _ in true })
+    check(events.count == 2 && events[0].1 == .rest && abs(events[0].0 - 3780) <= 1 && events[1].1 == .wake && events[1].0 == 3900,
+          "five minutes away rests and then wakes (\(events))")
+    // Gone for good: over after fifteen minutes with nobody there, and said only once.
+    events = run(&rest, from: 3960, seconds: 1800, inView: { _ in false })
+    check(events.count == 2 && events[0].1 == .rest && events[1].1 == .end && abs(events[1].0 - (3960 + 900)) <= 1, "fifteen minutes away ends the session (\(events))")
+    check(run(&rest, from: 6000, seconds: 600, inView: { _ in true }).isEmpty, "an ended session does nothing more")
+    // A neighbour who stays in the picture can't keep it going for ever.
+    rest = SessionRest()
+    events = run(&rest, from: 0, seconds: 3600, inView: { _ in true })
+    check(events.count == 1 && events[0].1 == .end && abs(events[0].0 - 2700) <= 1, "nobody swinging for forty-five minutes ends it even with someone in view (\(events))")
+    // A phone opened and abandoned.
+    rest = SessionRest()
+    events = run(&rest, from: 0, seconds: 1200, inView: { _ in false })
+    check(events.map { $0.1 } == [.rest, .end], "a session nobody ever stepped into rests and ends (\(events))")
+    // After a rest, whoever steps back in hears Ready again.
+    minder = RangeMinder()
+    _ = play(&minder, from: 0, seconds: 10) { _ in standing(.good) }
+    minder.rested()
+    said = play(&minder, from: 10, seconds: 10) { _ in standing(.good) }
+    check(said.count == 1 && said[0].1.hasPrefix("Ready"), "Ready is said again after a rest (\(said))")
+
+    // The summary in one breath.
+    func swing(hips: Double) -> SwingMetrics {
+        var m = SwingMetrics(); m.impactTime = 1; m.tempoRatio = 3.2; m.hipDriftPct = hips; return m
+    }
+    let hipsSession = SessionSummary.make(swings: [24, 25, 3, 26, 23, 24].map { swing(hips: $0) })
+    print("spoken summary: \(hipsSession.spoken)")
+    check(hipsSession.spoken.hasPrefix("Session over. 6 swings. ") && hipsSession.spoken.contains("5 of 6"), "the spoken summary gives the count and the headline")
+    check(SessionSummary.make(swings: [swing(hips: 2)]).spoken == "Session over. 1 swing.", "one swing has nothing to sum up")
+    check(SessionSummary.make(swings: []).spoken == "Session over. 0 swings.", "an empty session says so")
+    check(!hipsSession.spoken.lowercased().contains(" left ") && !hipsSession.spoken.lowercased().contains(" right "), "the spoken summary names no side")
+
+    // Old videos: only when chosen, never one the golfer annotated.
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func due(_ daysOld: Double, keep: Int, video: Bool = true, notes: Bool = false, drawings: Bool = false) -> Bool {
+        VideoKeeping.isDue(recorded: now.addingTimeInterval(-daysOld * 86_400), now: now, keepDays: keep, hasVideo: video, hasNotes: notes, hasDrawings: drawings)
+    }
+    check(!due(400, keep: 0), "kept for ever unless a period is chosen")
+    check(due(31, keep: 30) && !due(29, keep: 30) && !due(31, keep: 90) && due(91, keep: 90), "a video is due once it is older than the period")
+    check(!due(400, keep: 30, notes: true) && !due(400, keep: 30, drawings: true) && !due(400, keep: 30, video: false), "notes, drawings or no video: left alone")
+    check(VideoKeeping.choices.first == 0 && VideoKeeping.title(days: 0) == "For ever", "the first choice keeps everything")
+    check(Clubs.all == WatchClubs.all && Clubs.all.contains("7 Iron"), "the watch offers the same clubs as the phone")
+    check(Clubs.spoken("PW") == "Pitching wedge" && Clubs.spoken("7 Iron") == "7 Iron"
+          && Clubs.all.allSatisfy { !Clubs.spoken($0).isEmpty && Clubs.spoken($0).count > 2 },
+          "a club changed from the wrist is said by name, not as letters")
+    print("resting, summary, video keeping and club list checks done")
 }
 
 print("\n== Drawing body lines into a stored video frame ==")

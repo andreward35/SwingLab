@@ -30,6 +30,24 @@ enum Housekeeping {
         if removed > 0 { Diagnostics.note("Start-up: removed \(removed) left-over temporary files") }
         Task { await SoundRemover.retryWaiting() }
     }
+
+    private static var removedOld = false
+
+    /// For golfers who chose not to keep swing videos for ever (Settings, "Keep swing videos"):
+    /// drops the video of swings older than that, once each time the app opens. The swings and
+    /// everything measured stay. Does nothing unless that choice was made.
+    static func removeOldVideos(_ context: ModelContext) {
+        guard !removedOld else { return }
+        removedOld = true
+        let keepDays = UserDefaults.standard.integer(forKey: "keepVideoDays")
+        guard keepDays > 0 else { return }
+        let swings = (try? context.fetch(FetchDescriptor<Swing>())) ?? []
+        let removed = VideoStore.removeOld(from: swings, keepDays: keepDays)
+        if removed > 0 {
+            try? context.save()
+            Diagnostics.note("Start-up: removed the video of \(removed) swings older than \(keepDays) days")
+        }
+    }
 }
 
 struct RootView: View {
@@ -68,6 +86,7 @@ struct RootView: View {
             if UserDefaults.standard.bool(forKey: "demoSwings") {
                 DemoData.seedIfEmpty(context)
             }
+            Housekeeping.removeOldVideos(context)
         }
     }
 }

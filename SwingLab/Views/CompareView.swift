@@ -4,7 +4,9 @@ import SwiftData
 /// Two swings side by side or ghosted on top of each other,
 /// lined up by swing position rather than by clock time.
 struct CompareView: View {
-    @Query(sort: \Swing.date, order: .reverse) private var swings: [Swing]
+    @Query(sort: \Swing.date, order: .reverse) private var allSwings: [Swing]
+    /// Comparing needs the pictures: swings whose video was removed to save space are left out.
+    private var swings: [Swing] { allSwings.filter { $0.hasVideo } }
 
     @State private var leftID: UUID?
     @State private var rightID: UUID?

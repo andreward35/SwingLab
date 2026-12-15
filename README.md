@@ -96,7 +96,8 @@ filter (arXiv 2012.09393).
   skips those.
 - **Apple Watch app (experimental).** Wear the watch on your lead wrist, tap Start on the
   watch and start range mode on the phone. The watch feels each swing, measures a wrist
-  tempo, and shows the phone's verdict with a tap on the wrist. It runs a golf workout to
+  tempo, and shows the phone's verdict with a tap on the wrist. The club can be changed and
+  the session ended from the watch, so the phone can stay where it is. It runs a golf workout to
   stay awake, so it asks for Health access. If you change the iPhone app's bundle identifier
   for signing, change the watch target's identifier and its "companion app" setting to match.
 
@@ -415,6 +416,30 @@ nobody can read from the mat. They are now spoken, sparingly (`SwingLab/Models/R
 
 The rules are tested without a camera. On a phone they have never run: how often the lines are
 actually heard, and whether "Ready" comes at the right moment, are things to learn at the range.
+
+## A range session that looks after itself
+
+Four more things so the phone can be left alone (rules in `SwingLab/Models/RangeMinder.swift`,
+tested without a camera; the wiring into the range screen, the watch and Settings has never run
+on a phone or a watch):
+
+- **It rests and ends by itself.** With nobody in the picture for three minutes the camera drops
+  to 60 pictures a second (a cooler phone, less battery) and the screen says "Resting". Whoever
+  steps back in gets the chosen speed back and hears "Ready" again. With nobody there for fifteen
+  minutes, or no swing for forty-five (a neighbour in the picture can keep it awake), the session
+  ends: the summary is kept on screen, nothing is said, and the phone is allowed to lock.
+- **Club changes from the wrist.** The watch shows the club and a list to change it. The phone
+  takes only a club from its own list, files the next swings under it, and says it back
+  ("Pitching wedge"). Without a watch, the club is changed on the phone as before.
+- **A spoken summary.** "End" on the watch ends the phone's session too, and the phone says the
+  summary in one sentence ("Session over. 24 swings. Hips moved toward the ball in 14 of 24
+  swings."). The same is said when headphones are connected. The watch shows the headline, and
+  stops with the phone however the session ended.
+- **Storage.** Range mode says once when the phone has under 2 GB free. Settings has "Keep swing
+  videos": for ever (the default), 3 months or 1 month. With a period chosen, swings older than
+  that lose their video the next time the app opens; their measurements, trends and body lines
+  are kept, and so is the video of any swing with notes or drawings. A swing without its video
+  says so, and is left out of Compare.
 
 ## A dress rehearsal for the owner's own videos
 

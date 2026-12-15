@@ -13,6 +13,7 @@ struct SwingLabWatchApp: App {
 
 struct WatchHomeView: View {
     let session: WatchSession
+    @State private var pickingClub = false
 
     private var tint: Color {
         switch session.severity {
@@ -49,23 +50,49 @@ struct WatchHomeView: View {
                         .foregroundStyle(.orange)
                         .multilineTextAlignment(.center)
                 }
-                Button("End", role: .destructive) { session.stop() }
-                    .padding(.top, 4)
+                HStack(spacing: 6) {
+                    // Change club from the wrist: the phone files the next swings under it.
+                    Button(session.club ?? "Club") { pickingClub = true }
+                    Button("End", role: .destructive) { session.endEverything() }
+                }
+                .padding(.top, 4)
             }
             .padding(.horizontal, 6)
+            .sheet(isPresented: $pickingClub) {
+                List(WatchClubs.all, id: \.self) { club in
+                    Button {
+                        session.choose(club)
+                        pickingClub = false
+                    } label: {
+                        HStack {
+                            Text(club)
+                            Spacer()
+                            if club == session.club { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            }
         } else {
             VStack(spacing: 10) {
                 Text("SwingLab").font(.headline)
+                if let last = session.lastSession {
+                    Text("Session over. \(last)")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.7)
+                }
                 Button {
                     session.start()
                 } label: {
                     Text("Start").font(.title3.bold()).frame(maxWidth: .infinity)
                 }
                 .tint(.green)
-                Text("Start range mode on your iPhone too. Wear the watch on your lead wrist.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                if session.lastSession == nil {
+                    Text("Start range mode on your iPhone too. Wear the watch on your lead wrist.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
             }
             .padding(.horizontal, 6)
         }

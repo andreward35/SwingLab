@@ -61,7 +61,10 @@ tracer, 3D pose on real footage, voice and headphone coaching, microphone impact
 removal from clips, file encryption and backup exclusion (a simulator enforces neither), the
 "Your swings are locked" screen, the watch link, the live network date check, range mode's
 recovery after a call or app switch, its setup guides (framing marks, phone-lean check), the
-spoken setup lines and the slow-down of a hot phone, and the export of a clip with body lines. The `invite.yml` job has only ever run as far as reporting
+spoken setup lines and the slow-down of a hot phone, resting and ending by itself, the watch's
+club list and "End", the spoken summary, the nearly-full warning, the removal of old videos
+(chosen in Settings) and the screens for a swing without its video, and the export of a clip
+with body lines. The `invite.yml` job has only ever run as far as reporting
 that its secret is missing. Signing and uploading to TestFlight have never run (no Apple
 Developer account yet); only the unsigned device build has.
 
@@ -106,6 +109,14 @@ never been run on mirrored video.
 - Range mode must not need checking on: what its screen says about the setup is spoken
   (`SwingLab/Models/RangeMinder.swift`: "Ready" once, a problem only after it has lasted, at most
   twice each, never to a golfer walking about), and a hot phone is slowed to 60 fps by itself.
+  A session rests after three minutes with nobody in the picture and ends by itself after
+  fifteen (`SessionRest`); "End" and the club can be worked from the watch; the summary is
+  spoken when ended from the wrist or with headphones in, never to an empty bay.
+- Swing videos are kept for ever unless the owner picks a period in Settings ("Keep swing
+  videos"). Removing video is the only thing the app deletes by itself: it must stay off by
+  default, keep everything measured, and spare swings with notes or drawings (`VideoKeeping`).
+  A swing whose video was removed has an empty `videoFileName`; `VideoStore.delete` refuses an
+  empty name because that would be the whole Videos folder.
 - Privacy is paramount: everything stays on the phone. The only network request allowed is the
   date check to apple.com in `SwingLab/App/AccessStore.swift`; the build fails on any other.
 - Swings (video, measurements, body tracking) are kept out of iCloud and computer backups and

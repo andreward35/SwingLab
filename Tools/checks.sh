@@ -25,8 +25,8 @@ MEASURE="SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Model
 PURE="$MEASURE
   SwingLab/Analysis/SyntheticSwing.swift SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift
   SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift SwingLab/Models/SetupGuide.swift
-  SwingLab/Models/OverlayGeometry.swift SwingLab/Models/RangeMinder.swift
-  SwingLabWatch/WristSwingDetector.swift"
+  SwingLab/Models/OverlayGeometry.swift SwingLab/Models/RangeMinder.swift SwingLab/Models/Clubs.swift
+  SwingLabWatch/WristSwingDetector.swift SwingLabWatch/WatchClubs.swift"
 
 evaluate_tool() {
   $SWIFTC -O -o "$1" $MEASURE Tools/baseline/evaluate/main.swift

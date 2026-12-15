@@ -27,7 +27,11 @@ final class Swing {
         self.isLeftHanded = isLeftHanded
     }
 
-    var videoURL: URL { VideoStore.url(for: videoFileName) }
+    /// False once the video has been removed to save space ("Keep swing videos" in Settings).
+    /// Everything measured from it is kept.
+    var hasVideo: Bool { !videoFileName.isEmpty }
+    /// A swing whose video was removed points at a file that isn't there, never at the folder.
+    var videoURL: URL { VideoStore.url(for: hasVideo ? videoFileName : "removed.mov") }
     var isFaceOn: Bool { cameraAngle == "faceOn" }
 
     func decodeClubTrack() -> ClubTrack? {
@@ -71,8 +75,7 @@ final class Swing {
         "\(club) · \(date.formatted(date: .abbreviated, time: .shortened))"
     }
 
-    static let clubs = ["Driver", "3 Wood", "5 Wood", "Hybrid", "4 Iron", "5 Iron", "6 Iron",
-                        "7 Iron", "8 Iron", "9 Iron", "PW", "GW", "SW", "LW"]
+    static let clubs = Clubs.all
 }
 
 enum VideoStore {
@@ -114,7 +117,42 @@ enum VideoStore {
     }
 
     static func delete(_ fileName: String) {
+        // An empty name would be the folder itself, with every swing's video in it.
+        guard !fileName.isEmpty else { return }
         try? FileManager.default.removeItem(at: url(for: fileName))
+    }
+
+    /// How much room the saved videos take, in bytes.
+    static func bytesUsed() -> Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(Int64(0)) { total, file in
+            total + Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
+    /// Room left on the phone for new swings, in gigabytes. Nil when the phone doesn't say.
+    static func freeGB() -> Double? {
+        let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let bytes = values?.volumeAvailableCapacityForImportantUsage else { return nil }
+        return Double(bytes) / 1_000_000_000
+    }
+
+    /// Removes the video of old swings when the golfer has chosen not to keep them for ever
+    /// (`VideoKeeping`). The swing, its measurements and its body tracking stay. Returns how
+    /// many videos were removed.
+    @discardableResult
+    static func removeOld(from swings: [Swing], keepDays: Int, now: Date = Date()) -> Int {
+        guard keepDays > 0 else { return 0 }
+        var removed = 0
+        for swing in swings where VideoKeeping.isDue(recorded: swing.date, now: now, keepDays: keepDays,
+                                                     hasVideo: swing.hasVideo,
+                                                     hasNotes: !swing.notes.isEmpty,
+                                                     hasDrawings: !swing.drawings.isEmpty) {
+            delete(swing.videoFileName)
+            swing.videoFileName = ""
+            removed += 1
+        }
+        return removed
     }
 
     /// Empties the app's temporary folder: copies made to share (a clip with body lines, a

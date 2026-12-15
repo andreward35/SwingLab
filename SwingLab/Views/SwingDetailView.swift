@@ -64,6 +64,17 @@ struct SwingDetailView: View {
                             }
                         }
                     TransportBar(controller: controller, metrics: metrics)
+                } else if !swing.hasVideo {
+                    // "Keep swing videos" in Settings removed it; everything measured is still here.
+                    VStack(spacing: 6) {
+                        Image(systemName: "film").font(.title2)
+                        Text("Video removed to save space").font(.subheadline.bold())
+                        Text("Everything measured from it is kept.").font(.caption)
+                    }
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: geo.size.height * 0.18)
+                    .background(Theme.surface)
                 } else {
                     Color.black.frame(height: geo.size.height * 0.46)
                 }
@@ -82,7 +93,7 @@ struct SwingDetailView: View {
                         } else {
                             unmeasuredCard
                         }
-                        overlayControls
+                        if swing.hasVideo { overlayControls }
                         details
                     }
                     .padding(16)
@@ -100,7 +111,7 @@ struct SwingDetailView: View {
                     Button { recorder.stop() } label: {
                         Label("Stop", systemImage: "stop.circle.fill").foregroundStyle(Theme.fault)
                     }
-                } else {
+                } else if swing.hasVideo {
                     Menu {
                         Button { show3D = true } label: {
                             Label("3D body view", systemImage: "rotate.3d")
@@ -175,7 +186,7 @@ struct SwingDetailView: View {
         .task {
             guard !loaded else { return }
             loaded = true
-            controller = PlayerController(url: swing.videoURL)
+            if swing.hasVideo { controller = PlayerController(url: swing.videoURL) }
             drawings = swing.drawings
             club = swing.decodeClubTrack()
             ball = swing.decodeBallTrack()

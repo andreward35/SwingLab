@@ -746,6 +746,13 @@ struct RangeModeView: View {
     /// Says the setup checks aloud and looks after a hot or flat phone (see RangeMinder.swift).
     @State private var minder = RangeMinder()
     @State private var care = PhoneCare()
+    /// Rests and ends the session by itself when the golfer has walked off (see RangeMinder.swift).
+    @State private var rest = SessionRest()
+    /// The speed to go back to when the golfer returns from a rest. Nil while not resting.
+    @State private var fpsBeforeRest: Int?
+    @State private var heatLimited = false
+    @State private var screenHeld = false
+    @State private var lastSpaceCheck = 0.0
 
     private var voice: VoiceMode { VoiceMode(rawValue: voiceRaw) ?? .whenOff }
 
@@ -788,6 +795,8 @@ struct RangeModeView: View {
         .environment(\.colorScheme, .dark)
         .onAppear {
             ScreenAwake.hold()
+            screenHeld = true
+            PhoneWatchLink.shared.sendClub(club)
             baseline = PersonalBaseline.make(from: history.prefix(PersonalBaseline.window).compactMap { $0.metrics })
             session.onClip = { url in enqueue(url) }
             session.start(targetFPS: fps)
@@ -815,13 +824,25 @@ struct RangeModeView: View {
         .onChange(of: session.errorMessage) { _, message in
             if message != nil, voice != .never { speaker.say("Something is wrong with the camera. Check the phone.") }
         }
+        // From the Apple Watch: a club change is said back, so it is known to have taken
+        // without a look at the phone, and "End" on the wrist ends the session here too.
+        .onChange(of: PhoneWatchLink.shared.clubChanges) { _, _ in
+            let chosen = UserDefaults.standard.string(forKey: "defaultClub") ?? club
+            if voice != .never, !showSummary { speaker.say(Clubs.spoken(chosen)) }
+        }
+        .onChange(of: PhoneWatchLink.shared.endRequests) { _, _ in
+            endSession(fromWatch: true)
+        }
+        .onChange(of: club) { _, new in
+            PhoneWatchLink.shared.sendClub(new)
+        }
         .sheet(isPresented: $showSummary, onDismiss: { dismiss() }) {
             SessionSummarySheet(summary: SessionSummary.make(swings: sessionMetrics, baseline: baseline)) {
                 showSummary = false
             }
         }
         .onDisappear {
-            ScreenAwake.release()
+            letScreenSleep()
             UIDevice.current.isBatteryMonitoringEnabled = false
             session.stop()
             replay?.teardown()
@@ -906,6 +927,38 @@ struct RangeModeView: View {
     /// setup is spoken, and a phone getting hot is slowed down before it takes the camera away.
     private func mind() {
         guard !showSummary else { return }
+        // The wall clock, not time since the phone started: Apple asks apps to declare a reason
+        // for reading that one, and a clock change mid-session does no harm here.
+        let now = Date().timeIntervalSinceReferenceDate
+        // Nobody about: rest (a cooler phone, less battery), carry on when they are back, and
+        // after a long absence end the session and keep its summary.
+        switch rest.step(someoneInView: session.liveFrame != nil, swinging: processing, t: now) {
+        case .rest?:
+            Diagnostics.note("Range: resting, nobody in the picture for \(Int(SessionRest.restAfter / 60)) minutes")
+            let current = session.activeFPS > 0 ? session.activeFPS : fps
+            if current > PhoneCare.coolFPS {
+                fpsBeforeRest = current
+                session.changeFPS(PhoneCare.coolFPS)
+            }
+            session.notice = Self.restingText
+        case .wake?:
+            Diagnostics.note("Range: back from a rest")
+            if let back = fpsBeforeRest, !heatLimited { session.changeFPS(back) }
+            fpsBeforeRest = nil
+            if session.notice == Self.restingText { session.notice = nil }
+            minder.rested()
+        case .end?:
+            Diagnostics.note("Range: ended by itself after \(count) swings")
+            endSession(byItself: true)
+            return
+        case nil:
+            break
+        }
+        var freeGB: Double?
+        if now - lastSpaceCheck > 30 {
+            lastSpaceCheck = now
+            freeGB = VideoStore.freeGB()
+        }
         let heat: PhoneCare.Heat
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: heat = .fine
@@ -917,12 +970,16 @@ struct RangeModeView: View {
         let device = UIDevice.current
         let level = Double(device.batteryLevel)     // below zero when the phone doesn't report it
         let charging = device.batteryState == .charging || device.batteryState == .full
+        // While resting the camera is already at normal speed; what matters to a hot phone is
+        // the speed it would go back to.
+        let active = session.activeFPS > 0 ? session.activeFPS : fps
         let advice = care.step(heat: heat, battery: level >= 0 ? level : nil, charging: charging,
-                               fps: session.activeFPS > 0 ? session.activeFPS : fps)
+                               fps: fpsBeforeRest ?? active, freeGB: freeGB)
         if let event = advice.event { Diagnostics.note("Range: phone \(event)") }
         if let slower = advice.fps {
             // For this session only: the golfer's own choice of speed is kept for next time.
-            session.changeFPS(slower)
+            heatLimited = true
+            if slower != active { session.changeFPS(slower) }
             let text = "Phone is hot: recording at \(slower) fps"
             session.notice = text
             Task {
@@ -943,9 +1000,7 @@ struct RangeModeView: View {
                                     leaning: SetupGuide.message(side: session.leanSide, back: session.leanBack) != nil,
                                     lightOK: session.lightOK, cameraLive: session.cameraLive && session.errorMessage == nil,
                                     busy: processing || speaker.isSpeaking)
-        // The wall clock, not time since the phone started: Apple asks apps to declare a reason
-        // for reading that one, and a clock change mid-session does no harm here.
-        if let line = minder.step(look, t: Date().timeIntervalSinceReferenceDate) {
+        if let line = minder.step(look, t: now) {
             Diagnostics.note("Range: setup said \(minder.lastSaid ?? "something")")
             speaker.say(line)
         }
@@ -982,13 +1037,35 @@ struct RangeModeView: View {
     }
 
     /// The summary waits until you close the session, so nothing interrupts you between shots.
-    private func endSession() {
+    private static let restingText = "Resting. Step back in to carry on."
+
+    /// The screen is kept on for the session. Let go exactly once, however the session ends.
+    private func letScreenSleep() {
+        guard screenHeld else { return }
+        screenHeld = false
+        ScreenAwake.release()
+    }
+
+    /// `byItself`: the session ended after a long absence, so nothing is said and the phone is
+    /// allowed to lock. `fromWatch`: "End" was pressed on the wrist, so the summary is spoken.
+    private func endSession(byItself: Bool = false, fromWatch: Bool = false) {
+        guard !showSummary else { return }
         glanceTask?.cancel()
+        let summary = SessionSummary.make(swings: sessionMetrics, baseline: baseline)
+        // The watch stops with the phone and shows how it went.
+        PhoneWatchLink.shared.sendEnded(headline: sessionMetrics.count >= 2 ? summary.headline : "", swings: count)
         if sessionMetrics.count >= 2 {
             session.stop()
             replay?.teardown()
             replay = nil
             showSummary = true
+            // Heard without walking to the phone: when ended from the wrist, or privately
+            // through headphones. Never to an empty bay.
+            headphones = Speaker.headphonesConnected
+            if !byItself, voice != .never, fromWatch || (headphones && headphoneCoach) {
+                speaker.say(summary.spoken)
+            }
+            if byItself { letScreenSleep() }
         } else {
             dismiss()
         }
