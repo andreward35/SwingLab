@@ -21,7 +21,7 @@ struct Finding: Codable, Identifiable, Sendable {
 /// Everything measured from one swing. Angles are degrees; "pct" values are % of torso length.
 struct SwingMetrics: Codable, Sendable {
     /// Bumped whenever the analysis changes, so older swings get re-measured when opened.
-    static let currentVersion = 8
+    static let currentVersion = 9
     var version: Int?
 
     var addressTime: Double?
