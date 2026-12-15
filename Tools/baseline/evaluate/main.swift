@@ -248,6 +248,10 @@ struct Row: Encodable {
     var bent: [String: [Double]]?   // a fault added on purpose: [its size, what the app read after, what it read before]
     var remarks: [String]           // scorecard lines that are not "good"
     var mirror: Mirror?             // the same clip as its mirror image: a left-handed copy
+    /// The swing drawn as one line (SwingTrace): points going back, coming down and through; whether
+    /// the hip line stands behind the backside (1 yes, 0 the wrong side, -1 none drawn); whether the
+    /// head box is round the nose; and the most the mirror image's line differs once flipped back.
+    var trace: [Double]?
     var metrics: SwingMetrics
 }
 
@@ -401,10 +405,40 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     let leftBent = bend(leftFrames, left, leftHanded: true)
     let mirror = Mirror(numbers: numbers(left), remarks: remarks(left), unset: numbers(leftUnset), unsetRemarks: remarks(leftUnset),
                         spotted: mirrorCrowd.map { swingsSpotted($0, aspect: dump.aspect) }, bent: leftBent.isEmpty ? nil : leftBent)
+    var drawn: [Double]?
+    if let trace = SwingTrace.make(track: track, metrics: metrics, faceOn: faceOn),
+       let frame = track.frame(nearest: metrics.addressTime ?? 0) {
+        var hipSide = -1.0
+        if let line = trace.hipLine, let l = frame.point(.leftHip), let r = frame.point(.rightHip),
+           let lw = frame.point(.leftWrist) ?? frame.point(.rightWrist) {
+            let hipX = Double(l.x + r.x) / 2
+            let handX = Double(frame.point(.rightWrist).map { ($0.x + lw.x) / 2 } ?? lw.x)
+            // Down the line the hands hang on the ball's side of the hips, and the line belongs on the other.
+            hipSide = faceOn ? 1 : ((line.x1 - hipX) * (handX - hipX) < 0 ? 1 : 0)
+        }
+        var boxed = 0.0
+        if let box = trace.headBox, let nose = frame.point(.nose) ?? frame.point(.neck) {
+            boxed = box.contains(x: Double(nose.x), y: Double(nose.y)) ? 1 : 0
+        }
+        var apart = 1.0
+        if let other = SwingTrace.make(track: leftTrack, metrics: left, faceOn: faceOn) {
+            let mine = trace.back + trace.down + trace.through
+            let theirs = other.back + other.down + other.through
+            if mine.count == theirs.count {
+                apart = 0
+                for i in mine.indices {
+                    apart = max(apart, abs(mine[i].x - (1 - theirs[i].x)), abs(mine[i].y - theirs[i].y))
+                }
+                if let a = trace.hipLine, let b = other.hipLine { apart = max(apart, abs(a.x1 - (1 - b.x1))) }
+                if (trace.hipLine == nil) != (other.hipLine == nil) { apart = 1 }
+            }
+        }
+        drawn = [Double(trace.back.count), Double(trace.down.count), Double(trace.through.count), hipSide, boxed, apart]
+    }
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex, player: label.player,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
                   labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, spotted: spotted, spottedSlower: spottedSlower, spottedSparse: spottedSparse,
-                  bent: bent.isEmpty ? nil : bent, remarks: remarks(metrics), mirror: mirror, metrics: metrics)
+                  bent: bent.isEmpty ? nil : bent, remarks: remarks(metrics), mirror: mirror, trace: drawn, metrics: metrics)
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
         out += text + "\n"
     }

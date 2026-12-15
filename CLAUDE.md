@@ -68,8 +68,9 @@ removal from clips, file encryption and backup exclusion (a simulator enforces n
 recovery after a call or app switch, its setup guides (framing marks, phone-lean check), the
 spoken setup lines and the slow-down of a hot phone, resting and ending by itself, the watch's
 club list and "End", the spoken summary, the nearly-full warning, the removal of old videos
-(chosen in Settings) and the screens for a swing without its video, and the export of a clip
-with body lines. The `invite.yml` job has only ever run as far as reporting
+(chosen in Settings) and the screens for a swing without its video, the export of a clip
+with body lines, and the swing line and its marks over real video (where the backside line
+sits is an estimate, `SwingTrace.backsideBehindHips`) and the swing trace picture. The `invite.yml` job has only ever run as far as reporting
 that its secret is missing. Signing and uploading to TestFlight have never run (no Apple
 Developer account yet); only the unsigned device build has.
 
@@ -101,6 +102,11 @@ never been run on mirrored video.
 - The owner is left-handed. Wording must never name a side (say trail, lead, toward the target),
   and the real-swing check measures every reference clip again as its mirror image (a
   left-handed copy) and fails if it is measured or remarked on differently.
+- The owner likes the "trace" look (a glowing swing line, dotted marks at address). The swing
+  screen shows the line and marks by default and the skeleton one tap away
+  (`SwingLab/Models/SwingTrace.swift`, `SwingLab/Views/TraceDrawing.swift`). The line is shown,
+  never graded. It follows the hands unless the club was tracked well; the automatic plane
+  line waits until the ball can be found reliably on the owner's own videos.
 - Home screen leads with "Start a range session". Results are a short scorecard that expands.
   Options that rarely change live in the Settings sheet (gear on the home screen).
 - Sessions must be as non-disruptive as possible: quiet one-line results, voice only when

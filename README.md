@@ -512,6 +512,35 @@ face-on, and 2% and 1% are given a "fault". Every build fails if those shares cl
 This makes the wording more honest. It does not show the advice works: that needs the owner's
 own swings, a coach's eye, and whether the ball improves.
 
+## The swing drawn as one line
+
+The swing screen draws the swing as one glowing line over the video: blue going back, lime
+coming down, white through the ball and fading to the finish. While a clip plays the line
+grows with it over a faint copy of the whole; paused at the start, all of it shows. Three
+marks are frozen where the golfer stood at address, as fine white dots: a box at the head, a
+line behind the backside (outside the trail hip when filmed face-on) and the line of the
+spine. They are the pictures of what the app measures: head lifting, hips toward the ball,
+sway and posture. "Swing trace picture" in the ••• menu makes one still of the golfer at
+address with the whole line on it, to keep or share.
+
+The line follows the hands (the middle of the two wrists, smoothed). It follows the club head
+only when the experimental club tracking found the club in seven pictures of ten from address
+to impact with no long hole; the legend on the video says which. The hands are only a rough
+guide to the club: the same shape, smaller. The line is not graded. It is there to look at
+and to compare with your own swings.
+
+All of it is worked out in `SwingLab/Models/SwingTrace.swift` and drawn by
+`SwingLab/Views/TraceDrawing.swift`. On the reference swings every one of the 1,040 swings
+found gets a line with all three parts; down the line the hip line is behind the backside in
+582 of 585; the head box is round the head in 1,038; and every clip's mirror image (a
+left-hander) gets exactly the mirror image of the line and marks. Every build checks those.
+
+Not shown by that: the line over real video. The backside line is placed from body
+proportions (0.22 of the torso behind the hip joints) and has never been looked at on a real
+golfer; the simulator has no video, so its screenshots show the line on a black stage. The
+plane line from the ball through the elbow is not drawn, because the app cannot yet be
+trusted to find the ball.
+
 ## What a session sounds like, written out
 
 `Docs/session-script.md` is every line range mode would show and say over six practice

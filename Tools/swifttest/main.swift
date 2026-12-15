@@ -1331,5 +1331,167 @@ do {
     }
 }
 
+print("== The swing drawn as one line (SwingTrace) ==")
+// Small steps with the types written out: long mixed expressions take the compiler minutes.
+struct TracedSwing {
+    var track: PoseTrack
+    var metrics: SwingMetrics
+    var trace: SwingTrace?
+}
+func tracedSwing(_ configure: (inout SyntheticSwing) -> Void) -> TracedSwing {
+    var g = SyntheticSwing()
+    configure(&g)
+    let track: PoseTrack = g.make().track
+    let m: SwingMetrics = SwingAnalyzer(track: track, leftHanded: g.mirrored, faceOn: g.faceOn).analyze()
+    return TracedSwing(track: track, metrics: m, trace: SwingTrace.make(track: track, metrics: m, faceOn: g.faceOn))
+}
+func handsOf(_ f: PoseFrame) -> SwingTrace.Point? {
+    guard let l = f.point(.leftWrist), let r = f.point(.rightWrist) else { return nil }
+    return SwingTrace.Point(t: f.t, x: Double(l.x + r.x) / 2, y: Double(l.y + r.y) / 2)
+}
+func hipMiddleX(_ f: PoseFrame) -> Double? {
+    guard let l = f.point(.leftHip), let r = f.point(.rightHip) else { return nil }
+    return Double(l.x + r.x) / 2
+}
+func lineLength(_ points: [SwingTrace.Point]) -> Double {
+    var total = 0.0
+    for i in points.indices.dropFirst() {
+        let dx: Double = points[i].x - points[i - 1].x
+        let dy: Double = points[i].y - points[i - 1].y
+        total += (dx * dx + dy * dy).squareRoot()
+    }
+    return total
+}
+func near(_ a: Double?, _ b: Double?, _ within: Double) -> Bool {
+    guard let a, let b else { return false }
+    return abs(a - b) < within
+}
+do {
+    let plain = tracedSwing { _ in }
+    let address: Double = plain.metrics.addressTime ?? 0
+    let top: Double = plain.metrics.topTime ?? 0
+    let impact: Double = plain.metrics.impactTime ?? 0
+    let addressFrame: PoseFrame? = plain.track.frame(nearest: address)
+    if let trace = plain.trace, let frame = addressFrame, let start = handsOf(frame), let hipX = hipMiddleX(frame) {
+        print("down the line: \(trace.back.count) points back, \(trace.down.count) down, \(trace.through.count) through, drawn from the \(trace.source.name.lowercased())")
+        check(trace.source == .hands, "with no club tracked the line is the hands")
+        check(trace.back.count > 10 && trace.down.count > 5 && trace.through.count > 5, "all three parts of the swing are drawn")
+        check(near(trace.back.first?.x, start.x, 0.01) && near(trace.back.first?.y, start.y, 0.01), "the line starts at the hands at address")
+        check(trace.back.last == trace.down.first && trace.down.last == trace.through.first, "the three parts join without a gap")
+        var times: [Double] = trace.back.map { $0.t }
+        times += trace.down.dropFirst().map { $0.t }
+        times += trace.through.dropFirst().map { $0.t }
+        var forward = true
+        for i in times.indices.dropFirst() where times[i] <= times[i - 1] { forward = false }
+        check(forward, "the line runs forward in time")
+        check(near(trace.back.last?.t, top, 0.02) && near(trace.down.last?.t, impact, 0.02), "back ends at the top and down ends at impact")
+        // The hands go up going back: the top of the line is well above its start.
+        let topY: Double = trace.back.last?.y ?? 1
+        check(topY < start.y - 0.1, "the backswing part climbs")
+        // Playing: nothing before address, part of the backswing halfway up, everything at the end.
+        let half: Double = address + (top - address) / 2
+        check(trace.points(.back, upTo: address).isEmpty && trace.points(.down, upTo: half).isEmpty, "nothing is drawn before it has happened")
+        let partial: [SwingTrace.Point] = trace.points(.back, upTo: half)
+        check(partial.count > 2 && partial.count < trace.back.count && near(partial.last?.t, half, 1e-9), "a playing clip draws the line up to now, ending exactly there")
+        let after: Double = (trace.end ?? 0) + 1
+        check(trace.points(.through, upTo: after) == trace.through, "once the swing is over the whole line is drawn")
+
+        // The marks at address.
+        if let nose = frame.point(.nose), let box = trace.headBox, let line = trace.hipLine, let spine = trace.spineLine, let hip = frame.point(.leftHip) {
+            check(box.contains(x: Double(nose.x), y: Double(nose.y)), "the head box is round the head")
+            check(near(box.width * plain.track.aspect, box.height, 1e-9), "the head box is square on the screen")
+            let behind: Double = (line.x1 - hipX) * (start.x - hipX)
+            check(line.x1 == line.x2 && behind < 0, "down the line the hip line stands behind the backside, away from the ball")
+            check(abs(line.x1 - hipX) < 0.12, "the hip line is close behind the hips, not across the picture")
+            check(line.y1 < Double(hip.y) && line.y2 > Double(hip.y), "the hip line runs past the hips above and below")
+            check(near(spine.x1, hipX, 1e-9) && spine.y2 < spine.y1, "the spine line runs up from the hips")
+        } else {
+            check(false, "the marks at address should all be there down the line")
+        }
+    } else {
+        check(false, "a plain swing should give a trace")
+    }
+
+    // A left-hander is the mirror image: the line and the marks mirror with them.
+    let lefty = tracedSwing { $0.mirrored = true }
+    if let a = plain.trace, let b = lefty.trace, a.back.count == b.back.count, let la = a.hipLine, let lb = b.hipLine, let ba = a.headBox, let bb = b.headBox {
+        let mine: [SwingTrace.Point] = a.back + a.down + a.through
+        let theirs: [SwingTrace.Point] = b.back + b.down + b.through
+        var worst = 0.0
+        for i in 0..<min(mine.count, theirs.count) {
+            worst = max(worst, abs(mine[i].x - (1 - theirs[i].x)))
+            worst = max(worst, abs(mine[i].y - theirs[i].y))
+        }
+        print("left-hander: line differs from the mirror image by at most \(fmt(worst * 100, 2))% of the picture")
+        check(mine.count == theirs.count && worst < 0.01, "a left-hander's line is the mirror image of a right-hander's")
+        check(near(la.x1, 1 - lb.x1, 0.01) && near(ba.x, 1 - bb.x - bb.width, 0.01), "a left-hander's marks are the mirror image too")
+    } else {
+        check(false, "a left-handed swing should give the same trace, mirrored")
+    }
+
+    // Tracker jitter is smoothed out of the line, and the ends stay put.
+    let jittery = tracedSwing { $0.noise = 0.008 }
+    let clean = tracedSwing { $0.noise = 0 }
+    if let j = jittery.trace, let c = clean.trace, let from = jittery.metrics.addressTime, let to = jittery.metrics.topTime {
+        let raw: [SwingTrace.Point] = jittery.track.frames.filter { $0.t >= from && $0.t <= to }.compactMap(handsOf)
+        let smooth: Double = lineLength(j.back), tracked: Double = lineLength(raw), ideal: Double = lineLength(c.back)
+        print("jitter: backswing line \(fmt(smooth, 3)) long smoothed, \(fmt(tracked, 3)) as tracked, \(fmt(ideal, 3)) with no jitter")
+        check(smooth < tracked && smooth < 1.25 * ideal, "smoothing takes most of the jitter out of the line")
+    } else {
+        check(false, "a jittery swing should still give a trace")
+    }
+    let three: [SwingTrace.Point] = [SwingTrace.Point(t: 0, x: 0, y: 0), SwingTrace.Point(t: 0.02, x: 1, y: 1), SwingTrace.Point(t: 0.04, x: 0, y: 0)]
+    let eased: [SwingTrace.Point] = SwingTrace.smoothed(three)
+    check(eased[0] == three[0] && eased[2] == three[2] && eased[1].x < 1 && eased[1].x > 0, "smoothing eases a spike and leaves the ends alone")
+
+    // Face-on: the line stands outside the trail hip, the side the hands swing back to.
+    let front = tracedSwing { $0.faceOn = true }
+    let frontAddress: Double = front.metrics.addressTime ?? 0
+    let frontTop: Double = front.metrics.topTime ?? 0
+    if let trace = front.trace, let frame = front.track.frame(nearest: frontAddress), let lh = frame.point(.leftHip), let rh = frame.point(.rightHip),
+       let start = handsOf(frame), let line = trace.hipLine {
+        var swung = 0.0
+        for f in front.track.frames where f.t >= frontAddress && f.t <= frontTop {
+            guard let h = handsOf(f) else { continue }
+            if abs(h.x - start.x) > abs(swung) { swung = h.x - start.x }
+        }
+        let outer: Double = swung < 0 ? Double(min(lh.x, rh.x)) : Double(max(lh.x, rh.x))
+        let outside: Double = (line.x1 - outer) * swung
+        check(outside > 0 && abs(line.x1 - outer) < 0.1, "face-on the hip line stands just outside the trail hip")
+        check(trace.headBox != nil, "face-on has a head box too")
+    } else {
+        check(false, "a face-on swing should give a trace with a hip line")
+    }
+
+    // The club head is drawn only when the club was followed well on this swing.
+    func clubTrack(seen: (Int) -> Bool) -> ClubTrack {
+        var frames: [ClubFrame] = []
+        for (i, f) in plain.track.frames.enumerated() {
+            guard let h = handsOf(f) else { continue }
+            frames.append(ClubFrame(t: f.t, hx: h.x, hy: h.y, angle: 90, length: 0.2, conf: seen(i) ? 0.8 : 0.05))
+        }
+        return ClubTrack(aspect: plain.track.aspect, frames: frames)
+    }
+    let holeFrom: Double = address + (impact - address) * 0.4
+    let holeTo: Double = address + (impact - address) * 0.75
+    let first: Int = plain.track.frames.firstIndex { $0.t >= holeFrom } ?? 0
+    let last: Int = plain.track.frames.firstIndex { $0.t >= holeTo } ?? 0
+    let good = SwingTrace.make(track: plain.track, metrics: plain.metrics, faceOn: false, club: clubTrack { $0 % 10 != 0 })
+    let patchy = SwingTrace.make(track: plain.track, metrics: plain.metrics, faceOn: false, club: clubTrack { $0 % 2 == 0 })
+    let holed = SwingTrace.make(track: plain.track, metrics: plain.metrics, faceOn: false, club: clubTrack { $0 < first || $0 > last })
+    check(good?.source == .clubHead, "a club followed in nine pictures of ten is drawn at its head")
+    // The made-up shaft hangs 0.2 of the picture straight down from the hands.
+    let headY: Double = good?.back.first?.y ?? 0
+    let handY: Double = plain.trace?.back.first?.y ?? 0
+    check(abs(headY - handY - 0.2) < 0.02, "the club-head line is where the club head is")
+    check(patchy?.source == .hands, "a club found in only half the pictures falls back to the hands")
+    check(holed?.source == .hands, "a club lost for a third of the swing falls back to the hands")
+    check(good?.hipLine == plain.trace?.hipLine && good?.headBox == plain.trace?.headBox, "the marks are the same whichever line is drawn")
+
+    // No swing found, no line.
+    check(SwingTrace.make(track: plain.track, metrics: SwingMetrics(), faceOn: false) == nil, "no swing found gives no trace")
+    check(SwingTrace.Source.hands.name == "Hands" && SwingTrace.Source.clubHead.name == "Club head", "the line says what it follows")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

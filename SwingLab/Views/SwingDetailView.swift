@@ -10,12 +10,16 @@ struct SwingDetailView: View {
     @State private var ball: BallTrack?
     @State private var drawings: [Drawing] = []
     @State private var loaded = false
-    @State private var showSkeleton = true
-    @State private var showReference = true
-    @State private var showHandPath = true
-    @State private var showClub = true
+    // What is drawn on the video is remembered from swing to swing. The swing line and the marks
+    // at address are on to start with; the skeleton is one tap away.
+    @AppStorage("overlaySkeleton") private var showSkeleton = false
+    @AppStorage("overlayGuides") private var showReference = true
+    @AppStorage("overlayTrace") private var showTrace = true
+    @AppStorage("overlayClub") private var showClub = true
     @State private var tool: DrawTool = .none
     @State private var showSequence = false
+    // Launch argument used by the automated screenshot run: -showTracePicture YES.
+    @State private var showTracePicture = UserDefaults.standard.bool(forKey: "showTracePicture")
     @State private var show3D = false
     @State private var recorder = LessonRecorder()
     @State private var showLessonShare = false
@@ -47,7 +51,7 @@ struct SwingDetailView: View {
                     VideoStage(controller: controller, track: track, metrics: metrics,
                                leftHanded: metrics?.detectedLeftHanded ?? swing.isLeftHanded,
                                showSkeleton: showSkeleton, showReference: showReference,
-                               showHandPath: showHandPath,
+                               showTrace: showTrace,
                                club: club, ball: ball, showClub: showClub, faceOn: swing.isFaceOn,
                                drawings: $drawings, tool: tool)
                         .frame(height: geo.size.height * 0.46)
@@ -125,6 +129,9 @@ struct SwingDetailView: View {
                         }
                         .disabled(working != nil)
                         Divider()
+                        Button { showTracePicture = true } label: {
+                            Label("Swing trace picture", systemImage: "scribble.variable")
+                        }
                         Button { showSequence = true } label: {
                             Label("Swing sequence image", systemImage: "rectangle.split.3x1")
                         }
@@ -143,6 +150,9 @@ struct SwingDetailView: View {
         }
         .sheet(isPresented: $showSequence) {
             SequenceSheet(swing: swing)
+        }
+        .sheet(isPresented: $showTracePicture) {
+            TraceSheet(swing: swing)
         }
         .sheet(isPresented: $show3D) {
             Body3DSheet(swing: swing)
@@ -359,9 +369,9 @@ struct SwingDetailView: View {
             Text("On the video").eyebrow()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    Toggle("Trace", isOn: $showTrace)
+                    Toggle("Marks", isOn: $showReference)
                     Toggle("Skeleton", isOn: $showSkeleton)
-                    Toggle("Guides", isOn: $showReference)
-                    Toggle("Hand path", isOn: $showHandPath)
                     if club != nil { Toggle("Club", isOn: $showClub) }
                     if ball != nil {
                         Button("Clear ball trace") {

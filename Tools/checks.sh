@@ -24,7 +24,8 @@ MEASURE="SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift SwingLab/Model
   SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PersonPicker.swift
   SwingLab/Analysis/LiveFollower.swift SwingLab/Analysis/SwingSpotter.swift
   SwingLab/Models/Focus.swift SwingLab/Models/Miss.swift SwingLab/Models/Session.swift
-  SwingLab/Models/SessionScript.swift SwingLab/Models/SetupGuide.swift SwingLab/Models/RangeMinder.swift"
+  SwingLab/Models/SessionScript.swift SwingLab/Models/SetupGuide.swift SwingLab/Models/RangeMinder.swift
+  SwingLab/Models/SwingTrace.swift"
 # Everything pure, for the tests.
 PURE="$MEASURE
   SwingLab/Analysis/SyntheticSwing.swift SwingLab/Analysis/Kinematics.swift SwingLab/Analysis/ImpactSound.swift

@@ -212,6 +212,25 @@ if sessions:
     check(share(tempo) <= 8, "%.0f%% lead with tempo (limit 8%%)" % share(tempo))
     check(share(told) <= 25, "%.0f%% are told of a tendency and nothing worse (limit 25%%)" % share(told))
 
+# The swing drawn as one line on the swing screen (SwingTrace): every swing the app finds should
+# get a line with all three parts and the marks in the right place, and a left-hander (the
+# mirror image) should get the mirror image of it. Set from what these clips gave: a line for
+# every swing found, the hip line behind the backside in 582 of 585 down the line.
+found_swings = [r for r in rows if r["metrics"].get("tempoRatio")]
+if any(r.get("trace") for r in rows) and found_swings:
+    lines = [r["trace"] for r in found_swings if r.get("trace")]
+    whole = [t for t in lines if min(t[:3]) >= 2]
+    print("swing line: drawn for %d of %d swings found" % (len(whole), len(found_swings)))
+    check(len(whole) >= 0.99 * len(found_swings), "a line with all three parts for %d of %d swings found (needs 99%%)" % (len(whole), len(found_swings)))
+    behind = [r["trace"] for r in found_swings if r.get("trace") and r["view"] == "down-the-line"]
+    if behind:
+        right = sum(1 for t in behind if t[3] == 1)
+        check(right >= 0.98 * len(behind), "down the line the hip line is behind the backside in %d of %d (needs 98%%)" % (right, len(behind)))
+    boxed = sum(1 for t in lines if t[4] == 1)
+    check(boxed >= 0.98 * len(lines), "the head box is round the head in %d of %d (needs 98%%)" % (boxed, len(lines)))
+    same = sum(1 for t in lines if t[5] < 0.005)
+    check(same >= 0.99 * len(lines), "a left-hander's line is the mirror image in %d of %d (needs 99%%)" % (same, len(lines)))
+
 # How much range mode talks. The same sessions are replayed through SessionScript, which is
 # what range mode itself calls after every swing. These are good swings, so the quiet voice (the
 # default) must stay mostly silent, and no line may grow long. The limits sit a little above

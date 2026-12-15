@@ -15,7 +15,7 @@ enum DrawTool: String, CaseIterable, Identifiable {
     }
 }
 
-/// The video with the skeleton, address reference lines and your own drawings on top.
+/// The video with the swing line, the marks frozen at address, the skeleton and your own drawings on top.
 struct VideoStage: View {
     let controller: PlayerController
     var track: PoseTrack?
@@ -23,7 +23,7 @@ struct VideoStage: View {
     var leftHanded: Bool = false
     var showSkeleton: Bool = true
     var showReference: Bool = true
-    var showHandPath: Bool = false
+    var showTrace: Bool = false
     var club: ClubTrack? = nil
     var ball: BallTrack? = nil
     var showClub: Bool = false
@@ -33,11 +33,26 @@ struct VideoStage: View {
 
     @State private var pendingAngle: [CGPoint] = []
     @State private var dragLine: [CGPoint] = []
+    /// The swing line and marks, worked out once when the tracking, the club or the swing's moments change.
+    @State private var trace: SwingTrace?
+
+    /// Until the video's size is known (or when there is no video file at all), the tracking's
+    /// own shape keeps the lines in proportion.
+    private var pictureSize: CGSize {
+        let size = controller.videoSize
+        if size.width > 0, size.height > 0 { return size }
+        if let aspect = track?.aspect, aspect > 0 { return CGSize(width: aspect, height: 1) }
+        return size
+    }
+
+    private var traceKey: String {
+        "\(track?.frames.count ?? 0) \(club?.frames.count ?? 0) \(metrics?.addressTime ?? -1) \(metrics?.topTime ?? -1) \(metrics?.impactTime ?? -1) \(faceOn)"
+    }
 
     var body: some View {
         GeometryReader { geo in
             let bounds = CGRect(origin: .zero, size: geo.size)
-            let size = controller.videoSize
+            let size = pictureSize
             let rect = (size.width > 0 && size.height > 0 && geo.size.width > 0 && geo.size.height > 0)
                 ? AVMakeRect(aspectRatio: size, insideRect: bounds) : bounds
             let time = controller.currentTime
@@ -48,15 +63,17 @@ struct VideoStage: View {
                 PlayerLayerView(player: controller.player)
 
                 Canvas { context, _ in
-                    if showReference, let track, let metrics {
-                        OverlayRenderer.drawReference(&context, track: track, metrics: metrics, rect: rect)
+                    if showReference, let trace {
+                        OverlayRenderer.drawMarks(context, trace: trace, rect: rect)
                     }
                     OverlayRenderer.drawPlane(&context, drawings: drawings, track: track, metrics: metrics, rect: rect)
-                    if showHandPath, let track, let metrics {
-                        OverlayRenderer.drawHandPath(&context, track: track, metrics: metrics, upTo: time, rect: rect)
+                    if showTrace, let trace {
+                        OverlayRenderer.drawTrace(context, trace: trace, upTo: time, rect: rect)
                     }
                     if showClub, let club {
-                        OverlayRenderer.drawClub(&context, club: club, from: metrics?.addressTime, upTo: time, rect: rect)
+                        // When the swing line already follows the club head, only the shaft is added.
+                        OverlayRenderer.drawClub(&context, club: club, from: metrics?.addressTime, upTo: time, rect: rect,
+                                                 trail: !(showTrace && trace?.source == .clubHead))
                     }
                     if let ball {
                         OverlayRenderer.drawBall(&context, ball: ball, upTo: time, rect: rect)
@@ -90,6 +107,20 @@ struct VideoStage: View {
                         .padding(8)
                         .allowsHitTesting(false)
                 }
+
+                if showTrace, let trace {
+                    TraceLegend(source: trace.source)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .task(id: traceKey) {
+            if let track, let metrics {
+                trace = SwingTrace.make(track: track, metrics: metrics, faceOn: faceOn, club: club)
+            } else {
+                trace = nil
             }
         }
         .onChange(of: tool) { _, _ in
@@ -187,40 +218,6 @@ enum OverlayRenderer {
         }
     }
 
-    /// Dashed guides frozen at address: hip line, spine line and head circle.
-    static func drawReference(_ context: inout GraphicsContext, track: PoseTrack, metrics: SwingMetrics, rect: CGRect) {
-        guard let t = metrics.addressTime, let frame = track.frame(nearest: t) else { return }
-        let style = StrokeStyle(lineWidth: 1.5, dash: [6, 4])
-        let color = GraphicsContext.Shading.color(.yellow.opacity(0.9))
-
-        let s = mid(frame.point(.leftShoulder), frame.point(.rightShoulder)) ?? frame.point(.neck)
-        let h = mid(frame.point(.leftHip), frame.point(.rightHip)) ?? frame.point(.root)
-
-        if let h {
-            let v = map(h, rect)
-            var path = Path()
-            path.move(to: CGPoint(x: v.x, y: rect.minY))
-            path.addLine(to: CGPoint(x: v.x, y: rect.maxY))
-            context.stroke(path, with: color, style: style)
-        }
-        if let s, let h {
-            let vs = map(s, rect)
-            let vh = map(h, rect)
-            let ext = CGPoint(x: vs.x + (vs.x - vh.x) * 0.5, y: vs.y + (vs.y - vh.y) * 0.5)
-            var path = Path()
-            path.move(to: vh)
-            path.addLine(to: ext)
-            context.stroke(path, with: color, style: style)
-
-            if let head = frame.point(.nose) ?? frame.point(.neck) {
-                let vhd = map(head, rect)
-                let r = max(10, hypot(vs.x - vh.x, vs.y - vh.y) * 0.22)
-                context.stroke(Path(ellipseIn: CGRect(x: vhd.x - r, y: vhd.y - r, width: r * 2, height: r * 2)),
-                               with: color, style: style)
-            }
-        }
-    }
-
     /// A line extended right across the video.
     private static func strokeExtended(_ context: GraphicsContext, from a: CGPoint, through b: CGPoint,
                                        rect: CGRect, color: Color) {
@@ -251,46 +248,21 @@ enum OverlayRenderer {
         strokeExtended(context, from: clubhead, through: map(s, rect), rect: rect, color: .pink.opacity(0.6))
     }
 
-    /// The path of the hands from takeaway up to `time`: blue going back, orange coming down.
-    static func drawHandPath(_ context: inout GraphicsContext, track: PoseTrack, metrics: SwingMetrics,
-                             upTo time: Double, rect: CGRect) {
-        guard let start = metrics.addressTime else { return }
-        let top = metrics.topTime ?? .infinity
-        let end = min(time, metrics.impactTime ?? .infinity)
-        var back = Path()
-        var down = Path()
-        var backStarted = false
-        var downStarted = false
-        var last: CGPoint?
-        for frame in track.frames where frame.t >= start && frame.t <= end {
-            guard let h = mid(frame.point(.leftWrist), frame.point(.rightWrist)) else { continue }
-            let v = map(h, rect)
-            if frame.t <= top {
-                if backStarted { back.addLine(to: v) } else { back.move(to: v); backStarted = true }
-            } else {
-                if !downStarted { down.move(to: last ?? v); downStarted = true }
-                down.addLine(to: v)
-            }
-            last = v
-        }
-        let style = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-        context.stroke(back, with: .color(.blue), style: style)
-        context.stroke(down, with: .color(.orange), style: style)
-    }
-
     /// The tracked shaft at `time` (yellow) and the path the clubhead has taken so far (white).
     static func drawClub(_ context: inout GraphicsContext, club: ClubTrack, from start: Double?,
-                         upTo time: Double, rect: CGRect) {
-        var trail = Path()
-        var started = false
-        for f in club.frames where f.t >= (start ?? 0) && f.t <= time && f.conf >= 0.3 {
-            let v = map(club.tip(f), rect)
-            if started { trail.addLine(to: v) } else { trail.move(to: v); started = true }
-        }
+                         upTo time: Double, rect: CGRect, trail showTrail: Bool = true) {
         var clipped = context
         clipped.clip(to: Path(rect))
-        clipped.stroke(trail, with: .color(.white.opacity(0.8)),
-                       style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        if showTrail {
+            var trail = Path()
+            var started = false
+            for f in club.frames where f.t >= (start ?? 0) && f.t <= time && f.conf >= 0.3 {
+                let v = map(club.tip(f), rect)
+                if started { trail.addLine(to: v) } else { trail.move(to: v); started = true }
+            }
+            clipped.stroke(trail, with: .color(.white.opacity(0.8)),
+                           style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
 
         if let f = club.frame(nearest: time), abs(f.t - time) < 0.06, f.conf >= 0.2 {
             var shaft = Path()
