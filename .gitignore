@@ -5,3 +5,7 @@ xcuserdata/
 *.xcuserstate
 __pycache__/
 build.log
+
+# Working notes of research done in a session; the conclusions live in Docs/
+research_notes/
+reports/
