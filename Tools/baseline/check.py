@@ -248,6 +248,28 @@ if any(r.get("trace") for r in rows) and found_swings:
                 check(low <= middle <= high, "%s plane line %.0f degrees (expected %d to %d)" % (club, middle, low, high))
                 check(near <= out <= far, "%s ball %.2f torso lengths from the hands (expected %.2f to %.2f)" % (club, out, near, far))
 
+# Posture, down the line, is the line from hips to shoulders seen from behind the ball. Skilled
+# golfers bend toward the trail side and turn open by impact, and that must not be what earns a
+# "came up" remark. One camera shows side bend and turn together as the shoulders tilting, so:
+# the professionals whose shoulders tilt most by impact must not be remarked on more than the
+# rest, and the reading must not fall as the tilt grows. When set: remarked on in 13, 13 and 9
+# of each third of 195 (least tilt to most), and the two barely related (+0.11).
+tilted = [(abs(r["shoulders"][1]) - abs(r["shoulders"][0]), r["metrics"]["postureChange"]) for r in rows
+          if r["view"] == "down-the-line" and r.get("shoulders") and r["metrics"].get("postureChange") is not None]
+if len(tilted) >= 90:
+    tilted.sort()
+    third = len(tilted) // 3
+    limit = -11
+    least = sum(1 for _, p in tilted[:third] if p < limit)
+    most = sum(1 for _, p in tilted[-third:] if p < limit)
+    mt = sum(t for t, _ in tilted) / len(tilted)
+    mp = sum(p for _, p in tilted) / len(tilted)
+    spread = (sum((t - mt) ** 2 for t, _ in tilted) * sum((p - mp) ** 2 for _, p in tilted)) ** 0.5
+    together = sum((t - mt) * (p - mp) for t, p in tilted) / spread if spread > 0 else 0
+    print("  posture and side bend: remarked on in %d of %d with the least shoulder tilt by impact, %d of %d with the most; the two move together %+.2f" % (least, third, most, third, together))
+    check(most <= least + 0.04 * third, "posture is not remarked on more when the shoulders tilt most (%d against %d of %d)" % (most, least, third))
+    check(together >= -0.15, "the posture reading does not fall as the shoulders tilt (%+.2f, needs -0.15 or more)" % together)
+
 # How much range mode talks. The same sessions are replayed through SessionScript, which is
 # what range mode itself calls after every swing. These are good swings, so the quiet voice (the
 # default) must stay mostly silent, and no line may grow long. The limits sit a little above

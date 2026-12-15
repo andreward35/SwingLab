@@ -512,6 +512,20 @@ face-on, and 2% and 1% are given a "fault". Every build fails if those shares cl
 This makes the wording more honest. It does not show the advice works: that needs the owner's
 own swings, a coach's eye, and whether the ball improves.
 
+### Posture and side bend
+
+The review asked that the "came up" remark never fire on side bend, which skilled golfers add
+plenty of by impact. It does not. Seen from behind the ball, bending toward the trail side with
+the chest turned open carries the shoulders toward the ball, so the line from hips to shoulders
+looks more bent, never more upright (held by the Swift tests). And on the 585 professional
+swings filmed down the line, those whose shoulders tilt most by impact are remarked on no more
+than those who tilt least (9 against 13 of 195); the reading goes with the hips moving toward
+the ball instead. Every build checks that. The opposite can happen: side bend and turn can
+stand in for forward bend that has gone, so "Posture held" means the line looked held from
+behind the ball. The wording now says so: "Seen from behind the ball…", "Chest came up a
+little", never "forward bend" or "spine". The spoken line "Also, came up a little." became
+"Also, chest came up a little.", so it says what came up.
+
 ## The swing drawn as one line
 
 The swing screen draws the swing as one glowing line over the video: blue going back, lime

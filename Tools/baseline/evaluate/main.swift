@@ -254,6 +254,11 @@ struct Row: Encodable {
     /// down the line, the plane line: how steep it is (degrees up from the ground, -1 if none) and
     /// how far out from the hands the ball was put, in torso lengths.
     var trace: [Double]?
+    /// Down the line, the shoulders as the camera sees them at address and at impact, in torso
+    /// lengths: how far the trail shoulder is below the lead one (address, impact) and how far it
+    /// is toward the ball from it (address, impact). Side bend and turn together put the trail
+    /// shoulder lower and nearer the ball; one camera cannot tell the two apart.
+    var shoulders: [Double]?
     var metrics: SwingMetrics
 }
 
@@ -452,10 +457,35 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
         }
         drawn = [Double(trace.back.count), Double(trace.down.count), Double(trace.through.count), hipSide, boxed, apart, steep, reach]
     }
+    var shoulderLine: [Double]?
+    if !faceOn, let t0 = metrics.addressTime, let t1 = metrics.impactTime,
+       let i0 = track.index(nearest: t0), let i1 = track.index(nearest: t1) {
+        let lefty = metrics.detectedLeftHanded ?? false
+        let trail: Joint = lefty ? .leftShoulder : .rightShoulder
+        let lead: Joint = lefty ? .rightShoulder : .leftShoulder
+        let ballSide: Double = lefty ? -1 : 1
+        func middle(_ joint: Joint, _ at: Int) -> (x: Double, y: Double)? {
+            var xs: [Double] = [], ys: [Double] = []
+            for k in max(0, at - 2)...min(track.frames.count - 1, at + 2) {
+                if let q = track.frames[k].point(joint) { xs.append(Double(q.x)); ys.append(Double(q.y)) }
+            }
+            guard xs.count >= 2 else { return nil }
+            return (xs.reduce(0, +) / Double(xs.count), ys.reduce(0, +) / Double(ys.count))
+        }
+        if let ta = middle(trail, i0), let la = middle(lead, i0), let ti = middle(trail, i1), let li = middle(lead, i1),
+           let ha = middle(.leftHip, i0), let hb = middle(.rightHip, i0) {
+            let sx = (ta.x + la.x) / 2 - (ha.x + hb.x) / 2, sy = (ta.y + la.y) / 2 - (ha.y + hb.y) / 2
+            let torso = ((sx * track.aspect) * (sx * track.aspect) + sy * sy).squareRoot()
+            if torso > 0 {
+                shoulderLine = [(ta.y - la.y) / torso, (ti.y - li.y) / torso,
+                                (ta.x - la.x) * ballSide * track.aspect / torso, (ti.x - li.x) * ballSide * track.aspect / torso]
+            }
+        }
+    }
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex, player: label.player,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
                   labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, spotted: spotted, spottedSlower: spottedSlower, spottedSparse: spottedSparse,
-                  bent: bent.isEmpty ? nil : bent, remarks: remarks(metrics), mirror: mirror, trace: drawn, metrics: metrics)
+                  bent: bent.isEmpty ? nil : bent, remarks: remarks(metrics), mirror: mirror, trace: drawn, shoulders: shoulderLine, metrics: metrics)
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
         out += text + "\n"
     }

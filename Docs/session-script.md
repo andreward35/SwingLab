@@ -43,13 +43,13 @@ The same swings with the hips moved toward the ball by impact on six of the eigh
 
 | Swing | On the screen | Quiet voice (the default) | Voice after every swing | Headphones in |
 |---|---|---|---|---|
-| 1 | Hips moved toward the ball · 25% | Hips moved toward the ball. 25 percent. | Hips moved toward the ball. 25 percent. Also, came up a little. | Hips moved toward the ball, 25 percent. Next swing, stay against a wall behind you until the ball has gone. |
+| 1 | Hips moved toward the ball · 25% | Hips moved toward the ball. 25 percent. | Hips moved toward the ball. 25 percent. Also, chest came up a little. | Hips moved toward the ball, 25 percent. Next swing, stay against a wall behind you until the ball has gone. |
 | 2 | Hips stayed back · 3% | (silent) | Hips stayed back. 3 percent. Everything else looks good. | Good. Hips stayed back. Same again. |
-| 3 | Hips moved toward the ball · 25% | Hips moved toward the ball. 25 percent. | Hips moved toward the ball. 25 percent. Also, stood up through impact. | Hips moved toward the ball, 25 percent. Next swing, stay against a wall behind you until the ball has gone. |
-| 4 | Hips crept toward the ball · 18% | Hips crept toward the ball. 18 percent. | Hips crept toward the ball. 18 percent. Also, came up a little. | Hips crept toward the ball, 18 percent. Next swing, stay against a wall behind you until the ball has gone. |
+| 3 | Hips moved toward the ball · 25% | Hips moved toward the ball. 25 percent. | Hips moved toward the ball. 25 percent. Also, chest came up through impact. | Hips moved toward the ball, 25 percent. Next swing, stay against a wall behind you until the ball has gone. |
+| 4 | Hips crept toward the ball · 18% | Hips crept toward the ball. 18 percent. | Hips crept toward the ball. 18 percent. Also, chest came up a little. | Hips crept toward the ball, 18 percent. Next swing, stay against a wall behind you until the ball has gone. |
 | 5 | Hips stayed back · 0% | (silent) | Hips stayed back. 0 percent. Everything else looks good. | Good. Hips stayed back. Same again. |
-| 6 | Hips crept toward the ball · 13% | Hips crept toward the ball. 13 percent. | Hips crept toward the ball. 13 percent. Also, came up a little. | Hips crept toward the ball, 13 percent. Next swing, stay against a wall behind you until the ball has gone. |
-| 7 | Hips moved toward the ball · 21% | Hips moved toward the ball. 21 percent. | Hips moved toward the ball. 21 percent. Also, came up a little. | Hips moved toward the ball, 21 percent. Next swing, stay against a wall behind you until the ball has gone. |
+| 6 | Hips crept toward the ball · 13% | Hips crept toward the ball. 13 percent. | Hips crept toward the ball. 13 percent. Also, chest came up a little. | Hips crept toward the ball, 13 percent. Next swing, stay against a wall behind you until the ball has gone. |
+| 7 | Hips moved toward the ball · 21% | Hips moved toward the ball. 21 percent. | Hips moved toward the ball. 21 percent. Also, chest came up a little. | Hips moved toward the ball, 21 percent. Next swing, stay against a wall behind you until the ball has gone. |
 | 8 | Hips crept toward the ball · 14% | Hips crept toward the ball. 14 percent. | Hips crept toward the ball. 14 percent. | Hips crept toward the ball, 14 percent. Next swing, stay against a wall behind you until the ball has gone. |
 
 When the session ends, the summary screen says:
@@ -72,7 +72,7 @@ Less hip movement than session 2, which is now the golfer's usual. No swing is f
 | 2 | Hips stayed back · 0% · Better than your usual | (silent) | Hips stayed back. 0 percent. Everything else looks good. | Good. Hips stayed back. Better than your usual. Same again. |
 | 3 | Hips stayed back · 11% · About your usual | (silent) | Hips stayed back. 11 percent. Everything else looks good. | Good. Hips stayed back. Same again. |
 | 4 | Hips stayed back · 6% · About your usual | (silent) | Hips stayed back. 6 percent. Everything else looks good. | Good. Hips stayed back. Same again. |
-| 5 | Hips stayed back · 11% · About your usual | (silent) | Hips stayed back. 11 percent. Also, came up a little. | Good. Hips stayed back. Same again. |
+| 5 | Hips stayed back · 11% · About your usual | (silent) | Hips stayed back. 11 percent. Also, chest came up a little. | Good. Hips stayed back. Same again. |
 | 6 | Hips stayed back · 0% · Better than your usual | (silent) | Hips stayed back. 0 percent. Everything else looks good. | Good. Hips stayed back. Better than your usual. Same again. |
 | 7 | Hips stayed back · 11% · About your usual | (silent) | Hips stayed back. 11 percent. Everything else looks good. | Good. Hips stayed back. Same again. |
 | 8 | Hips crept toward the ball · 20% · About your usual | Hips crept toward the ball. 20 percent. | Hips crept toward the ball. 20 percent. | Hips crept toward the ball, 20 percent. Next swing, stay against a wall behind you until the ball has gone. |
@@ -198,8 +198,8 @@ Every professional with five or more clips from one angle, each set treated as a
 
 | Setting | Swings spoken after | Words per swing | Longest line, in words |
 |---|---|---|---|
-| Quiet voice, first session | 68 of 494 (14%) | 0.9 | 7 |
-| Quiet voice, with a usual to compare with | 66 of 494 (13%) | 0.8 | 7 |
+| Quiet voice, first session | 68 of 494 (14%) | 0.9 | 8 |
+| Quiet voice, with a usual to compare with | 66 of 494 (13%) | 0.9 | 8 |
 | Quiet voice, working on tempo | 59 of 494 (12%) | 1.0 | 8 |
-| Voice after every swing | 494 of 494 (100%) | 10.2 | 13 |
+| Voice after every swing | 494 of 494 (100%) | 10.2 | 14 |
 | Headphones in | 494 of 494 (100%) | 9.8 | 22 |

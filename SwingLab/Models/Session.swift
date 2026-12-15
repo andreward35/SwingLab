@@ -114,7 +114,7 @@ extension FocusArea {
         // to work on, only whether it repeats.
         case .auto, .clubPlane, .tempo: return nil
         case .earlyExtension: return "Hips tend toward the ball"
-        case .posture: return "Tends to come up through impact"
+        case .posture: return "Chest tends to come up through impact"
         case .head: return "Head tends to travel far"
         case .sway: return "Tends to sway going back"
         case .weightShift: return "Hips tend to stay back from the target"

@@ -1542,5 +1542,63 @@ do {
     check(SwingTrace.Source.hands.name == "Hands" && SwingTrace.Source.clubHead.name == "Club head", "the line says what it follows")
 }
 
+// MARK: Posture seen from behind the ball: side bend must never read as standing up
+
+/// The line from hips to shoulders as a camera behind the ball sees it, for an upper body bent
+/// forward, turned open toward the target and bent toward the trail side (all in degrees).
+func seenFromBehind(forward: Double, open: Double, trailBend: Double, leftHanded: Bool = false) -> Double {
+    let rad: Double = .pi / 180
+    let towardBall: Double = tan(forward * rad) * cos(open * rad) + tan(trailBend * rad) * sin(open * rad)
+    let side: Double = leftHanded ? -1 : 1
+    let hips = CGPoint(x: 0.5, y: 0.6)
+    let shoulders = CGPoint(x: 0.5 + side * 0.2 * towardBall, y: 0.4)
+    return SwingAnalyzer.spineAngle(shoulders: shoulders, hips: hips, leftHanded: leftHanded)
+}
+
+do {
+    print("\nPosture seen from behind the ball")
+    check(near(seenFromBehind(forward: 30, open: 0, trailBend: 0), 30, 0.01), "square to the camera, forward bend reads as it is")
+    var worst: Double = 0
+    for forward in [20.0, 30.0, 40.0] {
+        for open in [0.0, 10.0, 20.0, 30.0, 40.0, 50.0] {
+            let plain: Double = seenFromBehind(forward: forward, open: open, trailBend: 0)
+            for bend in [10.0, 20.0, 30.0, 40.0] {
+                let bent: Double = seenFromBehind(forward: forward, open: open, trailBend: bend)
+                worst = min(worst, bent - plain)
+            }
+        }
+    }
+    check(worst >= 0, "bending toward the trail side never makes the upper body look more upright (worst \(fmt(worst)) degrees)")
+    // What it can do is the opposite: stand in for forward bend that has gone.
+    let held: Double = seenFromBehind(forward: 20, open: 35, trailBend: 25)
+    print("  10 degrees of forward bend lost, 25 of side bend added, chest 35 open: reads \(fmt(held, 1)) against 30 at address")
+    check(held > 30 - 11, "side bend and turn can hide lost forward bend; they cannot fake it")
+    // Turn alone tips the line a little more upright, but not past the limit until it is extreme.
+    let turned: Double = seenFromBehind(forward: 30, open: 45, trailBend: 0) - 30
+    print("  chest 45 degrees open and no side bend: reads \(fmt(turned, 1)) degrees")
+    check(turned < 0 && Reference.postureChange.severity(turned) == .good, "turn alone, even 45 degrees of it, gets no remark")
+    let lefty: Double = seenFromBehind(forward: 30, open: 30, trailBend: 20, leftHanded: true)
+    check(near(lefty, seenFromBehind(forward: 30, open: 30, trailBend: 20), 0.0001), "a left-hander reads the same")
+
+    // Said after "Also, …" with nothing else round it, a headline has to name what it is about.
+    let cameUp: String = FocusArea.posture.row(value: -12)?.headline ?? ""
+    let stoodUp: String = FocusArea.posture.row(value: -20)?.headline ?? ""
+    let headUp: String = FocusArea.head.row(value: 0)?.headline ?? ""
+    check(cameUp.hasPrefix("Chest") && stoodUp.hasPrefix("Chest"), "the posture lines say what came up (\(cameUp) / \(stoodUp))")
+    var lifting = SwingMetrics()
+    lifting.headMoveImpactPct = 12; lifting.headRisePct = 9
+    let headLine: String = FocusArea.head.row(lifting)?.headline ?? headUp
+    check(!headLine.lowercased().contains(cameUp.lowercased()) && !cameUp.lowercased().contains(headLine.lowercased()), "the posture line cannot be mistaken for the head line")
+    var both = SwingMetrics()
+    both.tempoRatio = 3.2; both.hipDriftPct = 25; both.postureChange = -12
+    let said: String = both.spokenSummary(focus: .earlyExtension)
+    print("  spoken: \(said)")
+    check(said.hasSuffix("Also, chest came up a little."), "the every-swing voice names what came up")
+    check((FocusArea.posture.tendency(sessionMiddle: -10) ?? "").hasPrefix("Chest tends"), "so does the session's tendency")
+    for text in [cameUp, stoodUp, FocusArea.posture.row(value: -12)?.note ?? "", FocusArea.posture.tendency(sessionMiddle: -10) ?? ""] {
+        check(!text.lowercased().contains("spine") && !text.lowercased().contains("forward bend"), "posture wording describes what the camera sees, not the spine: \(text)")
+    }
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

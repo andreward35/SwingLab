@@ -198,7 +198,8 @@ Forward bend depends on the club: about 28° with a driver and 34° with an iron
    they share is repeatability: the same player's tempo varies about a third as much from swing
    to swing as tempo varies between players.
 3. **Good players lose a little posture.** The middle professional is 3° more upright at impact
-   than at address. Losing more than about 11° is rare.
+   than at address, seen from behind the ball. Losing more than about 11° is rare. Their turn
+   alone accounts for about that much ("Posture and side bend" below).
 4. **Hips barely move toward the ball.** The middle professional's hips are within 1% of where
    they started. That makes early extension one of the clearest differences to look for.
 5. **Good players do shift a little off the ball, then well past it.** Hips drift about 6% away
@@ -382,6 +383,33 @@ never run on mirrored video, so if the tracker itself follows a left-hander's bo
 this test cannot see it. The 27 real left-handed clips track and time as well as the rest, but
 that is a small sample.
 
+### Posture and side bend
+
+The evidence review asked that the "came up" remark never fire on side bend, which skilled
+golfers add plenty of by impact. Posture, down the line, is the line from hips to shoulders as
+a camera behind the ball sees it, so the question is what side bend does to that line.
+
+- **By geometry, it cannot.** With the chest turned open toward the target, bending toward the
+  trail side carries the shoulders toward the ball, so the line looks more bent, never more
+  upright. The Swift tests hold this for 20 to 40 degrees of forward bend, up to 50 degrees
+  open and up to 40 degrees of side bend. Turn alone does tip the line a little upright (about
+  3 degrees at 30 open, 8 at 45), which is about what the middle professional shows, and it
+  does not reach the 11-degree limit until past 50 degrees with no side bend at all.
+- **On the professionals, it does not.** One camera sees side bend and turn together as the
+  shoulders tilting. Of the 585 swings down the line, 35 (6%) get a posture remark: 13 of the
+  195 whose shoulders tilt least by impact, 13 of the middle 195 and 9 of the 195 who tilt
+  most. The reading and the tilt are barely related (+0.11). What the reading does go with is
+  the hips moving toward the ball (-0.48): the remarked professionals' hips finish 5% toward
+  the ball against 1%, and their heads sink half as far. The real-swing check holds both.
+- **The opposite can happen.** Side bend and turn can stand in for forward bend that has gone:
+  10 degrees of forward bend lost, with 25 of side bend and the chest 35 open, reads as held.
+  So "Posture held" means the line looked held from behind the ball, not that the spine kept
+  its bend, and the wording now says "seen from behind the ball" and "chest came up", never
+  "forward bend" or "spine".
+- **Limits of this.** The tracker's shoulders on small broadcast pictures are noisy (it often
+  swaps which is which from behind), so the tilt is taken without regard to which shoulder is
+  lower. No 3D measurement was used, and no amateur swing.
+
 ## Starting from the miss
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and
@@ -461,8 +489,8 @@ says "weight", or if a quick tempo is marked down.
    (untested, not shown harmful), and five swings for a tendency (published answers run from 4
    to 12; a tendency firms up at eight to ten).
 
-Not acted on yet: the posture remark can still fire on side bend seen from behind the ball,
-which skilled golfers add plenty of; and nothing here has been checked by a qualified coach or
+Checked since: whether the posture remark fires on side bend (it does not; see "Posture and
+side bend" above). Still not acted on: nothing here has been checked by a qualified coach or
 against where the ball went. The owner's own record (whether a tendency shrinks and stays
 shrunk, and whether the ball improves with it) is the evidence that matters most.
 

@@ -60,10 +60,11 @@ enum FocusArea: String, CaseIterable, Identifiable {
         case .posture:
             guard let v = m.postureChange else { return nil }
             let s = Reference.postureChange.severity(v)
-            let head = s == .good ? "Posture held" : (s == .watch ? "Came up a little" : "Stood up through impact")
+            // Each headline has to make sense said by itself ("Also, …"), so it names what came up.
+            let head = s == .good ? "Posture held" : (s == .watch ? "Chest came up a little" : "Chest came up through impact")
             let (text, spoken) = deg(v)
             return ScoreRow(name: "Posture", value: text, spokenValue: spoken, severity: s, headline: head,
-                            note: "Forward bend at impact compared with address. Tour players lose about 3° and rarely more than 11°.")
+                            note: "Seen from behind the ball: how much more upright the line from hips to shoulders is at impact than at address. Tour players come up about 3° and rarely more than 11°.")
         case .head:
             guard let v = m.headMoveImpactPct else { return nil }
             let (s, issue) = Reference.head(travel: v, rise: m.filmedFaceOn ? nil : m.headRisePct)

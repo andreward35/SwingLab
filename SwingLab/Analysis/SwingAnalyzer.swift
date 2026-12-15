@@ -878,15 +878,15 @@ struct SwingAnalyzer {
             switch Reference.postureChange.severity(d) {
             case .fault:
                 out.append(Finding(title: "Standing up through impact (\(f(d))°)",
-                                   detail: "You lose about \(f(-d))° of forward bend between address and impact. Tour players lose about 3° and almost never more than 11°. Coaches commonly link this with the hips moving toward the ball and with uneven contact.",
+                                   detail: "Seen from behind the ball, the line from your hips to your shoulders is about \(f(-d))° more upright at impact than at address. Tour players come up about 3° and almost never more than 11°. Coaches commonly link this with the hips moving toward the ball and with uneven contact.",
                                    severity: .fault, drill: postureDrill))
             case .watch:
                 out.append(Finding(title: "Slight loss of posture (\(f(d))°)",
-                                   detail: "You come up more through impact than nearly all tour players do. Keep an eye on it across several swings.",
+                                   detail: "Seen from behind the ball, your upper body comes up more through impact than nearly all tour players' do. Keep an eye on it across several swings.",
                                    severity: .watch, drill: postureDrill))
             case .good:
                 out.append(Finding(title: "Posture held through impact",
-                                   detail: "Your forward bend at impact is as close to where it was at address as a tour player's. They lose a few degrees too.",
+                                   detail: "Seen from behind the ball, your upper body at impact is as close to where it was at address as a tour player's. They come up a few degrees too.",
                                    severity: .good))
             }
         }
