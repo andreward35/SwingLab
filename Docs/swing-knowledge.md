@@ -294,6 +294,42 @@ tendency. What can still lead is a tempo that is outside the range and not stead
 is quick on some swings and slow on others the summary says "Tempo kept changing". Three of
 the 62 (5%) still lead with tempo, two of them mistimed face-on swings.
 
+### Left-handers
+
+The owner is left-handed, and only 27 of the 1,046 reference swings are a left-hander's. A
+left-handed swing is a right-handed one seen in a mirror, so every reference clip is measured a
+second time as its mirror image (joints flipped left to right, left and right names swapped).
+That gives 1,040 left-handed swings with a known right answer: the same as the original.
+
+What it found, and what was changed:
+
+- **Timing differed slightly.** Half the mirrored swings started a few hundredths of a second
+  earlier or later, which moved tempo by up to 0.2. The cause was picking the "middle" of an
+  even-sized list by taking the upper of the two middle values, which is the other one in a
+  mirror. It now takes halfway between them, and a mirrored swing measures exactly the same.
+- **Face-on, the Left-handed switch decided about one swing in twenty-five.** Which way a
+  face-on golfer faces was read from where the hands are at the top compared with address. In
+  19 of 455 clips the hands finish hidden behind the head, back above where they started, so
+  the app fell back on the switch; a left-hander who had not set it had sway and weight shift
+  measured backwards and was told "Hung back at impact". The farthest the hands reach to the
+  side on the way to the top is now used when the top itself says nothing: 454 of 455 read
+  correctly with the switch off, and the one face-on clip of a left-handed professional that
+  used to read right-handed now reads left-handed (27 of 27).
+- **Everything else was already even-handed**: the measurements, the remarks, what range mode
+  spots, following the golfer among other people, and what an added fault does.
+
+The wording was checked the same way: no remark, drill or spoken pointer names a side. They say
+"trail hip", "lead arm", "toward the target", "curves away", which read correctly for both.
+
+Every build now runs the mirror images and fails if a left-handed copy is measured or remarked
+on differently from its original, and the Swift tests walk each common fault through
+right-handed and left-handed (`Tools/swifttest/main.swift`, "A left-hander's walk-through").
+
+Not shown by any of this: a mirror image is a perfect left-hander. Apple's body tracking was
+never run on mirrored video, so if the tracker itself follows a left-hander's body less well,
+this test cannot see it. The 27 real left-handed clips track and time as well as the rest, but
+that is a small sample.
+
 ## Starting from the miss
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and

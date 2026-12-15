@@ -1001,5 +1001,88 @@ do {
     print("my-miss checks done")
 }
 
+print("\n== A left-hander's walk-through: each common fault, right-handed and left-handed ==")
+do {
+    // The owner is left-handed. Each fault people are likely to bring is made right-handed and
+    // as its mirror image with the Left-handed switch on, and again with the switch forgotten.
+    // The left-hander must be measured the same and told the same.
+    struct Issue {
+        var name: String
+        var area: FocusArea
+        var miss: Miss?
+        var configure: (inout SyntheticSwing) -> Void
+    }
+    let issues: [Issue] = [
+        Issue(name: "Hips move toward the ball (early extension)", area: .earlyExtension, miss: .hook) { $0.earlyExtension = 0.3 },
+        Issue(name: "Standing up out of posture", area: .posture, miss: .thin) { $0.standUp = 0.5 },
+        Issue(name: "Over the top", area: .overTheTop, miss: .slice) { $0.handsOutside = 0.6 },
+        Issue(name: "Quick backswing", area: .tempo, miss: nil) { $0.back = 0.6; $0.down = 0.3 },
+        Issue(name: "Slow backswing", area: .tempo, miss: nil) { $0.back = 1.8; $0.down = 0.3 },
+        Issue(name: "Sway off the ball (face-on)", area: .sway, miss: .fat) { $0.faceOn = true; $0.sway = 0.35 },
+    ]
+    for issue in issues {
+        var right = SyntheticSwing()
+        issue.configure(&right)
+        var left = right
+        left.mirrored = true
+        let r = SwingAnalyzer(track: right.make().track, leftHanded: false, faceOn: right.faceOn).analyze()
+        let l = SwingAnalyzer(track: left.make().track, leftHanded: true, faceOn: left.faceOn).analyze()
+        let forgot = SwingAnalyzer(track: left.make().track, leftHanded: false, faceOn: left.faceOn).analyze()
+        guard let rr = issue.area.row(r), let lr = issue.area.row(l), let fr = issue.area.row(forgot),
+              let rv = issue.area.reading(r), let lv = issue.area.reading(l) else {
+            check(false, "\(issue.name): no reading right- or left-handed")
+            continue
+        }
+        print("\(issue.name)")
+        print("  right-handed: \(rr.headline), \(rr.value)   left-handed: \(lr.headline), \(lr.value)")
+        check(r.detectedLeftHanded == false && l.detectedLeftHanded == true && forgot.detectedLeftHanded == true,
+              "\(issue.name): the mirror image must read as left-handed, switch on or off")
+        check(rr.severity != .good, "\(issue.name): the right-hander's fault should be remarked on (\(rr.headline))")
+        check(lr.headline == rr.headline && lr.severity == rr.severity && fr.headline == rr.headline,
+              "\(issue.name): the left-hander is told \(lr.headline), the right-hander \(rr.headline)")
+        check(abs(lv - rv) <= max(1.5, 0.05 * abs(rv)), "\(issue.name): left-hander reads \(lv), right-hander \(rv)")
+        let cue = Coaching.cue(issue.area, l) ?? "none"
+        print("  in your ear: \(Coaching.line(for: l, focus: issue.area))")
+        print("  drill: \(issue.area.drill ?? "none")")
+        check(Coaching.cue(issue.area, l) == Coaching.cue(issue.area, r) && !cue.lowercased().contains("left") && !cue.lowercased().contains("right"),
+              "\(issue.name): the pointer must be the same either way and not name a side (\(cue))")
+        for text in [lr.headline, lr.note, issue.area.drill ?? "", cue] {
+            let words = text.lowercased().split { !$0.isLetter }.map(String.init)
+            check(!words.contains("left") && !(words.contains("right") && !text.contains("right after")),
+                  "\(issue.name): wording names a side, which is backwards for a left-hander: \(text)")
+        }
+        if let miss = issue.miss {
+            let lead = miss.lead(l)
+            print("  working on a \(miss.name): \(lead.note)")
+            check(lead.found && lead.area == miss.lead(r).area, "\(issue.name): working on a \(miss.name) should find the same cause for a left-hander")
+        }
+        // A whole left-handed session of it reads the same as the right-handed one.
+        let ls = SessionSummary.make(swings: Array(repeating: l, count: 6)), rs = SessionSummary.make(swings: Array(repeating: r, count: 6))
+        check(ls.headline == rs.headline && ls.drill == rs.drill, "\(issue.name): session summary differs for a left-hander (\(ls.headline) / \(rs.headline))")
+    }
+    // A clean left-handed swing is left alone.
+    var clean = SyntheticSwing(); clean.mirrored = true
+    let m = SwingAnalyzer(track: clean.make().track, leftHanded: true).analyze()
+    check(m.detectedLeftHanded == true && FocusArea.measured.allSatisfy { $0.row(m).map { $0.severity == .good } ?? true }
+          && !m.findings.contains { $0.title.contains("handed") }, "a clean left-handed swing should get no remarks and no note about handedness")
+    // Face-on, hands hidden at the top: the top of the backswing is back above where the hands
+    // started, so only the reach on the way there shows which way the golfer faces.
+    var hidden = SyntheticSwing(); hidden.faceOn = true; hidden.mirrored = true
+    var (track, _) = hidden.make()
+    let found = SwingAnalyzer(track: track, leftHanded: true, faceOn: true).analyze()
+    if let topTime = found.topTime, let addressTime = found.addressTime, let top = track.index(nearest: topTime), let start = track.index(nearest: addressTime),
+       let lw = track.frames[start].joints["leftWrist"], let rw = track.frames[start].joints["rightWrist"] {
+        for i in max(start + 1, top - 6)..<track.frames.count where i <= top + 6 {
+            track.frames[i].joints["leftWrist"] = JointPoint(x: lw.x, y: lw.y - 0.3, c: 0.9)
+            track.frames[i].joints["rightWrist"] = JointPoint(x: rw.x, y: rw.y - 0.3, c: 0.9)
+        }
+        let unset = SwingAnalyzer(track: track, leftHanded: false, faceOn: true).analyze()
+        print("face-on left-hander, hands above the start at the top, switch off: \(unset.detectedLeftHanded == true ? "read as left-handed" : "read as right-handed")")
+        check(unset.tempoRatio == nil || unset.detectedLeftHanded == true, "hands hidden at the top: the reach going back should still show a left-hander")
+    } else {
+        check(false, "face-on left-handed swing not found")
+    }
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

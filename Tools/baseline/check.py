@@ -141,6 +141,50 @@ if sided:
     check(read_left >= len(lefties) - 1, "left-handers read as left-handed in %d of %d clips (one miss allowed)" % (read_left, len(lefties)))
     check(wrongly_left <= 0.005 * len(others), "right-handers read as left-handed in %d of %d clips (limit 0.5%%)" % (wrongly_left, len(others)))
 
+# The owner is left-handed and nearly every reference swing is a right-hander's. Each clip is
+# measured again as its mirror image, which is the same swing made left-handed. It must read as
+# the other hand and otherwise come out the same: every number, every remark, what range mode
+# spots, and what an added fault does. A handful of clips are allowed to differ, for arithmetic
+# that rounds differently on another machine.
+mirrored = [r for r in rows if r.get("mirror") and r["metrics"].get("tempoRatio") is not None]
+if mirrored:
+    def same(a, b):
+        return a is not None and b is not None and abs(a - b) <= 1e-6 * max(1, abs(a))
+    def number(v):
+        return (1.0 if v else 0.0) if isinstance(v, bool) else v
+    print("left-handed copies (each clip as its mirror image): %d swings" % len(mirrored))
+    for view, need_unset in (("down-the-line", 99.5), ("face-on", 99.0)):
+        group = [r for r in mirrored if r["view"] == view]
+        if not group:
+            continue
+        slack = max(2, len(group) // 200)
+        found = [r for r in group if r["mirror"]["numbers"].get("tempoRatio") is not None]
+        flipped = [r for r in found if bool(r["mirror"]["numbers"].get("detectedLeftHanded")) != bool(r["metrics"].get("detectedLeftHanded"))]
+        unset = [r for r in group if r["mirror"]["unset"].get("tempoRatio") is not None
+                 and bool(r["mirror"]["unset"].get("detectedLeftHanded")) != bool(r["metrics"].get("detectedLeftHanded"))]
+        differs = 0
+        for r in found:
+            m, k = r["metrics"], r["mirror"]["numbers"]
+            names = {n for n, v in m.items() if isinstance(v, (int, float))} | set(k)
+            names.discard("detectedLeftHanded")
+            if any(not same(number(m.get(n)), k.get(n)) for n in names):
+                differs += 1
+        remarks = sum(1 for r in found if sorted(r.get("remarks", [])) != sorted(r["mirror"]["remarks"]))
+        check(len(found) == len(group) and len(flipped) >= len(group) - slack,
+              "%s: swing found in %d of %d mirror images, read as the other hand in %d" % (view, len(found), len(group), len(flipped)))
+        check(differs <= slack, "%s: measured differently from the original in %d (allowed %d)" % (view, differs, slack))
+        check(remarks <= slack, "%s: remarked on differently in %d (allowed %d)" % (view, remarks, slack))
+        check(100 * len(unset) / len(group) >= need_unset,
+              "%s: with the Left-handed switch forgotten, still read as the other hand in %.1f%% (needs %.1f%%)" % (view, 100 * len(unset) / len(group), need_unset))
+    watched = [r for r in rows if r.get("mirror") and r.get("spotted") is not None and r["mirror"].get("spotted") is not None]
+    if watched:
+        agree = sum(1 for r in watched if len(r["spotted"]) == r["mirror"]["spotted"])
+        check(agree >= len(watched) - max(2, len(watched) // 200), "range mode spots the same number of swings in %d of %d mirror images" % (agree, len(watched)))
+    pairs = [(r["bent"][f], r["mirror"]["bent"][f]) for r in mirrored if r.get("bent") and r["mirror"].get("bent") for f in r["bent"] if f in r["mirror"]["bent"]]
+    if pairs:
+        agree = sum(1 for was, now in pairs if same(was[1], now[1]))
+        check(agree >= len(pairs) - max(2, len(pairs) // 200), "an added fault reads the same on the mirror image in %d of %d trials" % (agree, len(pairs)))
+
 # The session summary holds the middle swing of a session to tighter limits than any one swing
 # (Reference.swift, "Session limits"). Each professional's own clips from one angle stand in for
 # a practice session: most must come away with nothing said, and a repeating fault must be rare.

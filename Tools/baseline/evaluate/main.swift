@@ -168,6 +168,63 @@ struct Bender {
     }
 }
 
+/// The same picture seen in a mirror: a right-hander becomes a left-hander, with nothing else
+/// about the swing changed.
+func mirrored(_ joints: [String: JointPoint]) -> [String: JointPoint] {
+    var out: [String: JointPoint] = [:]
+    for (name, p) in joints {
+        let other = name.hasPrefix("left") ? "right" + name.dropFirst(4)
+            : name.hasPrefix("right") ? "left" + name.dropFirst(5) : name
+        out[other] = JointPoint(x: 1 - p.x, y: p.y, c: p.c)
+    }
+    return out
+}
+
+/// Every number and yes/no in a set of measurements, by name, so two sets can be compared.
+func numbers(_ m: SwingMetrics) -> [String: Double] {
+    guard let data = try? JSONEncoder().encode(m),
+          let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+    var out: [String: Double] = [:]
+    for (name, value) in fields {
+        if let n = value as? NSNumber { out[name] = n.doubleValue }
+    }
+    return out
+}
+
+/// The scorecard lines that are not "good", as area:severity.
+func remarks(_ m: SwingMetrics) -> [String] {
+    FocusArea.measured.compactMap { area in
+        area.row(m).flatMap { $0.severity == .good ? nil : "\(area.rawValue):\($0.severity)" }
+    }
+}
+
+/// How many swings range mode would notice in a clip, fed as the camera feeds it.
+func swingsSpotted(_ crowd: [CrowdFrame], aspect: Double) -> Int {
+    var watcher = LiveFollower(), spotter = SwingSpotter()
+    var lastLook = -Double.infinity
+    var swings = 0
+    for frame in crowd where frame.t - lastLook >= 1.0 / 20.0 {
+        lastLook = frame.t
+        let before = watcher.changes
+        let joints = watcher.follow(frame.bodies, t: frame.t, aspect: aspect, midSwing: spotter.midSwing)
+        if watcher.changes != before, !spotter.sawImpact { spotter.reset() }
+        let seen = spotter.sawImpact
+        _ = spotter.step(SwingSpotter.reading(joints), t: frame.t)
+        if !seen, case .hit = spotter.phase { swings += 1 }
+    }
+    return swings
+}
+
+/// A left-handed copy of the clip, measured three ways.
+struct Mirror: Encodable {
+    var numbers: [String: Double]       // with the Left-handed switch on, as a left-hander would have it
+    var remarks: [String]
+    var unset: [String: Double]         // with the switch left off
+    var unsetRemarks: [String]
+    var spotted: Int?
+    var bent: [String: [Double]]?
+}
+
 struct Row: Encodable {
     var id: Int
     var view: String
@@ -185,6 +242,8 @@ struct Row: Encodable {
     var spottedSlower: [[Double]]?  // the same if the swing took half as long again (times in the slowed clip)
     var spottedSparse: [[Double]]?  // the same if the phone only looked ten times a second
     var bent: [String: [Double]]?   // a fault added on purpose: [its size, what the app read after, what it read before]
+    var remarks: [String]           // scorecard lines that are not "good"
+    var mirror: Mirror?             // the same clip as its mirror image: a left-handed copy
     var metrics: SwingMetrics
 }
 
@@ -213,6 +272,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     var spotted: [[Double]]?
     var spottedSlower: [[Double]]?
     var spottedSparse: [[Double]]?
+    var mirrorCrowd: [CrowdFrame]?
     if let times = dump.ct, let others = dump.o, times.count == others.count {
         var chosen: [Int: [Int]] = [:]
         for (i, row) in dump.p.enumerated() where i < dump.t.count { chosen[dump.t[i]] = row }
@@ -221,6 +281,7 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
                        bodies: ((chosen[stamp].map { [$0] } ?? []) + others[i]).map(unpack).filter { !$0.isEmpty })
         }
         frames = PersonPicker.pick(crowd, aspect: dump.aspect)
+        mirrorCrowd = crowd.map { CrowdFrame(t: $0.t, bodies: $0.bodies.map(mirrored)) }
         // Range mode can't wait for the whole clip: it follows one person as the pictures arrive
         // (LiveFollower). Count how often that is the person the whole-clip choice settles on.
         var golferAt: [Double: [String: JointPoint]] = [:]
@@ -280,29 +341,48 @@ for name in files.sorted(by: { (Int($0.dropLast(5)) ?? 0) < (Int($1.dropLast(5))
     let track = PoseTrack(aspect: dump.aspect, frames: frames)
     let metrics = SwingAnalyzer(track: track, leftHanded: false, faceOn: label.view == "face-on").analyze()
     // A known fault added to the same swing: does the reading move by that much?
-    var bent: [String: [Double]] = [:]
     let moments = label.events.map { Double($0) / dump.fps }
-    let lengths = frames.compactMap { frame -> Double? in
-        guard let s = frame.point(.leftShoulder) ?? frame.point(.rightShoulder), let h = frame.point(.leftHip) ?? frame.point(.rightHip) else { return nil }
-        return Double(hypot((s.x - h.x) * dump.aspect, s.y - h.y))
-    }.sorted()
-    if metrics.tempoRatio != nil, let lefty = metrics.detectedLeftHanded, moments.count >= 6, moments[5] > moments[3], moments[3] > moments[0], !lengths.isEmpty {
+    let faceOn = label.view == "face-on"
+    func bend(_ frames: [PoseFrame], _ metrics: SwingMetrics, leftHanded: Bool) -> [String: [Double]] {
+        var bent: [String: [Double]] = [:]
+        let lengths = frames.compactMap { frame -> Double? in
+            // Both sides where both are seen, so a mirror image gets a fault of exactly the same size.
+            func middle(_ a: Joint, _ b: Joint) -> (x: Double, y: Double)? {
+                let seen = [a, b].compactMap { frame.point($0) }
+                guard !seen.isEmpty else { return nil }
+                return (seen.map { Double($0.x) }.reduce(0, +) / Double(seen.count), seen.map { Double($0.y) }.reduce(0, +) / Double(seen.count))
+            }
+            guard let s = middle(.leftShoulder, .rightShoulder), let h = middle(.leftHip, .rightHip) else { return nil }
+            return hypot((s.x - h.x) * dump.aspect, s.y - h.y)
+        }.sorted()
+        guard metrics.tempoRatio != nil, let lefty = metrics.detectedLeftHanded, moments.count >= 6, moments[5] > moments[3], moments[3] > moments[0], !lengths.isEmpty else { return bent }
         let bender = Bender(frames: frames, aspect: dump.aspect, torso: lengths[lengths.count / 2], toward: lefty ? -1 : 1,
                             address: moments[0], top: moments[3], impact: moments[5])
-        let faceOn = label.view == "face-on"
         let trials: [(String, Double, (SwingMetrics) -> Double?)] = faceOn
             ? [("sway", 25, { $0.swayPct }), ("hangBack", 30, { $0.hipShiftImpactPct })]
             : [("hipsToBall", 25, { $0.hipDriftPct }), ("standUp", 20, { $0.postureChange })]
         for (fault, size, reading) in trials {
             let after = SwingAnalyzer(track: PoseTrack(aspect: dump.aspect, frames: bender.bent(fault, by: size)),
-                                      leftHanded: false, faceOn: faceOn).analyze()
+                                      leftHanded: leftHanded, faceOn: faceOn).analyze()
             if let was = reading(metrics), let now = reading(after) { bent[fault] = [size, now, was] }
         }
+        return bent
     }
+    let bent = bend(frames, metrics, leftHanded: false)
+    // The owner is left-handed and nearly every reference swing is a right-hander's. So measure
+    // each clip again as its mirror image, which is the same swing made left-handed: everything
+    // must come out the same, except that it reads as left-handed.
+    let leftFrames = mirrorCrowd.map { PersonPicker.pick($0, aspect: dump.aspect) } ?? frames.map { PoseFrame(t: $0.t, joints: mirrored($0.joints)) }
+    let leftTrack = PoseTrack(aspect: dump.aspect, frames: leftFrames)
+    let left = SwingAnalyzer(track: leftTrack, leftHanded: true, faceOn: faceOn).analyze()
+    let leftUnset = SwingAnalyzer(track: leftTrack, leftHanded: false, faceOn: faceOn).analyze()
+    let leftBent = bend(leftFrames, left, leftHanded: true)
+    let mirror = Mirror(numbers: numbers(left), remarks: remarks(left), unset: numbers(leftUnset), unsetRemarks: remarks(leftUnset),
+                        spotted: mirrorCrowd.map { swingsSpotted($0, aspect: dump.aspect) }, bent: leftBent.isEmpty ? nil : leftBent)
     let row = Row(id: dump.id, view: label.view, slow: label.slow, club: label.club, sex: label.sex, player: label.player,
                   fps: dump.fps, frames: dump.frames, tracked: frames.count, wrists: wrists,
                   labelTimes: label.events.map { Double($0) / dump.fps }, liveKept: liveKept, spotted: spotted, spottedSlower: spottedSlower, spottedSparse: spottedSparse,
-                  bent: bent.isEmpty ? nil : bent, metrics: metrics)
+                  bent: bent.isEmpty ? nil : bent, remarks: remarks(metrics), mirror: mirror, metrics: metrics)
     if let line = try? encoder.encode(row), let text = String(data: line, encoding: .utf8) {
         out += text + "\n"
     }

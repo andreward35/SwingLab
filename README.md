@@ -388,6 +388,17 @@ Tempo is treated as the golfer's own: quick or slow but steady from swing to swi
 "your own rhythm" and never leads the summary. A tempo that is quick on some swings and slow on
 others leads as "Tempo kept changing".
 
+## Left-handers, measured on mirror images
+
+Every reference clip is measured a second time as its mirror image, which is the same swing
+made left-handed (1,040 swings). Two differences turned up and were fixed: swing timing that
+shifted by a few hundredths of a second, and face-on swings where the hands are hidden at the
+top, which were measured by the Left-handed switch alone (one in twenty-five; a left-hander who
+had not set it was told they hung back). A left-handed copy now measures exactly the same as
+its original, and reads as left-handed without the switch in all 585 down-the-line clips and
+454 of 455 face-on. No remark, drill or spoken pointer names a side. Every build checks this.
+Not shown: Apple's body tracking was not run on mirrored video.
+
 ## A dress rehearsal for the owner's own videos
 
 The owner's swing videos go to a private repository, where a job measures them with the app's

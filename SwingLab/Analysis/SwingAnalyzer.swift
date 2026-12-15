@@ -125,6 +125,15 @@ struct SwingAnalyzer {
     }
 
     /// Average of a joint over a few frames around `i`, to steady out tracking jitter.
+    /// The middle of a sorted, non-empty list. With an even count it is halfway between the two
+    /// middle values, not the upper one: picking the upper one lands on the other side for a
+    /// left-hander, whose picture is the mirror image, and their swing would be timed a touch
+    /// differently from the same swing made right-handed.
+    private static func middle(_ sorted: [CGFloat]) -> CGFloat {
+        let n = sorted.count
+        return n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2
+    }
+
     private func avg(_ f: (Int) -> CGPoint?, at i: Int, radius: Int = 2) -> CGPoint? {
         var sx = 0.0, sy = 0.0, n = 0.0
         for k in max(0, i - radius)...min(track.frames.count - 1, i + radius) {
@@ -347,7 +356,7 @@ struct SwingAnalyzer {
                 let home: [CGPoint?] = upperBody.map { path in
                     let xs = dwell.compactMap { path[$0]?.x }.sorted()
                     let ys = dwell.compactMap { path[$0]?.y }.sorted()
-                    return xs.isEmpty ? nil : CGPoint(x: xs[xs.count / 2], y: ys[ys.count / 2])
+                    return xs.isEmpty ? nil : CGPoint(x: Self.middle(xs), y: Self.middle(ys))
                 }
                 func moved(_ q: Int) -> Double? {
                     var sum = 0.0, count = 0.0
@@ -574,8 +583,8 @@ struct SwingAnalyzer {
         for (i, frame) in track.frames.enumerated() {
             guard let c = centres[i] else { continue }
             let near = centres[max(0, i - 7)...min(centres.count - 1, i + 7)].compactMap { $0 }
-            let mx = near.map { $0.x }.sorted()[near.count / 2]
-            let my = near.map { $0.y }.sorted()[near.count / 2]
+            let mx = Self.middle(near.map { $0.x }.sorted())
+            let my = Self.middle(near.map { $0.y }.sorted())
             if Double(hypot(c.x - mx, c.y - my)) <= 0.5 * L { kept.append(frame) }
         }
         return kept.count >= track.frames.count / 2 ? PoseTrack(aspect: track.aspect, frames: kept) : track
@@ -632,6 +641,19 @@ struct SwingAnalyzer {
             var resolved = self
             resolved.directionOverride = t.x < a.x ? 1 : -1
             return resolved.analyze()
+        }
+        // Seen from the front the hands often finish the backswing hidden behind the head, back
+        // above where they started, so the top alone says nothing. On the way there they still
+        // swung out to one side: use the farthest they got. Without this, about one face-on
+        // swing in twenty-five was measured by the Left-handed switch alone, and a left-hander
+        // who had not set it was told they hung back when they had not.
+        if directionOverride == nil, ph.takeaway < ph.top, let a = ph.hands[ph.takeaway] {
+            let reach = ph.hands[ph.takeaway...ph.top].compactMap { $0 }.map { Double($0.x - a.x) }
+            if let far = reach.max(by: { abs($0) < abs($1) }), abs(far) > 0.25 * L {
+                var resolved = self
+                resolved.directionOverride = far < 0 ? 1 : -1
+                return resolved.analyze()
+            }
         }
         m.detectedLeftHanded = lefty
 

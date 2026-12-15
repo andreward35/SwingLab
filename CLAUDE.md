@@ -83,11 +83,16 @@ swing that has it), phone-quality video, and the club-steepening limit. The near
 real-swing check adds a fault of known size to each professional's tracked swing and fails if
 the app stops remarking on it (`Bender` in `Tools/baseline/evaluate/main.swift`; sizes and what
 they showed are in `Docs/swing-knowledge.md`, "How big a fault has to be before the app says
-so"). It also checks that the reference set's left-handers read as left-handed.
+so"). It also checks that the reference set's left-handers read as left-handed, and that every
+clip's mirror image (a left-handed copy) measures the same; Apple's body tracking itself has
+never been run on mirrored video.
 
 ## Decisions the owner has made
 
 - Films down the line; face-on is secondary. Main use is at the range, between shots.
+- The owner is left-handed. Wording must never name a side (say trail, lead, toward the target),
+  and the real-swing check measures every reference clip again as its mirror image (a
+  left-handed copy) and fails if it is measured or remarked on differently.
 - Home screen leads with "Start a range session". Results are a short scorecard that expands.
   Options that rarely change live in the Settings sheet (gear on the home screen).
 - Sessions must be as non-disruptive as possible: quiet one-line results, voice only when
