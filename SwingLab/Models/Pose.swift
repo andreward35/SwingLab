@@ -99,7 +99,25 @@ struct BallTrack: Codable, Sendable {
 
 struct Pose3DFrame: Codable, Sendable {
     var t: Double
-    var joints: [String: [Float]]       // metres, relative to the hips; y is up
+    /// Metres from the middle of the hips, as the camera sees the body: x across the picture,
+    /// y up, z toward the camera.
+    var joints: [String: [Float]]
+
+    /// A joint as Apple's 3D request gives it, turned to how the camera sees it.
+    ///
+    /// The request describes the body in its own frame, where the hips always lie along x, so
+    /// read as it comes the pelvis never turns. Which way the body faces is given apart, in
+    /// the first three columns of the request's camera matrix (`turn`, each x, y, z). Its own
+    /// "camera relative" positions leave that turn out. Settled on a cloud Mac by comparing
+    /// with where the same joints are in the picture; the Swift tests hold those numbers.
+    static func seenByCamera(_ own: [Float], turn: [[Float]]) -> [Float]? {
+        guard own.count == 3, turn.count == 3, turn.allSatisfy({ $0.count == 3 }) else { return nil }
+        var out: [Float] = [0, 0, 0]
+        for axis in 0..<3 {
+            out[axis] = turn[0][axis] * own[0] + turn[1][axis] * own[1] + turn[2][axis] * own[2]
+        }
+        return out
+    }
 }
 
 struct Pose3DTrack: Codable, Sendable {

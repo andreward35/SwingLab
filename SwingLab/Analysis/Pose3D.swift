@@ -75,23 +75,28 @@ enum Pose3DExtractor {
             if let observation = request.results?.first {
                 var out: [String: [Float]] = [:]
                 // Each joint as the camera sees it, measured from the hips. A joint's own
-                // `position` is no use for turn: it is given in the hips' own frame, with the
-                // hips always lying along x, so the pelvis never appears to turn and the chest
-                // only turns against it. (Found on the first real phone clips: pelvis turn read
-                // 0 degrees at every moment.)
-                if let hips = try? observation.cameraRelativePosition(.root) {
-                    let origin = hips.columns.3
-                    for (name, key) in joints {
-                        if let seen = try? observation.cameraRelativePosition(name) {
-                            let c = seen.columns.3
-                            out[key] = [c.x - origin.x, c.y - origin.y, c.z - origin.z]
-                        }
+                // `position` is no use for turn by itself: it is in the hips' own frame, with the
+                // hips always lying along x, so the pelvis never appears to turn. (Found on the
+                // first real phone clips: pelvis turn read 0 degrees at every moment.) The
+                // request's `cameraRelativePosition` only moves that frame, it does not turn it;
+                // the turn is in the camera matrix and is applied here.
+                let matrix = observation.cameraOriginMatrix
+                let turn: [[Float]] = [
+                    [matrix.columns.0.x, matrix.columns.0.y, matrix.columns.0.z],
+                    [matrix.columns.1.x, matrix.columns.1.y, matrix.columns.1.z],
+                    [matrix.columns.2.x, matrix.columns.2.y, matrix.columns.2.z]
+                ]
+                for (name, key) in joints {
+                    guard let point = try? observation.recognizedPoint(name) else { continue }
+                    let own = point.position.columns.3
+                    if let seen = Pose3DFrame.seenByCamera([own.x, own.y, own.z], turn: turn) {
+                        out[key] = seen
                     }
-                    // Kept head-up whichever way the camera's own axes point: a half turn about
-                    // the sideways axis, which leaves left and right as they were.
-                    if let head = out["centerHead"] ?? out["centerShoulder"], head[1] < 0 {
-                        for (key, v) in out { out[key] = [v[0], -v[1], -v[2]] }
-                    }
+                }
+                // Kept head-up whichever way the camera's own axes point: a half turn about
+                // the sideways axis, which leaves left and right as they were.
+                if let head = out["centerHead"] ?? out["centerShoulder"], head[1] < 0 {
+                    for (key, v) in out { out[key] = [v[0], -v[1], -v[2]] }
                 }
                 if out.count >= 10 {
                     frames.append(Pose3DFrame(t: result.actualTime.seconds, joints: out))

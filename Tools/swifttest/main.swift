@@ -194,6 +194,49 @@ for flip in [1.0, -1.0] {
         check(abs(s.handsPeakTime - (0.9 + 0.85 * 0.3)) < 0.02, "hands peak time off")
     } else { check(false, "no kinematic sequence produced") }
 }
+// What Apple's 3D request gave for one professional's swing down the line, on a cloud Mac:
+// each joint in the body's own frame, the first three columns of its camera matrix, and where
+// the joints are in the picture (540 x 960, fractions of each side, y up).
+do {
+    let turnAtAddress: [[Float]] = [[-0.053, 0.060, -0.997], [0.383, 0.923, 0.035], [0.922, -0.380, -0.072]]
+    let turnAtTop: [[Float]] = [[0.841, -0.269, -0.470], [0.279, 0.959, -0.048], [0.464, -0.091, 0.881]]
+    func seen(_ own: [Float], _ turn: [[Float]]) -> [Float] { Pose3DFrame.seenByCamera(own, turn: turn) ?? [0, 0, 0] }
+    func frame(_ t: Double, _ turn: [[Float]], leftShoulder: [Float], rightShoulder: [Float]) -> Pose3DFrame {
+        Pose3DFrame(t: t, joints: [
+            "root": seen([0, 0, 0], turn),
+            "leftHip": seen([0.156, 0, 0], turn), "rightHip": seen([-0.156, 0, 0], turn),
+            "leftShoulder": seen(leftShoulder, turn), "rightShoulder": seen(rightShoulder, turn)
+        ])
+    }
+    let address = frame(0, turnAtAddress, leftShoulder: [0.132, 0.521, 0.104], rightShoulder: [-0.206, 0.499, 0.095])
+    let top = frame(0.8, turnAtTop, leftShoulder: [0.291, 0.491, 0.135], rightShoulder: [-0.042, 0.561, 0.096])
+
+    // Down the line at address the hips point along the camera's own line, not across the picture.
+    let hipAcross: Float = abs(address.joints["leftHip"]![0])
+    let hipAlong: Float = abs(address.joints["leftHip"]![2])
+    check(hipAcross < 0.02 && abs(hipAlong - 0.156) < 0.01, "at address down the line the hip line points along the camera's line")
+
+    // The lead shoulder sits where the picture has it: 59 picture points across and 91 up from the hips.
+    let shoulder: [Float] = address.joints["leftShoulder"]!
+    let slope: Double = Double(shoulder[0] / shoulder[1])
+    let pictureSlope: Double = ((0.500 - 0.390) * 540) / ((0.552 - 0.457) * 960)
+    check(abs(slope - pictureSlope) < 0.05, "a shoulder turned to the camera's view sits where the picture has it")
+
+    // At the top the hips have turned to lie across the picture, as wide as the picture shows them.
+    let pointsPerMetre: Double = (0.552 - 0.457) * 960 / Double(shoulder[1])
+    let hipWidth: Double = Double(top.joints["leftHip"]![0] - top.joints["rightHip"]![0])
+    let pictureWidth: Double = (0.445 - 0.348) * 540 / pointsPerMetre
+    check(abs(hipWidth - pictureWidth) < 0.03, "at the top the hips are as wide across as the picture shows them")
+
+    let pair = Pose3DTrack(frames: [address, top])
+    let pelvis: Double = abs(pair.turns("leftHip", "rightHip")[1] ?? 0)
+    let chest: Double = abs(pair.turns("leftShoulder", "rightShoulder")[1] ?? 0)
+    print("  from Apple's numbers for one professional: pelvis turned \(fmt(pelvis, 0))°, chest \(fmt(chest, 0))° from address to the top")
+    check(pelvis > 40 && pelvis < 80, "the pelvis turns between address and the top (it read 0 when the body's own frame was used)")
+    check(chest > 40 && chest < 110, "the chest turns between address and the top")
+    check(Pose3DFrame.seenByCamera([1, 2], turn: turnAtTop) == nil, "a joint with numbers missing is left out")
+}
+
 if let s = Kinematics.sequence(make3D(pelvisPeak: 0.8, chestPeak: 0.6, handsPeak: 0.4), topTime: 0.9, impactTime: 1.2) {
     print("  arms-first sequence: \(s.order.joined(separator: " > "))")
     check(!s.isProximalToDistal && s.order.first == "Hands", "arms-first swing should be flagged")
