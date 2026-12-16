@@ -102,6 +102,9 @@ struct Pose3DFrame: Codable, Sendable {
     /// Metres from the middle of the hips, as the camera sees the body: x across the picture,
     /// y up, z toward the camera.
     var joints: [String: [Float]]
+    /// Where the middle of the hips is from the camera, same directions, when the request said.
+    /// Across and up follow the picture; how far away (z) is a guess from the body's size.
+    var hips: [Float]? = nil
 
     /// A joint as Apple's 3D request gives it, turned to how the camera sees it.
     ///

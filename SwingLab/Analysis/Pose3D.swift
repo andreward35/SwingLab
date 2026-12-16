@@ -39,7 +39,24 @@ enum Pose3DExtractor {
         return times
     }
 
-    static func extract(url: URL, times requested: [Double],
+    /// A small picture drawn up so its longer side is `longSide`, or the picture itself when it
+    /// is already that big. Used by the 3D check on the small reference clips.
+    static func enlarged(_ image: CGImage, longSide: Int) -> CGImage {
+        let width = image.width, height = image.height
+        guard min(width, height) > 0, max(width, height) < longSide else { return image }
+        let scale = Double(longSide) / Double(max(width, height))
+        let newWidth = Int((Double(width) * scale).rounded()), newHeight = Int((Double(height) * scale).rounded())
+        guard let context = CGContext(data: nil, width: newWidth, height: newHeight, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return image }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: newWidth, height: newHeight))
+        return context.makeImage() ?? image
+    }
+
+    /// `enlargeTo`: draw pictures smaller than this up to it before looking for the body (nil
+    /// leaves them as they are, which is what the app does).
+    static func extract(url: URL, times requested: [Double], enlargeTo: Int? = nil,
                         progress: @escaping @Sendable (Double) -> Void) async throws -> Pose3DTrack {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
@@ -70,7 +87,8 @@ enum Pose3DExtractor {
                 }
                 continue
             }
-            let handler = VNImageRequestHandler(cgImage: result.image, options: [:])
+            let picture = enlargeTo.map { enlarged(result.image, longSide: $0) } ?? result.image
+            let handler = VNImageRequestHandler(cgImage: picture, options: [:])
             guard (try? handler.perform([request])) != nil else { continue }
             if let observation = request.results?.first {
                 var out: [String: [Float]] = [:]
@@ -99,7 +117,9 @@ enum Pose3DExtractor {
                     for (key, v) in out { out[key] = [v[0], -v[1], -v[2]] }
                 }
                 if out.count >= 10 {
-                    frames.append(Pose3DFrame(t: result.actualTime.seconds, joints: out))
+                    let place = matrix.columns.3
+                    frames.append(Pose3DFrame(t: result.actualTime.seconds, joints: out,
+                                              hips: [place.x, place.y, place.z]))
                 }
             }
             progress(Double(k + 1) / Double(count))

@@ -1,0 +1,51 @@
+name: 3D check
+
+# Runs the app's 3D body reading on professional reference swings and prints what it reads, to
+# show which 3D numbers can be trusted. Run by hand, or by pushing a change to Tools/pose3d on a
+# claude/** branch (Tools/pose3d/run.env says how many clips). Mac only; nothing is published.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['Tools/pose3d/**', '.github/workflows/pose3d.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the 3D check from the app's own source
+        run: Tools/analyze/build.sh /tmp/pose3d Tools/pose3d/main.swift
+
+      - name: Keep one copy of the reference clips (not published)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/videos.zip
+          key: golfdb-videos-160-v1
+
+      - name: Fetch the reference clips and their labels
+        run: |
+          git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip -q install gdown scipy
+          /tmp/venv/bin/python Tools/baseline/labels.py /tmp/golfdb/data/golfDB.mat /tmp/labels.tsv
+          if [ ! -f /tmp/videos.zip ]; then
+            for attempt in 1 2 3; do
+              /tmp/venv/bin/gdown -q 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O /tmp/videos.zip && break
+              echo "download attempt $attempt failed"; sleep 20
+            done
+          fi
+          unzip -q /tmp/videos.zip -d /tmp/clips
+
+      - name: Read the swings in 3D
+        run: |
+          source Tools/pose3d/run.env
+          /tmp/pose3d /tmp/clips /tmp/labels.tsv "$PER_VIEW" | tee /tmp/pose3d.log
+
+      - name: Sum up
+        run: python3 Tools/pose3d/report.py /tmp/pose3d.log

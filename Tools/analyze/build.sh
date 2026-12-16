@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds the video analysis tool from the app's own source. Run from the top of this repository:
 #   Tools/analyze/build.sh /tmp/analyze
+# A second argument builds another tool from the same files in place of Tools/analyze/main.swift
+# (the 3D check: Tools/analyze/build.sh /tmp/pose3d Tools/pose3d/main.swift).
 # Used here by .github/workflows/analyze.yml and build.yml, and by the private SwingLab-videos
 # repository, which holds the owner's own swing videos.
 #
@@ -10,11 +12,12 @@
 # build.yml builds this tool on every Mac build so a missing one shows before a video does.
 set -euo pipefail
 out="${1:-/tmp/analyze}"
+main="${2:-Tools/analyze/main.swift}"
 measure=$(Tools/checks.sh measure-files)
 xcrun swiftc -O -o "$out" $measure \
   SwingLab/Analysis/PoseExtractor.swift \
   SwingLab/Analysis/LumaReader.swift SwingLab/Analysis/ClubTracker.swift \
   SwingLab/Analysis/ClubDetector.swift \
   SwingLab/Analysis/Pose3D.swift SwingLab/Analysis/Kinematics.swift \
-  Tools/analyze/main.swift
-echo "analysis tool built: $out"
+  "$main"
+echo "tool built: $out"
