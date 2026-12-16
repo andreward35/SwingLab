@@ -110,6 +110,6 @@ final class ClubDetector {
             frames.append(ClubFrame(t: t, hx: Double(hands.x), hy: Double(hands.y),
                                     angle: angle, length: hypot(dx, dy), conf: best.confidence))
         }
-        return frames.count >= 8 ? ClubTrack(aspect: aspect, frames: frames) : nil
+        return frames.count >= 8 ? ClubTrack(aspect: aspect, frames: frames, headSeen: true) : nil
     }
 }

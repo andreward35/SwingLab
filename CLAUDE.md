@@ -107,7 +107,9 @@ never been run on mirrored video.
 - The owner likes the "trace" look (a glowing swing line, dotted marks at address). The swing
   screen shows the line and marks by default and the skeleton one tap away
   (`SwingLab/Models/SwingTrace.swift`, `SwingLab/Views/TraceDrawing.swift`). The line is shown,
-  never graded. It follows the hands unless the club was tracked well. The owner asked for
+  never graded. It follows the hands; the club head only when the head itself was found
+  (`ClubTrack.headSeen`, which needs the trained detector: the motion method's guess at the
+  head was wrong on the first real clips). The owner asked for
   the plane line too (ball through the elbows, down the line): it is drawn from the spot the
   golfer marked with the Plane or Ball tool, else from an estimate of where the ball is
   (`SwingTrace.shaftAngle`, `groundBelowAnkles`), shown with a dotted ring and said to be

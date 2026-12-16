@@ -266,7 +266,7 @@ struct TraceSheet: View {
                             .resizable()
                             .scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                        Text("The line follows your hands unless the club was tracked well on this swing. It is there to look at and to compare with your own swings, not a grade.")
+                        Text("The line follows your hands, or the club head on a swing where the app found the head itself. It is there to look at and to compare with your own swings, not a grade.")
                             .font(.caption).foregroundStyle(Theme.secondaryText)
                         ShareLink(item: Image(uiImage: image),
                                   preview: SharePreview("Swing trace", image: Image(uiImage: image))) {

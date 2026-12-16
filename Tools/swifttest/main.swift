@@ -1464,13 +1464,13 @@ do {
     }
 
     // The club head is drawn only when the club was followed well on this swing.
-    func clubTrack(seen: (Int) -> Bool) -> ClubTrack {
+    func clubTrack(headSeen: Bool? = true, seen: (Int) -> Bool) -> ClubTrack {
         var frames: [ClubFrame] = []
         for (i, f) in plain.track.frames.enumerated() {
             guard let h = handsOf(f) else { continue }
             frames.append(ClubFrame(t: f.t, hx: h.x, hy: h.y, angle: 90, length: 0.2, conf: seen(i) ? 0.8 : 0.05))
         }
-        return ClubTrack(aspect: plain.track.aspect, frames: frames)
+        return ClubTrack(aspect: plain.track.aspect, frames: frames, headSeen: headSeen)
     }
     let holeFrom: Double = address + (impact - address) * 0.4
     let holeTo: Double = address + (impact - address) * 0.75
@@ -1485,6 +1485,13 @@ do {
     let handY: Double = plain.trace?.back.first?.y ?? 0
     check(abs(headY - handY - 0.2) < 0.02, "the club-head line is where the club head is")
     check(patchy?.source == .hands, "a club found in only half the pictures falls back to the hands")
+    // The motion method knows which way the shaft points, not where the head is (seen on the
+    // first real phone clips), so however steadily it followed the club the hands are drawn.
+    let guessed = SwingTrace.make(track: plain.track, metrics: plain.metrics, faceOn: false, club: clubTrack(headSeen: nil) { $0 % 10 != 0 })
+    check(guessed?.source == .hands, "a club whose head was only guessed at is never drawn as the club head")
+    check(guessed?.plane?.ball.source == .estimated, "and its guessed tip is not taken for the ball")
+    let old: ClubTrack? = try? JSONDecoder().decode(ClubTrack.self, from: Data("{\"aspect\":0.5,\"frames\":[]}".utf8))
+    check(old != nil && old?.headSeen == nil, "a club saved before this is read, as one whose head was not seen")
     check(holed?.source == .hands, "a club lost for a third of the swing falls back to the hands")
     check(good?.hipLine == plain.trace?.hipLine && good?.headBox == plain.trace?.headBox, "the marks are the same whichever line is drawn")
 

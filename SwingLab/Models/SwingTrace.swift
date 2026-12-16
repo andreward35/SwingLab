@@ -6,9 +6,10 @@ import CoreGraphics      // not on the Linux machines that run the checks; Found
 /// The swing as one line, with the marks a golfer watches it against.
 ///
 /// The line is the path of the hands (the middle of the two wrists), smoothed, in three parts:
-/// going back, coming down, and through the ball to the finish. When the club was tracked well
-/// enough on this swing it is the path of the club head instead. The hands are only a rough
-/// guide to the club: the same shape, smaller.
+/// going back, coming down, and through the ball to the finish. When the club head itself was
+/// found in the pictures on this swing (`ClubTrack.headSeen`, which needs the trained detector)
+/// it is the path of the club head instead. The hands are only a rough guide to the club: the
+/// same shape, smaller.
 ///
 /// The marks are frozen where the golfer stood at address: a box at the head, a line behind
 /// the backside (down the line) or outside the trail hip (face-on), and the line of the spine.
@@ -92,10 +93,11 @@ struct SwingTrace: Sendable {
 
     // MARK: Making one
 
-    /// How well the club must have been followed before its head is drawn instead of the hands:
+    /// How well the club head must have been followed before it is drawn instead of the hands:
     /// found in this share of the tracked pictures from address to impact, with no hole longer
-    /// than this share of that time. Club tracking is experimental and has never seen phone
-    /// video, so these are guesses to be set again on real footage.
+    /// than this share of that time. Only a club whose head was seen counts at all: on the
+    /// first real phone clips the motion method passed these tests on every swing while its
+    /// guess at the head stopped short of the club and drew a line full of kinks.
     static let clubSeenShare = 0.7
     static let clubLongestGap = 0.25
     static let clubConfidence = 0.3
@@ -151,9 +153,9 @@ struct SwingTrace: Sendable {
                     if abs(out) > abs(swungOut) { swungOut = out }
                 }
             }
-            // A club tracked confidently at address points at the ball with its head.
+            // A club head found confidently at address is where the ball is.
             var marked = ball
-            if marked == nil, let club, let still = club.frame(nearest: address),
+            if marked == nil, let club, club.headSeen == true, let still = club.frame(nearest: address),
                abs(still.t - address) < 0.1, still.conf >= 0.5 {
                 let tip = club.tip(still)
                 marked = Ball(x: Double(tip.x), y: Double(tip.y), source: .club)
@@ -164,8 +166,9 @@ struct SwingTrace: Sendable {
         return trace
     }
 
-    /// The club head's path, or nil when the club was not followed well enough to trust.
+    /// The club head's path, or nil when the head was not seen or not followed well enough to trust.
     private static func clubHead(_ club: ClubTrack, address: Double, impact: Double, finish: Double) -> [Point]? {
+        guard club.headSeen == true else { return nil }
         let swing = club.frames.filter { $0.t >= address && $0.t <= impact }
         let seen = swing.filter { $0.conf >= clubConfidence }
         guard swing.count >= 8, Double(seen.count) >= clubSeenShare * Double(swing.count) else { return nil }

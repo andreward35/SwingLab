@@ -68,6 +68,11 @@ struct ClubFrame: Codable, Sendable {
 struct ClubTrack: Codable, Sendable {
     var aspect: Double
     var frames: [ClubFrame]
+    /// True only when the club head itself was found in the pictures (the trained detector).
+    /// The motion method finds which way the shaft points but only guesses how long it is, so
+    /// its `tip` is a point along the shaft, not the club head. On the first real phone clips
+    /// that point stopped well short of the head and jumped about.
+    var headSeen: Bool? = nil
 
     func frame(nearest time: Double) -> ClubFrame? {
         frames.min { abs($0.t - time) < abs($1.t - time) }
