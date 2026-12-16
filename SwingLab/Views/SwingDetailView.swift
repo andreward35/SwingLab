@@ -147,6 +147,11 @@ struct SwingDetailView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                } else if swing.pose3DData != nil {
+                    // The video was removed but the 3D figure built from it was kept.
+                    Button { show3D = true } label: {
+                        Label("3D body view", systemImage: "rotate.3d")
+                    }
                 }
             }
         }
