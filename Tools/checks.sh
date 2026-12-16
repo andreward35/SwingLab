@@ -11,6 +11,8 @@
 #        Tools/checks.sh real-swings      the saved tracking of the reference swings, measured again
 #        Tools/checks.sh privacy          no network code outside the one allowed file
 #        Tools/checks.sh evaluate-tool <where to put it>
+#        Tools/checks.sh measure-files    the list of files that turn tracking into measurements
+#                                         (Tools/analyze/build.sh builds the video tool from it)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,6 +44,10 @@ case "${1:-}" in
     $SWIFTC --version 2>&1 | head -1
     $SWIFTC -O -o "$WORK/swingtests" $PURE Tools/swifttest/main.swift
     "$WORK/swingtests"
+    ;;
+
+  measure-files)
+    echo $MEASURE
     ;;
 
   evaluate-tool)

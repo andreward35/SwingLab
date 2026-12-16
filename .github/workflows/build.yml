@@ -35,6 +35,11 @@ jobs:
         if: always()
         run: Tools/checks.sh real-swings
 
+      # The tool that measures the owner's own videos in the private SwingLab-videos repository.
+      # Built here so a file it needs and does not list is found by this build, not by a video.
+      - name: Build the video analysis tool
+        run: Tools/analyze/build.sh /tmp/analyze
+
       - name: Build for the iOS simulator (no signing)
         if: always()
         run: |

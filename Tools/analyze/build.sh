@@ -1,14 +1,18 @@
 #!/bin/bash
 # Builds the video analysis tool from the app's own source. Run from the top of this repository:
 #   Tools/analyze/build.sh /tmp/analyze
-# Used here by .github/workflows/analyze.yml and by the private SwingLab-videos repository, which
-# holds the owner's own swing videos. Keep the file list in step with what Tools/analyze/main.swift uses.
+# Used here by .github/workflows/analyze.yml and build.yml, and by the private SwingLab-videos
+# repository, which holds the owner's own swing videos.
+#
+# The files that turn tracking into measurements come from the one list in Tools/checks.sh, so a
+# new file the analysis needs cannot be forgotten here (it was once: the tool stopped building
+# the day the owner's first videos arrived). Only the Apple-only files are listed below, and
+# build.yml builds this tool on every Mac build so a missing one shows before a video does.
 set -euo pipefail
 out="${1:-/tmp/analyze}"
-xcrun swiftc -O -o "$out" \
-  SwingLab/Models/Pose.swift SwingLab/Models/Metrics.swift \
-  SwingLab/Models/Reference.swift SwingLab/Analysis/SwingAnalyzer.swift SwingLab/Analysis/PoseExtractor.swift \
-  SwingLab/Analysis/PersonPicker.swift \
+measure=$(Tools/checks.sh measure-files)
+xcrun swiftc -O -o "$out" $measure \
+  SwingLab/Analysis/PoseExtractor.swift \
   SwingLab/Analysis/LumaReader.swift SwingLab/Analysis/ClubTracker.swift \
   SwingLab/Analysis/ClubDetector.swift \
   SwingLab/Analysis/Pose3D.swift SwingLab/Analysis/Kinematics.swift \
