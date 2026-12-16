@@ -36,7 +36,25 @@ struct KinematicSequence {
     var isProximalToDistal: Bool { pelvisPeakTime <= chestPeakTime && chestPeakTime <= handsPeakTime }
 }
 
+/// A number the 3D body model can be asked for.
+enum BodyNumber: String, CaseIterable {
+    case forwardBend, pelvisTurnAtTop, pelvisTurnAtImpact, chestTurn, chestMinusPelvis, sideBend, sequence
+}
+
 enum Kinematics {
+
+    /// The 3D numbers worth showing, decided by reading Apple's body model on 300 professional
+    /// swings, 150 from each camera angle (`Tools/pose3d`; README, "The 3D view beside the clip").
+    /// Down the line, forward bend follows the 2D measurement (31 degrees at address, r = 0.84)
+    /// and pelvis turn at the top lands where motion capture puts professionals (middle 45,
+    /// four in five between 30 and 58). The rest does not: the model turns chest and hips as
+    /// one block (chest turn 48 where motion capture finds 90 to 105, two degrees more than the
+    /// pelvis), reads the hips square at impact (-1 where they are about 40 open) and side
+    /// bend at impact as 3 (about 30). Face-on, on those small pictures, forward bend changes
+    /// sign and turn at impact runs from -66 to 66, so nothing is shown.
+    static func shown(faceOn: Bool) -> [BodyNumber] {
+        faceOn ? [] : [.forwardBend, .pelvisTurnAtTop]
+    }
 
     /// +1 or -1 so that turning away from the target comes out positive whichever way the golfer faces.
     static func turnSign(_ track: Pose3DTrack, topIndex: Int?) -> Double {

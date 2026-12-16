@@ -1652,6 +1652,13 @@ do {
 
 print("\n== The 3D figure between pictures, and marks on the timeline ==")
 do {
+    // Which 3D numbers the screen shows: only those that passed on the professional swings.
+    let downTheLine: [BodyNumber] = Kinematics.shown(faceOn: false)
+    check(downTheLine == [.forwardBend, .pelvisTurnAtTop], "down the line the 3D view shows forward bend and pelvis turn at the top only")
+    check(Kinematics.shown(faceOn: true).isEmpty, "face-on the 3D view shows no number")
+    check(!downTheLine.contains(.chestTurn) && !downTheLine.contains(.pelvisTurnAtImpact) && !downTheLine.contains(.sequence),
+          "chest turn, turn at impact and the sequence are not shown from the 3D model")
+
     // The figure and its numbers at any moment, so they can move with the video.
     let track: Pose3DTrack = make3D(pelvisPeak: 0.4, chestPeak: 0.6, handsPeak: 0.85)
     let sign: Double = Kinematics.turnSign(track, topIndex: track.index(nearest: 0.9))

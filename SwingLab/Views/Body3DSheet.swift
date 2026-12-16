@@ -1,9 +1,8 @@
 import SwiftUI
-import Charts
 
 /// The swing in 3D beside its video: a figure that can be turned round, moving with the clip
-/// under one slider, with the body's turn and bend at that moment, the positions table and the
-/// kinematic sequence that 3D motion-capture apps report.
+/// under one slider. Of the numbers the 3D model gives, only those that stood up on the
+/// professional swings are shown (`Kinematics.shown`).
 struct Body3DSheet: View {
     @Bindable var swing: Swing
     @Environment(\.dismiss) private var dismiss
@@ -145,10 +144,7 @@ struct Body3DSheet: View {
         let address = Kinematics.angles(track, at: 0, sign: sign)
         let top = topIndex.map { Kinematics.angles(track, at: $0, sign: sign) }
         let impact = impactIndex.map { Kinematics.angles(track, at: $0, sign: sign) }
-        let sequence: KinematicSequence? = {
-            guard let t = m?.topTime, let imp = m?.impactTime else { return nil }
-            return Kinematics.sequence(track, topTime: t, impactTime: imp)
-        }()
+        let numbers = Kinematics.shown(faceOn: swing.isFaceOn)
         let pose = track.frame(at: now) ?? track.frames[0]
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -190,24 +186,23 @@ struct Body3DSheet: View {
                 .buttonStyle(ChipButtonStyle())
             }
 
-            VStack(spacing: 10) {
+            if !numbers.isEmpty {
                 HStack(spacing: 10) {
-                    tile("Pelvis turn", live.pelvisTurn)
-                    tile("Chest turn", live.chestTurn)
+                    if numbers.contains(.forwardBend) {
+                        tile("Forward bend now", live.chestBend)
+                    }
+                    if numbers.contains(.pelvisTurnAtTop) {
+                        tile("Hip turn at the top", top?.pelvisTurn.map { abs($0) }, rough: true)
+                    }
                 }
-                HStack(spacing: 10) {
-                    tile("Forward bend", live.chestBend)
-                    tile("Side bend", live.sideBend)
+                if numbers.contains(.forwardBend) {
+                    bendTable(address: address, top: top, impact: impact)
                 }
             }
 
-            positionsTable(address: address, top: top, impact: impact)
-
-            if let sequence {
-                sequenceSection(sequence)
-            }
-
-            Text("Drag the figure to turn it. The numbers are for the moment the slider is on. Turn is measured from address: positive is away from the target, negative is open toward it. These are estimates from one camera, and turn is the least sure of them, so compare your own swings with each other, not with a number you read elsewhere.")
+            Text(numbers.isEmpty
+                 ? "Drag the figure to turn it. The figure is the phone's own estimate of the body from one camera. Filmed face-on, its numbers did not hold up when checked on tour players' swings, so none are shown."
+                 : "Drag the figure to turn it. The figure is the phone's own estimate of the body from one camera. Checked on tour players' swings, its forward bend holds up and its hip turn at the top is roughly where theirs is measured, so those are shown. It shows the shoulders turning only about half as far as they really do, and the hips square at impact when they are open, so no number is given for those. Compare your own swings with each other.")
                 .font(.caption2).foregroundStyle(Theme.secondaryText)
         }
     }
@@ -240,31 +235,20 @@ struct Body3DSheet: View {
         .accessibilityLabel("3D figure of the swing. Drag to turn it.")
     }
 
-    private func positionsTable(address: BodyAngles, top: BodyAngles?, impact: BodyAngles?) -> some View {
+    private func bendTable(address: BodyAngles, top: BodyAngles?, impact: BodyAngles?) -> some View {
         func cell(_ v: Double?) -> String { v.map { String(format: "%.0f°", $0) } ?? "–" }
-        let rows: [(String, Double?, Double?, Double?)] = [
-            ("Pelvis turn", address.pelvisTurn, top?.pelvisTurn, impact?.pelvisTurn),
-            ("Chest turn", address.chestTurn, top?.chestTurn, impact?.chestTurn),
-            ("Chest minus pelvis", address.xFactor, top?.xFactor, impact?.xFactor),
-            ("Forward bend", address.chestBend, top?.chestBend, impact?.chestBend),
-            ("Side bend", address.sideBend, top?.sideBend, impact?.sideBend)
-        ]
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Positions").eyebrow()
+            Text("Forward bend").eyebrow()
             Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 6) {
                 GridRow {
-                    Text("").gridColumnAlignment(.leading)
                     Text("Address").font(.caption).foregroundStyle(Theme.secondaryText)
                     Text("Top").font(.caption).foregroundStyle(Theme.secondaryText)
                     Text("Impact").font(.caption).foregroundStyle(Theme.secondaryText)
                 }
-                ForEach(rows, id: \.0) { row in
-                    GridRow {
-                        Text(row.0).font(.subheadline)
-                        Text(cell(row.1)).font(.subheadline.monospacedDigit())
-                        Text(cell(row.2)).font(.subheadline.monospacedDigit())
-                        Text(cell(row.3)).font(.subheadline.monospacedDigit())
-                    }
+                GridRow {
+                    Text(cell(address.chestBend)).font(.subheadline.monospacedDigit())
+                    Text(cell(top?.chestBend)).font(.subheadline.monospacedDigit())
+                    Text(cell(impact?.chestBend)).font(.subheadline.monospacedDigit())
                 }
             }
             .foregroundStyle(Theme.text)
@@ -272,47 +256,10 @@ struct Body3DSheet: View {
         .card()
     }
 
-    private struct CurvePoint: Identifiable {
-        let id: String
-        let t: Double
-        let segment: String
-        let value: Double
-    }
-
-    private func sequenceSection(_ s: KinematicSequence) -> some View {
-        let start = s.samples.first?.t ?? 0
-        let points: [CurvePoint] = s.samples.flatMap { sample in
-            [CurvePoint(id: "p\(sample.id)", t: sample.t - start, segment: "Pelvis", value: sample.pelvis),
-             CurvePoint(id: "c\(sample.id)", t: sample.t - start, segment: "Chest", value: sample.chest),
-             CurvePoint(id: "h\(sample.id)", t: sample.t - start, segment: "Hands", value: sample.hands)]
-        }
-        let severity: Severity = s.isProximalToDistal ? .good : .watch
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Kinematic sequence").eyebrow()
-            HStack(spacing: 6) {
-                Image(systemName: severity.symbol).foregroundStyle(severity.color)
-                Text("Peak speed order: " + s.order.joined(separator: " → "))
-                    .font(.subheadline.bold())
-                    .foregroundStyle(Theme.text)
-            }
-            Chart(points) { point in
-                LineMark(x: .value("Seconds from the top", point.t), y: .value("% of peak", point.value))
-                    .foregroundStyle(by: .value("Segment", point.segment))
-            }
-            .chartXAxisLabel("Seconds from the top of the backswing")
-            .chartYAxisLabel("% of each segment's own peak speed")
-            .frame(height: 180)
-            Text(String(format: "Peaks: pelvis %.0f°/s, chest %.0f°/s, hands %.1f m/s. Efficient swings usually peak pelvis first, then chest, then hands, each later and faster than the one before.",
-                        s.pelvisPeak, s.chestPeak, s.handsPeak))
-                .font(.caption).foregroundStyle(Theme.secondaryText)
-        }
-        .card()
-    }
-
-    private func tile(_ title: String, _ value: Double?) -> some View {
+    private func tile(_ title: String, _ value: Double?, rough: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(Theme.secondaryText)
-            Text(value.map { String(format: "%.0f°", $0) } ?? "–")
+            Text((rough && value != nil ? "about " : "") + (value.map { String(format: "%.0f°", $0) } ?? "–"))
                 .font(.title3.monospacedDigit().bold())
                 .foregroundStyle(Theme.text)
         }

@@ -410,6 +410,49 @@ a camera behind the ball sees it, so the question is what side bend does to that
   swaps which is which from behind), so the tilt is taken without regard to which shoulder is
   lower. No 3D measurement was used, and no amateur swing.
 
+### What the phone's 3D body model can and cannot measure
+
+The 3D body view uses the 3D body model built into the iPhone. It was read on 300 of the
+reference swings, 150 from each camera angle, at address, the top and impact
+(`Tools/pose3d`, the "3D check" job; one hour of cloud Mac time). Middle value, with the range
+that holds four swings in five:
+
+| Down the line | The 3D model | Motion capture of good players |
+|---|---|---|
+| Forward bend at address | 31 (24 to 38) | agrees with the app's 2D figure, r = 0.84 |
+| Pelvis turn at the top | 45 (30 to 58) | about 45 to 55 |
+| Chest turn at the top | 48 (33 to 60) | about 90 to 105 |
+| Chest minus pelvis at the top | 2 (-1 to 6) | about 35 to 55 |
+| Pelvis turn at impact | -1 (-14 to 15) | about 35 to 45 open |
+| Side bend at impact | 3 (-7 to 14) | about 25 to 35 toward the trail side |
+
+So the model gets the bend of the spine and, roughly, how far the hips have turned by the
+top. It turns the chest and the hips as one block, and by impact it has them back square: it
+does not see the shoulders out-turning the hips going back or the hips opening coming down,
+which are the two things the 3D apps make most of. The same pattern showed on the four sharp
+phone clips (pelvis 29 to 40 at the top, chest 44 to 46, both about 5 at impact), and making
+the small reference pictures six times bigger changed nothing, so it is the model, not the
+picture. Where the hips are in space was no better: how far it has them move across the
+picture has nothing to do with the 2D measurement of hips toward the ball (r = 0).
+
+Face-on, on the small broadcast pictures, nothing held: forward bend changes sign (25 at
+address, -7 at the top), pelvis turn at the top is 37 with four in five anywhere from 15 to
+58, and turn at impact runs from -66 to 66. Whether a sharp phone clip filmed face-on does
+better is not known.
+
+How wide the shoulders look in the 2D tracking tells the same story about what one camera
+behind the ball can see: at the top they look 0.53 of the torso wide (0.44 to 0.62), against
+about 0.58 for shoulders seen square, which is anything from 65 degrees of turn upward. From
+behind the ball the last 30 degrees of shoulder turn barely changes the picture. From face-on
+it changes it a lot, which is why turn is better judged from there.
+
+What the app does with this: the 3D view shows the figure, forward bend through the swing and
+hip turn at the top as "about"; it shows no chest turn, no difference between chest and hips,
+no turn at impact, no side bend and no kinematic sequence, and nothing at all face-on
+(`Kinematics.shown`, held by the tests). No remark or advice is made from any 3D number. A
+"make a fuller turn" remark like the 3D apps give would need a body model trained for it,
+which is what those companies built.
+
 ## Starting from the miss
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and
