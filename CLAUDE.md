@@ -190,16 +190,26 @@ never been run on mirrored video.
    Mac-minutes). Read the results from that repo's `results` branch into the scratchpad only;
    nothing about the people or places in them belongs in this public repository. What they
    showed: the body lines sit on the body, the swing was found and timed in every clip, and
-   the club line follows the shaft in the pictures looked at. What they broke or put in
-   doubt, still to fix: (a) the 3D numbers are read in the pelvis's own frame
-   (`Pose3D.swift` takes `position`, which is relative to the hips with the hips on the x
-   axis), so pelvis turn is always 0 and chest turn and bend are far too small; (b) a clip
+   the club line follows the shaft in the pictures looked at. Fixed since, and seen on those
+   clips: the swing line drawn from the motion tracker's guess at the club head was full of
+   kinks and stopped short of the club, so the line is the hands unless the head itself was
+   found (smooth on all four; the head box, backside line and plane line sit sensibly); and
+   the 3D numbers were read in the pelvis's own frame, so pelvis turn was always 0 (now
+   turned by the request's camera matrix, `Pose3DFrame.seenByCamera`: pelvis turn at the top
+   reads 29 to 40 degrees and forward bend agrees with the 2D figure, but chest turn reads
+   only about 45, half of what is taught, so the 3D turn numbers are not to be trusted yet).
+   The public `analyze.yml` rehearsal is the free way to try Mac-only code before spending
+   the private repo's minutes. What they broke or put in doubt, still to fix: (b) a clip
    that changes size part-way (a screen recording of Photos, which zooms when its buttons
    hide) reads as the head and hips lifting, and nothing notices that the picture changed;
    (c) "club steepens" was remarked on in three clips of four at 25 to 29 degrees, and that
    limit has never been set from anything, so it should not be read as a finding yet. The
    golfers in those clips read as right-handed and the pictures agree; no left-handed swing
-   has been through real video yet.
+   has been through real video yet. A first try at finding the club head from what moves
+   between pictures followed it up the backswing on one clip and lost it coming down (60
+   pictures a second); a club-head line needs that solved or the trained detector (item 5).
+   The tool now saves `pose.json` and `club.json` beside the private results, so the swing
+   line and the measuring can be tried again on Linux without a Mac.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,

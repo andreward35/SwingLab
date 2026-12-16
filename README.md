@@ -538,9 +538,12 @@ sway and posture. "Swing trace picture" in the ••• menu makes one still of
 address with the whole line on it, to keep or share. (The plane line is described below.)
 
 The line follows the hands (the middle of the two wrists, smoothed). It follows the club head
-only when the experimental club tracking found the club in seven pictures of ten from address
-to impact with no long hole; the legend on the video says which. The hands are only a rough
-guide to the club: the same shape, smaller. The line is not graded. It is there to look at
+only when the head itself was found in the pictures, in seven of ten from address to impact
+with no long hole, which needs the trained clubhead detector the app does not have yet. The
+experimental motion tracking finds which way the shaft points but only guesses its length:
+on the first real phone clips its guess stopped short of the club head and made a line full
+of kinks, so it is no longer drawn as one. The legend on the video says which is shown. The
+hands are only a rough guide to the club: the same shape, smaller. The line is not graded. It is there to look at
 and to compare with your own swings.
 
 All of it is worked out in `SwingLab/Models/SwingTrace.swift` and drawn by
