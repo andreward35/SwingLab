@@ -2,8 +2,6 @@ import Foundation
 import AVFoundation
 import CoreGraphics
 import ImageIO
-import Vision
-import simd
 
 // Runs SwingLab's real analysis on a real video, on a Mac in the cloud.
 // usage: analyze <video file> <output folder>
@@ -143,59 +141,6 @@ if let trace {
     }
 }
 
-/// Everything Apple's 3D request says about a few joints at one moment: each joint in the
-/// body's own frame, as the request says the camera sees it, and where it is in the picture,
-/// with the matrix that is meant to lead from one to the other. Numbers only.
-func readout3D(_ label: String, _ time: Double) async {
-    let source = AVAssetImageGenerator(asset: AVURLAsset(url: videoURL))
-    source.appliesPreferredTrackTransform = true
-    let tolerance = CMTime(seconds: 1.0 / 120.0, preferredTimescale: 600)
-    source.requestedTimeToleranceBefore = tolerance
-    source.requestedTimeToleranceAfter = tolerance
-    source.maximumSize = CGSize(width: 960, height: 960)
-    guard let result = try? await source.image(at: CMTime(seconds: time, preferredTimescale: 600)) else {
-        say("3D READOUT \(label): no picture")
-        return
-    }
-    let request = VNDetectHumanBodyPose3DRequest()
-    let handler = VNImageRequestHandler(cgImage: result.image, options: [:])
-    guard (try? handler.perform([request])) != nil, let seen = request.results?.first else {
-        say("3D READOUT \(label): nothing found")
-        return
-    }
-    func columns(_ m: simd_float4x4) -> String {
-        let all: [SIMD4<Float>] = [m.columns.0, m.columns.1, m.columns.2, m.columns.3]
-        let parts: [String] = all.map { String(format: "[%.3f %.3f %.3f %.3f]", $0.x, $0.y, $0.z, $0.w) }
-        return parts.joined(separator: " ")
-    }
-    let height = Double(seen.bodyHeight)
-    say("3D READOUT \(label) at \(fmt(time, 2)) s, picture \(result.image.width) x \(result.image.height), body height \(fmt(height, 2)) m")
-    say("  camera matrix by columns: " + columns(seen.cameraOriginMatrix))
-    if let root = try? seen.recognizedPoint(.root) {
-        say("  root's own matrix by columns: " + columns(root.position))
-    }
-    let names: [(VNHumanBodyPose3DObservation.JointName, String)] = [
-        (.root, "root"), (.leftHip, "leftHip"), (.rightHip, "rightHip"),
-        (.leftShoulder, "leftShoulder"), (.rightShoulder, "rightShoulder"), (.centerHead, "centerHead"),
-        (.leftWrist, "leftWrist"), (.rightWrist, "rightWrist"), (.leftAnkle, "leftAnkle"), (.rightAnkle, "rightAnkle")
-    ]
-    for (name, key) in names {
-        var parts: [String] = []
-        if let point = try? seen.recognizedPoint(name) {
-            let c = point.position.columns.3
-            parts.append(String(format: "own (%.3f %.3f %.3f)", c.x, c.y, c.z))
-        }
-        if let matrix = try? seen.cameraRelativePosition(name) {
-            let c = matrix.columns.3
-            parts.append(String(format: "camera (%.3f %.3f %.3f)", c.x, c.y, c.z))
-        }
-        if let spot = try? seen.pointInImage(name) {
-            parts.append(String(format: "picture (%.3f %.3f)", spot.x, spot.y))
-        }
-        say("  \(key): " + parts.joined(separator: ", "))
-    }
-}
-
 // 4. 3D model (Apple's 3D pose): this is the first time it runs on real footage.
 if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactTime {
     let start3D = Date()
@@ -226,11 +171,6 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
             }
             say("Raw 3D joints at address (x, y, z in metres): " + raw.joined(separator: "; "))
         }
-        // A readout to settle which way Apple's 3D numbers face. To be removed once pelvis
-        // turn reads sensibly on real video.
-        await readout3D("address", a)
-        await readout3D("top", t)
-        await readout3D("impact", i)
     } else {
         say("")
         say("3D MODEL: Apple's 3D pose request returned nothing for this clip")
