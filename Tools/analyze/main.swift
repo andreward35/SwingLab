@@ -122,6 +122,24 @@ encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 if let data = try? encoder.encode(metrics) {
     try? data.write(to: outURL.appendingPathComponent("metrics.json"))
 }
+// The tracking itself, kept beside the results (which stay private), so a change to the analysis
+// can be tried on this clip again without a Mac.
+if let data = try? JSONEncoder().encode(pose) {
+    try? data.write(to: outURL.appendingPathComponent("pose.json"))
+}
+if let club, let data = try? JSONEncoder().encode(club) {
+    try? data.write(to: outURL.appendingPathComponent("club.json"))
+}
+
+// The swing line, marks and plane line exactly as the app's swing screen makes them.
+let trace = SwingTrace.make(track: pose, metrics: metrics, faceOn: faceOn, club: club)
+if let trace {
+    say("")
+    say("SWING LINE: follows the \(trace.source.name.lowercased()); \(trace.back.count) points back, \(trace.down.count) down, \(trace.through.count) through")
+    if let plane = trace.plane {
+        say("Plane line: ball taken from \(plane.ball.source.rawValue)")
+    }
+}
 
 // 4. 3D model (Apple's 3D pose): this is the first time it runs on real footage.
 if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactTime {
@@ -182,7 +200,69 @@ func save(_ image: CGImage, _ name: String) {
     CGImageDestinationFinalize(destination)
 }
 
-func picture(at time: Double, name: String, annotate: Bool) async {
+/// The app's swing line drawn the way the swing screen draws it (TraceDrawing.swift): a glowing
+/// line, blue going back, lime coming down, white through the ball. `upTo` nil draws all of it.
+func drawSwingLine(_ context: CGContext, _ trace: SwingTrace, upTo time: Double?, width w: Int, height h: Int) {
+    func place(_ p: SwingTrace.Point) -> CGPoint { CGPoint(x: p.x * Double(w), y: (1 - p.y) * Double(h)) }
+    let thick = max(3, CGFloat(min(w, h)) * 0.012)
+    let colours: [(CGFloat, CGFloat, CGFloat)] = [(0.224, 0.784, 0.941), (0.776, 0.957, 0.196), (1, 1, 1)]
+    for part in SwingTrace.Part.allCases {
+        let points = time.map { trace.points(part, upTo: $0) } ?? trace.points(part)
+        guard points.count >= 2 else { continue }
+        let path = CGMutablePath()
+        path.move(to: place(points[0]))
+        // Through the middle of each pair of points, so the corners are rounded off.
+        for i in 1..<points.count - 1 {
+            let here = place(points[i]), next = place(points[i + 1])
+            path.addQuadCurve(to: CGPoint(x: (here.x + next.x) / 2, y: (here.y + next.y) / 2), control: here)
+        }
+        path.addLine(to: place(points[points.count - 1]))
+        let c = colours[part.rawValue]
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        for (alpha, scale) in [(CGFloat(0.16), CGFloat(3.2)), (0.32, 1.9), (0.95, 1.0)] {
+            context.setStrokeColor(red: c.0, green: c.1, blue: c.2, alpha: alpha)
+            context.setLineWidth(thick * scale)
+            context.addPath(path)
+            context.strokePath()
+        }
+        context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 0.75)
+        context.setLineWidth(thick * 0.3)
+        context.addPath(path)
+        context.strokePath()
+    }
+}
+
+/// The marks frozen at address, as fine white dots: head box, the line behind the backside, the
+/// spine line, and the plane line with a ring where the ball is taken to be.
+func drawMarks(_ context: CGContext, _ trace: SwingTrace, width w: Int, height h: Int) {
+    func place(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * Double(w), y: (1 - y) * Double(h)) }
+    let dot = max(2, CGFloat(min(w, h)) * 0.004)
+    context.setLineCap(.round)
+    context.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 0.9)
+    context.setLineWidth(dot)
+    context.setLineDash(phase: 0, lengths: [0.1, dot * 3.2])
+    if let box = trace.headBox {
+        let rect = CGRect(x: box.x * Double(w), y: (1 - box.y - box.height) * Double(h), width: box.width * Double(w), height: box.height * Double(h))
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: rect.width * 0.18, cornerHeight: rect.width * 0.18, transform: nil))
+        context.strokePath()
+    }
+    for line in [trace.hipLine, trace.spineLine, trace.plane?.line] {
+        guard let line else { continue }
+        context.move(to: place(line.x1, line.y1))
+        context.addLine(to: place(line.x2, line.y2))
+        context.strokePath()
+    }
+    if let plane = trace.plane {
+        let centre = place(plane.ball.x, plane.ball.y)
+        let radius = max(5, CGFloat(min(w, h)) * 0.014)
+        if plane.ball.isExact { context.setLineDash(phase: 0, lengths: []) }
+        context.strokeEllipse(in: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
+    }
+    context.setLineDash(phase: 0, lengths: [])
+}
+
+func picture(at time: Double, name: String, annotate: Bool, wholeLine: Bool = false) async {
     let safe = max(0, min(duration - 0.02, time))
     guard let image = try? await generator.image(at: CMTime(seconds: safe, preferredTimescale: 600)).image else { return }
     guard annotate else { save(image, name); return }
@@ -202,8 +282,18 @@ func picture(at time: Double, name: String, annotate: Bool) async {
     }
     let scale = CGFloat(h) / 640
 
-    // Hand path so far: blue going back, orange coming down.
-    if let start = metrics.addressTime {
+    // The swing line as the app draws it. The whole of it with the marks for the one picture
+    // that stands for the swing screen; otherwise as much as has been swung so far.
+    if wholeLine, let trace {
+        drawMarks(context, trace, width: w, height: h)
+        drawSwingLine(context, trace, upTo: nil, width: w, height: h)
+        if let result = context.makeImage() { save(result, name) }
+        return
+    }
+    if let trace {
+        drawSwingLine(context, trace, upTo: safe, width: w, height: h)
+    } else if let start = metrics.addressTime {
+        // No swing line could be made: the tracker's own hand positions, joined up as they come.
         let top = metrics.topTime ?? .infinity
         var last: (CGPoint, Double)?
         for frame in pose.frames where frame.t >= start && frame.t <= min(safe, metrics.impactTime ?? .infinity) {
@@ -251,6 +341,9 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
     for (name, time) in positions {
         await picture(at: time, name: "position-\(name).jpg", annotate: true)
     }
+    // What the app's swing screen shows when it opens: the golfer at address, the whole swing
+    // line, the dotted marks and the plane line.
+    await picture(at: a, name: "swing-line.jpg", annotate: true, wholeLine: true)
     // Club tracking through the downswing, where it matters and is hardest.
     for k in 0..<8 {
         let time = t + (i - t) * Double(k) / 7

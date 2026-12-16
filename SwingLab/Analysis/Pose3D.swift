@@ -74,10 +74,23 @@ enum Pose3DExtractor {
             guard (try? handler.perform([request])) != nil else { continue }
             if let observation = request.results?.first {
                 var out: [String: [Float]] = [:]
-                for (name, key) in joints {
-                    if let point = try? observation.recognizedPoint(name) {
-                        let c = point.position.columns.3
-                        out[key] = [c.x, c.y, c.z]
+                // Each joint as the camera sees it, measured from the hips. A joint's own
+                // `position` is no use for turn: it is given in the hips' own frame, with the
+                // hips always lying along x, so the pelvis never appears to turn and the chest
+                // only turns against it. (Found on the first real phone clips: pelvis turn read
+                // 0 degrees at every moment.)
+                if let hips = try? observation.cameraRelativePosition(.root) {
+                    let origin = hips.columns.3
+                    for (name, key) in joints {
+                        if let seen = try? observation.cameraRelativePosition(name) {
+                            let c = seen.columns.3
+                            out[key] = [c.x - origin.x, c.y - origin.y, c.z - origin.z]
+                        }
+                    }
+                    // Kept head-up whichever way the camera's own axes point: a half turn about
+                    // the sideways axis, which leaves left and right as they were.
+                    if let head = out["centerHead"] ?? out["centerShoulder"], head[1] < 0 {
+                        for (key, v) in out { out[key] = [v[0], -v[1], -v[2]] }
                     }
                 }
                 if out.count >= 10 {
