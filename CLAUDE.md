@@ -42,6 +42,11 @@ feature list by version, and its Accuracy and Privacy sections.
   screenshots are therefore taken on iOS 26. The command-line jobs (`baseline.yml`,
   `analyze.yml`, `train-test.yml`) stay on the machine's default so the saved body tracking
   keeps matching what produced it.
+- `.github/workflows/pose3d.yml` ("3D check") runs Apple's 3D body model over a sample of the
+  reference clips from both camera angles (`Tools/pose3d/main.swift`, sample size in
+  `Tools/pose3d/run.env`) and prints turn and bend at address, top and impact, as-is and with
+  the small pictures enlarged. It needs a Mac and starts on any push that touches
+  `Tools/pose3d/**`, so don't touch those files in passing.
 - Downloading Actions artifacts may be blocked; read results from logs (`gh run view --log`) and
   from the `ci-screenshots` and `ci-results` branches instead.
 - The Xcode project is hand-written and uses synchronized folders (objectVersion 77): new files
@@ -210,11 +215,21 @@ never been run on mirrored video.
    pictures a second); a club-head line needs that solved or the trained detector (item 5).
    The tool now saves `pose.json` and `club.json` beside the private results, so the swing
    line and the measuring can be tried again on Linux without a Mac.
+1b. The owner asked for a 3D screen like the motion-capture apps'. Built: the clip and a
+   fuller 3D figure under one slider with live turn and bend (`SwingLab/Views/Body3DSheet.swift`),
+   and marks on the swing screen's timeline where each remark can be seen
+   (`SwingMetrics.timelineMarks`, `TransportBar`). Not built, because the club head is not
+   found: a club on the figure, club head speed, "casting". No advice is given from a 3D
+   number. Still to do: get the "3D check" to run (its first try found no Mac), read which
+   numbers land where motion capture puts professionals (chest about 90 to 105 degrees at the
+   top, pelvis 45 to 55), and take off the screen whatever does not. The demo swings carry a
+   made-up 3D swing (`Synthetic3D`) so screenshot 18 can show the sheet.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,
-   so it was designed from the icon's colours. The 3D body sheet, sequence image, voice-over
-   and range-mode screens need video or a camera, so no screenshot of them exists. Nothing has
+   so it was designed from the icon's colours. The sequence image, voice-over
+   and range-mode screens need video or a camera, so no screenshot of them exists (the 3D
+   body sheet is pictured with a made-up figure and no clip). Nothing has
    been seen on a real phone.
 3a. Owner: enrol in the Apple Developer Program, then follow `Docs/testflight-setup.md`. The
    first real "Send to TestFlight" run will need fixing; nothing past the device build is tested.
