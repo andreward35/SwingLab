@@ -2,7 +2,8 @@ import Foundation
 import SwiftData
 
 /// Simulated swings for the automated screenshot run (launch with `-demoSwings YES`).
-/// They have body tracking and measurements but no video, so the player stays black.
+/// They have body tracking, measurements and a made-up 3D figure but no video, so the player
+/// stays black.
 enum DemoData {
     static func seedIfEmpty(_ context: ModelContext) {
         let existing = (try? context.fetchCount(FetchDescriptor<Swing>())) ?? 0
@@ -31,6 +32,10 @@ enum DemoData {
             swing.notes = "Simulated swing (demo data)"
             swing.poseData = try? JSONEncoder().encode(track)
             swing.metricsData = try? JSONEncoder().encode(metrics)
+            // A made-up 3D swing too, so the 3D body view has something to show.
+            if let address = metrics.addressTime, let top = metrics.topTime, let impact = metrics.impactTime {
+                swing.pose3DData = try? JSONEncoder().encode(Synthetic3D.track(address: address, top: top, impact: impact))
+            }
             context.insert(swing)
         }
         try? context.save()

@@ -126,6 +126,28 @@ struct Pose3DFrame: Codable, Sendable {
 struct Pose3DTrack: Codable, Sendable {
     var frames: [Pose3DFrame]
 
+    /// The lines of the figure, each between two joints.
+    static let bones: [(String, String)] = [
+        ("root", "spine"), ("spine", "centerShoulder"), ("centerShoulder", "centerHead"), ("centerHead", "topHead"),
+        ("centerShoulder", "leftShoulder"), ("centerShoulder", "rightShoulder"),
+        ("leftShoulder", "leftElbow"), ("leftElbow", "leftWrist"),
+        ("rightShoulder", "rightElbow"), ("rightElbow", "rightWrist"),
+        ("root", "leftHip"), ("root", "rightHip"),
+        ("leftHip", "leftKnee"), ("leftKnee", "leftAnkle"),
+        ("rightHip", "rightKnee"), ("rightKnee", "rightAnkle")
+    ]
+
+    /// The moments the 3D model is run at: sparse through the backswing, dense through the
+    /// downswing, where the order of peak speeds is decided in a few hundredths of a second.
+    static func sampleTimes(address: Double, top: Double, impact: Double) -> [Double] {
+        var times: [Double] = []
+        for k in 0..<24 { times.append(address + (top - address) * Double(k) / 24) }
+        for k in 0..<40 { times.append(top + (impact - top) * Double(k) / 40) }
+        let after = (impact - top) * 1.5
+        for k in 0...14 { times.append(impact + after * Double(k) / 14) }
+        return times
+    }
+
     /// Compass heading of the line from joint `a` to joint `b`, seen from above, in degrees.
     func heading(_ a: String, _ b: String, at i: Int) -> Double? {
         guard let p = frames[i].joints[a], let q = frames[i].joints[b], p.count == 3, q.count == 3 else { return nil }
@@ -152,5 +174,40 @@ struct Pose3DTrack: Codable, Sendable {
     func index(nearest time: Double) -> Int? {
         guard !frames.isEmpty else { return nil }
         return frames.indices.min { abs(frames[$0].t - time) < abs(frames[$1].t - time) }
+    }
+
+    /// Where `time` falls among the pictures the model read: the one before, the one after and
+    /// how far between them (0 to 1). Before the first or after the last it is that picture.
+    func span(at time: Double) -> (from: Int, to: Int, share: Double)? {
+        guard let first = frames.first, let last = frames.last else { return nil }
+        if time <= first.t { return (0, 0, 0) }
+        if time >= last.t { return (frames.count - 1, frames.count - 1, 0) }
+        var low = 0, high = frames.count - 1
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if frames[middle].t <= time { low = middle } else { high = middle }
+        }
+        let gap = frames[high].t - frames[low].t
+        return (low, high, gap > 0 ? (time - frames[low].t) / gap : 0)
+    }
+
+    /// The body at any moment, so the figure can move with the video: each joint slid evenly
+    /// from the picture before to the picture after.
+    func frame(at time: Double) -> Pose3DFrame? {
+        guard let place = span(at: time) else { return nil }
+        let a = frames[place.from], b = frames[place.to]
+        guard place.share > 0 else { return a }
+        let share = Float(place.share)
+        func slide(_ p: [Float], _ q: [Float]) -> [Float]? {
+            guard p.count == 3, q.count == 3 else { return nil }
+            return [p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share, p[2] + (q[2] - p[2]) * share]
+        }
+        var joints: [String: [Float]] = [:]
+        for (name, p) in a.joints {
+            if let q = b.joints[name], let between = slide(p, q) { joints[name] = between }
+        }
+        var hips: [Float]? = nil
+        if let p = a.hips, let q = b.hips { hips = slide(p, q) }
+        return Pose3DFrame(t: time, joints: joints, hips: hips)
     }
 }

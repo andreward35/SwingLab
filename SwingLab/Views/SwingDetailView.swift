@@ -21,7 +21,8 @@ struct SwingDetailView: View {
     @State private var showSequence = false
     // Launch argument used by the automated screenshot run: -showTracePicture YES.
     @State private var showTracePicture = UserDefaults.standard.bool(forKey: "showTracePicture")
-    @State private var show3D = false
+    // Launch argument used by the automated screenshot run: -show3D top.
+    @State private var show3D = UserDefaults.standard.string(forKey: "show3D") != nil
     @State private var recorder = LessonRecorder()
     @State private var showLessonShare = false
     @State private var linesURL: URL?
@@ -68,7 +69,7 @@ struct SwingDetailView: View {
                                 .padding(8)
                             }
                         }
-                    TransportBar(controller: controller, metrics: metrics)
+                    TransportBar(controller: controller, metrics: metrics, marks: metrics?.timelineMarks() ?? [])
                 } else if !swing.hasVideo {
                     // "Keep swing videos" in Settings removed it; everything measured is still here.
                     VStack(spacing: 6) {

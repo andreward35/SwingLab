@@ -18,25 +18,10 @@ enum Pose3DExtractor {
         (.leftAnkle, "leftAnkle"), (.rightAnkle, "rightAnkle")
     ]
 
-    static let bones: [(String, String)] = [
-        ("root", "spine"), ("spine", "centerShoulder"), ("centerShoulder", "centerHead"), ("centerHead", "topHead"),
-        ("centerShoulder", "leftShoulder"), ("centerShoulder", "rightShoulder"),
-        ("leftShoulder", "leftElbow"), ("leftElbow", "leftWrist"),
-        ("rightShoulder", "rightElbow"), ("rightElbow", "rightWrist"),
-        ("root", "leftHip"), ("root", "rightHip"),
-        ("leftHip", "leftKnee"), ("leftKnee", "leftAnkle"),
-        ("rightHip", "rightKnee"), ("rightKnee", "rightAnkle")
-    ]
+    static let bones: [(String, String)] = Pose3DTrack.bones
 
-    /// Sample times for the 3D model: sparse through the backswing, dense through the downswing,
-    /// where the order of peak speeds is decided in a few hundredths of a second.
     static func sampleTimes(address: Double, top: Double, impact: Double) -> [Double] {
-        var times: [Double] = []
-        for k in 0..<24 { times.append(address + (top - address) * Double(k) / 24) }
-        for k in 0..<40 { times.append(top + (impact - top) * Double(k) / 40) }
-        let after = (impact - top) * 1.5
-        for k in 0...14 { times.append(impact + after * Double(k) / 14) }
-        return times
+        Pose3DTrack.sampleTimes(address: address, top: top, impact: impact)
     }
 
     /// A small picture drawn up so its longer side is `longSide`, or the picture itself when it

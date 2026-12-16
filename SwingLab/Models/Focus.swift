@@ -154,7 +154,46 @@ enum FocusArea: String, CaseIterable, Identifiable {
     }
 }
 
+/// A spot on a swing's timeline where something the scorecard remarks on can be seen.
+struct TimelineMark: Identifiable, Equatable {
+    var id: String { name }
+    var time: Double
+    var name: String            // the scorecard line's name: "Posture"
+    var headline: String        // its short verdict
+    var severity: Severity
+}
+
+extension FocusArea {
+    /// The moment in the swing where this area's reading shows: what to look at in the video.
+    /// Tempo is the whole swing, so it has none.
+    func moment(_ m: SwingMetrics) -> Double? {
+        switch self {
+        case .auto, .tempo:
+            return nil
+        case .sway:
+            return m.topTime
+        case .earlyExtension, .posture, .head, .weightShift:
+            return m.impactTime
+        case .overTheTop, .clubPlane:
+            // Read with the hands at the same height going back and coming down: mid-downswing.
+            guard let top = m.topTime, let impact = m.impactTime else { return nil }
+            return (top + impact) / 2
+        }
+    }
+}
+
 extension SwingMetrics {
+    /// Where to look in the video for each scorecard line that is off, in the order they
+    /// happen. Lines that are in range get no mark: the timeline shows what to look at.
+    func timelineMarks() -> [TimelineMark] {
+        var marks: [TimelineMark] = []
+        for area in FocusArea.measured {
+            guard let row = area.row(self), row.severity != .good, let time = area.moment(self) else { continue }
+            marks.append(TimelineMark(time: time, name: row.name, headline: row.headline, severity: row.severity))
+        }
+        return marks.sorted { $0.time < $1.time }
+    }
+
     /// The big verdict on the focus area, then the other areas this swing has readings for.
     func scorecard(focus: FocusArea) -> (headline: ScoreRow?, rows: [ScoreRow]) {
         let headline = focus.row(self)

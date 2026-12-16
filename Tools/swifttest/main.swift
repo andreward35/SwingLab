@@ -1650,5 +1650,80 @@ do {
     }
 }
 
+print("\n== The 3D figure between pictures, and marks on the timeline ==")
+do {
+    // The figure and its numbers at any moment, so they can move with the video.
+    let track: Pose3DTrack = make3D(pelvisPeak: 0.4, chestPeak: 0.6, handsPeak: 0.85)
+    let sign: Double = Kinematics.turnSign(track, topIndex: track.index(nearest: 0.9))
+    let k: Int = 40
+    let before: Pose3DFrame = track.frames[k], after: Pose3DFrame = track.frames[k + 1]
+    let halfway: Double = (before.t + after.t) / 2
+    if let between = track.frame(at: halfway), let p = before.joints["leftShoulder"], let q = after.joints["leftShoulder"],
+       let r = between.joints["leftShoulder"] {
+        let wanted: Float = (p[0] + q[0]) / 2
+        check(abs(r[0] - wanted) < 1e-5 && between.joints.count == before.joints.count, "halfway between two pictures every joint is halfway")
+    } else { check(false, "the figure should exist between two pictures") }
+    let exact: Pose3DFrame? = track.frame(at: before.t)
+    check(exact?.joints["leftHip"] == before.joints["leftHip"], "on a picture the figure is that picture")
+    check(track.frame(at: -5)?.t == track.frames.first?.t && track.frame(at: 99)?.t == track.frames.last?.t, "before the first picture and after the last it holds still")
+    check(Pose3DTrack(frames: []).frame(at: 1) == nil, "no pictures, no figure")
+    let a: Double = Kinematics.angles(track, at: k, sign: sign).chestTurn ?? 0
+    let b: Double = Kinematics.angles(track, at: k + 1, sign: sign).chestTurn ?? 0
+    let mid: Double = Kinematics.angles(track, time: halfway, sign: sign).chestTurn ?? -999
+    check(abs(mid - (a + b) / 2) < 1e-6, "the live chest turn slides evenly between two pictures")
+    let atTop: Double = Kinematics.angles(track, time: 0.9, sign: sign).chestTurn ?? 0
+    check(abs(atTop - 90) < 3, "and reads 90 at the top, as the table does")
+    var withHips: Pose3DTrack = track
+    withHips.frames[k].hips = [0, 0, -3]
+    withHips.frames[k + 1].hips = [0.1, 0, -3]
+    let slid: Float = withHips.frame(at: halfway)?.hips?[0] ?? -1
+    check(abs(slid - 0.05) < 1e-5, "where the hips are slides between pictures too")
+
+    // The made-up 3D swing behind the simulator's screenshot: a whole figure with a textbook turn.
+    let demo: Pose3DTrack = Synthetic3D.track(address: 1.0, top: 1.9, impact: 2.2)
+    let demoTop: Int? = demo.index(nearest: 1.9)
+    let demoSign: Double = Kinematics.turnSign(demo, topIndex: demoTop)
+    let demoAtTop: BodyAngles = Kinematics.angles(demo, at: demoTop ?? 0, sign: demoSign)
+    let demoAtAddress: BodyAngles = Kinematics.angles(demo, at: 0, sign: demoSign)
+    let demoAtImpact: BodyAngles = Kinematics.angles(demo, time: 2.2, sign: demoSign)
+    print("  made-up 3D swing: top pelvis \(fmt(demoAtTop.pelvisTurn ?? -1, 0))°, chest \(fmt(demoAtTop.chestTurn ?? -1, 0))°; impact pelvis \(fmt(demoAtImpact.pelvisTurn ?? -1, 0))°, chest \(fmt(demoAtImpact.chestTurn ?? -1, 0))°; bend \(fmt(demoAtAddress.chestBend ?? -1, 0))°")
+    check(abs((demoAtTop.pelvisTurn ?? 0) - 45) < 3 && abs((demoAtTop.chestTurn ?? 0) - 90) < 4, "the made-up 3D swing turns 45 and 90 at the top")
+    check(abs((demoAtAddress.chestBend ?? 0) - 35) < 2, "and bends forward 35 at address")
+    check((demoAtImpact.pelvisTurn ?? 0) < -30 && (demoAtImpact.chestTurn ?? 0) < -15, "and is open to the target at impact, pelvis more than chest")
+    var whole: Bool = true
+    for frame in demo.frames {
+        for (from, to) in Pose3DTrack.bones where frame.joints[from]?.count != 3 || frame.joints[to]?.count != 3 { whole = false }
+    }
+    check(whole && demo.frames.count > 60, "every line of the figure has both its joints in every picture")
+    check(Kinematics.sequence(demo, topTime: 1.9, impactTime: 2.2)?.isProximalToDistal == true, "its pelvis peaks before its chest, and its chest before its hands")
+    let headUp: Bool = demo.frames.allSatisfy { ($0.joints["centerHead"]?[1] ?? 0) > 0.5 && ($0.joints["leftAnkle"]?[1] ?? 0) < -0.8 }
+    check(headUp, "head above the hips and feet on the ground throughout")
+    check(Pose3DTrack.sampleTimes(address: 1, top: 1.9, impact: 2.2).count == 79, "the moments the model is run at are unchanged")
+
+    // Marks: where to look in the video for each scorecard line that is off.
+    let clean: TracedSwing = tracedSwing { _ in }
+    check(clean.metrics.timelineMarks().isEmpty, "a swing with nothing off has no marks on its timeline")
+    let stoodUp: TracedSwing = tracedSwing { $0.earlyExtension = 0.3; $0.standUp = 0.3 }
+    let marks: [TimelineMark] = stoodUp.metrics.timelineMarks()
+    print("  marks: " + marks.map { "\($0.name) at \(fmt($0.time))" }.joined(separator: ", "))
+    check(marks.contains { $0.name == "Hips toward ball" } && marks.contains { $0.name == "Posture" }, "hips toward the ball and posture are both marked")
+    let impact: Double = stoodUp.metrics.impactTime ?? -1
+    check(marks.allSatisfy { $0.severity != .good }, "only lines that are off are marked")
+    check(marks.filter { $0.name == "Posture" || $0.name == "Hips toward ball" }.allSatisfy { abs($0.time - impact) < 1e-9 }, "both are to be looked at at impact")
+    let swayed: TracedSwing = tracedSwing { $0.faceOn = true; $0.sway = 0.35 }
+    let swayMark: TimelineMark? = swayed.metrics.timelineMarks().first { $0.name == "Sway" }
+    check(swayMark != nil && swayMark?.time == swayed.metrics.topTime, "face-on sway is marked at the top")
+    var quick = SwingMetrics()
+    quick.addressTime = 1; quick.topTime = 1.5; quick.impactTime = 1.9; quick.tempoRatio = 1.2
+    check(quick.timelineMarks().isEmpty && FocusArea.tempo.moment(quick) == nil, "tempo is the whole swing, so it gets no mark")
+    check(FocusArea.overTheTop.moment(quick) == 1.7, "the hand path is looked at halfway down")
+    let ordered: [Double] = marks.map { $0.time }
+    check(ordered == ordered.sorted(), "marks come in the order they happen")
+    for mark in marks + (swayMark.map { [$0] } ?? []) {
+        let words: String = (mark.name + " " + mark.headline).lowercased()
+        check(!words.contains("left") && !words.contains("right"), "a mark never names a side")
+    }
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

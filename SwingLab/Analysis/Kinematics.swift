@@ -74,6 +74,22 @@ enum Kinematics {
         return out
     }
 
+    /// The angles at any moment, for numbers that change as a clip is dragged through: slid
+    /// evenly between the pictures either side, like the figure itself.
+    static func angles(_ track: Pose3DTrack, time: Double, sign: Double) -> BodyAngles {
+        guard let place = track.span(at: time) else { return BodyAngles() }
+        let a = angles(track, at: place.from, sign: sign)
+        guard place.share > 0 else { return a }
+        let b = angles(track, at: place.to, sign: sign)
+        func slide(_ x: Double?, _ y: Double?) -> Double? {
+            if let x, let y { return x + (y - x) * place.share }
+            return x ?? y
+        }
+        return BodyAngles(pelvisTurn: slide(a.pelvisTurn, b.pelvisTurn), chestTurn: slide(a.chestTurn, b.chestTurn),
+                          xFactor: slide(a.xFactor, b.xFactor), chestBend: slide(a.chestBend, b.chestBend),
+                          sideBend: slide(a.sideBend, b.sideBend))
+    }
+
     static func sequence(_ track: Pose3DTrack, topTime: Double, impactTime: Double) -> KinematicSequence? {
         guard impactTime > topTime else { return nil }
         let pelvisTurns = track.turns("leftHip", "rightHip")

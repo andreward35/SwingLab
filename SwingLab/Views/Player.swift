@@ -146,11 +146,29 @@ struct PlayerLayerView: UIViewRepresentable {
 struct TransportBar: View {
     let controller: PlayerController
     var metrics: SwingMetrics?
+    /// Where to look for each scorecard line that is off: a dot above the slider and a button.
+    var marks: [TimelineMark] = []
 
     private static let rates: [Float] = [1, 0.5, 0.25, 0.125]
 
     var body: some View {
         VStack(spacing: 6) {
+            if !marks.isEmpty, controller.duration > 0 {
+                GeometryReader { geo in
+                    // The slider's knob stops half its own width short of each end.
+                    let inset: CGFloat = 14
+                    let usable: CGFloat = max(1, geo.size.width - inset * 2)
+                    ForEach(marks) { mark in
+                        let share: CGFloat = CGFloat(min(1, max(0, mark.time / controller.duration)))
+                        Circle()
+                            .fill(mark.severity.color)
+                            .frame(width: 7, height: 7)
+                            .position(x: inset + usable * share, y: geo.size.height / 2)
+                    }
+                }
+                .frame(height: 8)
+                .accessibilityHidden(true)
+            }
             Slider(value: Binding(get: { controller.currentTime },
                                   set: { controller.pause(); controller.seek(to: $0) }),
                    in: 0...max(controller.duration, 0.01))
@@ -186,6 +204,25 @@ struct TransportBar: View {
                     phaseButton("Top", metrics.topTime)
                     phaseButton("Impact", metrics.impactTime)
                     Spacer()
+                }
+            }
+
+            if !marks.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        Text("Look at").font(.caption).foregroundStyle(Theme.secondaryText)
+                        ForEach(marks) { mark in
+                            Button { controller.pause(); controller.seek(to: mark.time) } label: {
+                                HStack(spacing: 5) {
+                                    Circle().fill(mark.severity.color).frame(width: 7, height: 7)
+                                    Text(mark.name)
+                                }
+                            }
+                            .buttonStyle(ChipButtonStyle())
+                            .fixedSize()
+                            .accessibilityLabel("\(mark.name): \(mark.headline)")
+                        }
+                    }
                 }
             }
         }
