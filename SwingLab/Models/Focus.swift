@@ -112,11 +112,12 @@ enum FocusArea: String, CaseIterable, Identifiable {
                             note: "How far your hands come down outside (+) the path they went back on. Tour players average 9% and are nearly always under 40%. The hands are only a rough guide to the club. One swing can read 10 either way, so judge it over several.")
         case .clubPlane:
             guard let v = m.shaftSteepeningDeg else { return nil }
+            // Shown, not judged: no professional range exists for it yet.
             let s = Reference.clubSteepening.severity(v)
-            let head = s == .good ? "Club on plane" : "Club steepened"
+            let head = v > 3 ? "Club steeper coming down" : (v < -3 ? "Club shallower coming down" : "Club on a similar plane")
             let (text, spoken) = deg(v)
             return ScoreRow(name: "Club coming down", value: text, spokenValue: spoken, severity: s, headline: head,
-                            note: "Shaft steeper (+) or shallower (−) coming down than going back. Experimental.")
+                            note: "Shaft steeper (+) or shallower (−) coming down than going back, with the hands at the same height. Experimental, and shown without a verdict: there is no tour range for it yet.")
         }
     }
 

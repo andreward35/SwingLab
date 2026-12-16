@@ -710,6 +710,27 @@ struct SwingAnalyzer {
             clubMetrics(&m, ph)
         }
 
+        // Planted feet do not travel. When they seem to, a long way and for more than a moment,
+        // it is the picture that moved, and positions measured across that move mean nothing.
+        if let moved = feetMove(from: ph.takeaway, to: ph.impact, torso: L) {
+            m.feetMovePct = moved * 100
+            m.sizeChangePct = sizeChange(from: ph.takeaway, to: ph.impact).map { $0 * 100 }
+            if m.pictureMoved {
+                m.hipDriftPct = nil
+                m.hipLiftPct = nil
+                m.headMoveTopPct = nil
+                m.headMoveImpactPct = nil
+                m.headRisePct = nil
+                m.swayPct = nil
+                m.hipShiftImpactPct = nil
+                m.headSwayTopPct = nil
+                m.headShiftImpactPct = nil
+                m.handPathShiftPct = nil
+                m.handsAbovePlaneImpactPct = nil
+                m.handsVsShoulderPlaneTopPct = nil
+            }
+        }
+
         events(&m, ph)
 
         m.findings = findings(for: m)
@@ -722,6 +743,54 @@ struct SwingAnalyzer {
     }
 
     private func ankles(_ i: Int) -> CGPoint? { mid(p(i, .leftAnkle), p(i, .rightAnkle)) }
+
+    /// The farthest the feet seem to get from where they were at address, on the way to impact,
+    /// as a share of the torso. Only movement that lasts counts (`Reference.pictureMovedFor`):
+    /// the least the feet were displaced over any such stretch, at its greatest.
+    private func feetMove(from a: Int, to b: Int, torso L: Double) -> Double? {
+        guard a < b, L > 0, let start = avg(ankles, at: a) else { return nil }
+        return lasting((a...b).map { i in avg(ankles, at: i).map { dist($0, start) / L } }, from: a)
+    }
+
+    /// How much the shins, the thighs and the torso have all grown, or all shrunk, since
+    /// address: the smallest of the three changes when they agree, nothing when they do not.
+    /// A golfer moving changes them different ways; a picture zooming changes them all one way.
+    private func sizeChange(from a: Int, to b: Int) -> Double? {
+        func sizes(_ i: Int) -> [Double]? {
+            guard let la = avg({ self.p($0, .leftAnkle) }, at: i), let ra = avg({ self.p($0, .rightAnkle) }, at: i),
+                  let lk = avg({ self.p($0, .leftKnee) }, at: i), let rk = avg({ self.p($0, .rightKnee) }, at: i),
+                  let lh = avg({ self.p($0, .leftHip) }, at: i), let rh = avg({ self.p($0, .rightHip) }, at: i),
+                  let s = avg(shoulders, at: i), let h = avg(hips, at: i) else { return nil }
+            return [(dist(la, lk) + dist(ra, rk)) / 2, (dist(lk, lh) + dist(rk, rh)) / 2, dist(s, h)]
+        }
+        guard a < b, let start = sizes(a), start.allSatisfy({ $0 > 0.005 }) else { return nil }
+        let together: [Double?] = (a...b).map { i in
+            guard let now = sizes(i) else { return nil }
+            let changes = zip(now, start).map { $0 / $1 - 1 }
+            guard changes.allSatisfy({ $0 > 0 }) || changes.allSatisfy({ $0 < 0 }) else { return 0 }
+            return changes.map { abs($0) }.min()
+        }
+        return lasting(together, from: a)
+    }
+
+    /// The most a reading held for `Reference.pictureMovedFor`: the least it was over any such
+    /// stretch of frames, at its greatest. `values[0]` belongs to frame `a`.
+    private func lasting(_ values: [Double?], from a: Int) -> Double? {
+        let frames = track.frames
+        var most: Double? = nil
+        for i in values.indices {
+            guard var least = values[i] else { continue }
+            var j = i
+            while j + 1 < values.count, frames[a + j].t - frames[a + i].t < Reference.pictureMovedFor {
+                j += 1
+                if let d = values[j] { least = min(least, d) }
+            }
+            // A stretch cut short by impact is too short to count.
+            guard frames[a + j].t - frames[a + i].t >= Reference.pictureMovedFor else { break }
+            most = max(most ?? 0, least)
+        }
+        return most
+    }
 
     /// How far the feet appear to move between two frames (camera shake). Ignored if large,
     /// which would mean the golfer really stepped.
@@ -823,6 +892,14 @@ struct SwingAnalyzer {
     private func findings(for m: SwingMetrics) -> [Finding] {
         var out: [Finding] = []
         func f(_ v: Double, _ digits: Int = 0) -> String { String(format: "%.\(digits)f", v) }
+
+        if m.pictureMoved, let moved = m.feetMovePct {
+            out.append(Finding(title: "The picture moved during this swing",
+                               detail: (m.sizeChangePct ?? 0) > Reference.pictureResized * 100
+                                   ? "Every part of your body gets about \(f(m.sizeChangePct ?? 0))% bigger or smaller together before impact, which is the picture changing size, not you: a clip zoomed part-way, or a recording of the screen. Head, hip and hand positions can't be measured across that, so they are not shown. Tempo and the angles still are. Use the original video, not a recording of the screen."
+                                   : "Your feet seem to shift about \(f(moved))% of your torso length before impact, which is the picture moving, not you: a camera that was knocked or that followed the swing. Head, hip and hand positions can't be measured across that, so they are not shown. Tempo and the angles still are. Film with the phone still.",
+                               severity: .watch))
+        }
 
         if let r = m.tempoRatio {
             // Tempo is never marked down against the professionals: studies find better golfers
@@ -995,12 +1072,12 @@ struct SwingAnalyzer {
 
         // Club tracking finding (down the line only, and only when the tracking held up)
 
+        // Shown, not judged: there is no professional range for it (`Reference.clubSteepening`).
         if let steep = m.shaftSteepeningDeg {
-            if Reference.clubSteepening.severity(steep) != .good {
-                out.append(Finding(title: "Club steepens coming down (experimental)",
-                                   detail: "With your hands at the same height, the shaft is about \(f(steep))° more upright on the downswing than on the backswing. Coaches call that pattern over the top. Turn on Club and check the yellow line before trusting this.",
-                                   severity: .watch,
-                                   drill: Advice.drill("Pump drill: from the top, rehearse dropping your hands with your trail elbow moving toward your hip, twice, before swinging through on the third.")))
+            if steep > 3 {
+                out.append(Finding(title: "Club steeper coming down (experimental)",
+                                   detail: "With your hands at the same height, the shaft reads about \(f(steep))° more upright on the downswing than on the backswing. This is shown, not judged: the club tracking is experimental and there is no tour range for this number yet. Turn on Club and check the yellow line sits on the shaft.",
+                                   severity: .good))
             } else if steep < -3 {
                 out.append(Finding(title: "Club shallows coming down (experimental)",
                                    detail: "The shaft is about \(f(-steep))° flatter on the downswing than on the backswing at the same hand height.",

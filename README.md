@@ -44,8 +44,9 @@ Everything runs on the phone: no account, no upload.
 - **Club tracking (experimental)** – runs automatically on down-the-line imports and from
   ⋯ > Track club. No trained model: it looks for motion along straight lines out from your
   hands (`Analysis/ClubTracker.swift` explains how). Shows the shaft in yellow and the
-  clubhead path in white, and compares shaft steepness going back and coming down. The
-  "Club found in" number tells you how much to trust it; under 50% the app gives no verdict.
+  clubhead path in white, and compares shaft steepness going back and coming down (shown as
+  a number, with no verdict: see "A picture that moves, and a club reading without a
+  verdict"). Under 50% "Club found in", no number is given.
 - **Ball tracer (experimental)** – choose Ball, jump to address, tap the ball. The app tries
   to follow it after impact and draws a red trace. It draws a path only; it does not measure
   speed, carry or spin. Expect it to lose the ball against bright sky or at distance.
@@ -636,6 +637,42 @@ build (no cloud Mac was free on two tries), and it has never been seen with a re
 Not built: a club in the figure's hands, club head speed, "casting" and a "make a fuller
 turn" remark. The first three need the club head found; the last needs a body model trained
 for golf, which is what the 3D apps' makers built.
+
+## A picture that moves, and a club reading without a verdict
+
+Two wrong remarks came out of the first real phone clips, and both are gone.
+
+**The picture moving read as the golfer moving.** One clip was a recording of the phone's
+screen, and its picture grew by a tenth part-way as the buttons over it hid. The app measures
+the head and hips from where they are in the picture, so it said the head lifted 13% of the
+torso when it had not. It now looks for two signs that the picture itself moved between
+address and impact, each of which has to last a tenth of a second:
+
+- **the feet seem to travel** more than a quarter of the torso length. Planted feet read 4 to
+  6% on three steady phone clips and 26% on that one. This is the sign of a camera knocked or
+  following the swing.
+- **the shins, the thighs and the torso all grow, or all shrink, together** by more than 5%.
+  A body that moves changes them different ways; only a picture that zooms changes them all
+  one way. Steady clips read 0 to 1.4%, that one 8%.
+
+When either shows, the swing's head, hip and hand positions are not shown at all (no number,
+no remark), the scorecard and the findings say the picture moved and why, range mode's line
+reads "Picture moved", and tempo and the angles, which a moving picture does not change, are
+measured as usual. That clip now gets no remark about its head.
+
+On the reference swings 18 of 585 down the line and 20 of 455 face-on are flagged: broadcast
+cameras do pan and zoom. Every build fails if that passes 6%, or if any position is kept from
+a flagged clip, and the Swift tests zoom and knock a simulated swing to see it noticed, with
+a blip of a few pictures ignored and a left-hander's mirror image treated the same. What it
+cannot see: a zoom of a few percent, which looks the same as legs straightening.
+
+**"Club steepens" had a limit nobody had measured.** The experimental club tracking compares
+how upright the shaft is going back and coming down, and anything over 8 degrees steeper was
+remarked on as "over the top" with a drill. That 8 was a rule of thumb, club tracking was
+never run on the professional swings, and three of the first four real clips read 25 to 29.
+The number is now shown without a verdict: no remark, no drill, no mark on the timeline, no
+range drawn in Trends, and it says so. Setting a real limit means running the club tracking
+over the reference clips, which has not been done.
 
 ## What a session sounds like, written out
 

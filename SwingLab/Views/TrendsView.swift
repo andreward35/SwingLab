@@ -44,6 +44,9 @@ enum TrendMetric: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether there is a professional range to draw. Club steepening has none yet.
+    var judged: Bool { self != .steepening }
+
     /// The band the feedback treats as "good".
     var target: ClosedRange<Double> {
         switch self {
@@ -117,12 +120,14 @@ struct TrendsView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Chart {
-                            RuleMark(y: .value("Low", metric.target.lowerBound))
-                                .foregroundStyle(Theme.good.opacity(0.7))
-                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                            RuleMark(y: .value("High", metric.target.upperBound))
-                                .foregroundStyle(Theme.good.opacity(0.7))
-                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            if metric.judged {
+                                RuleMark(y: .value("Low", metric.target.lowerBound))
+                                    .foregroundStyle(Theme.good.opacity(0.7))
+                                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                                RuleMark(y: .value("High", metric.target.upperBound))
+                                    .foregroundStyle(Theme.good.opacity(0.7))
+                                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            }
                             ForEach(points) { p in
                                 LineMark(x: .value("Swing", p.id), y: .value(metric.short, p.value))
                                 PointMark(x: .value("Swing", p.id), y: .value(metric.short, p.value))

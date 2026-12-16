@@ -270,6 +270,21 @@ if len(tilted) >= 90:
     check(most <= least + 0.04 * third, "posture is not remarked on more when the shoulders tilt most (%d against %d of %d)" % (most, least, third))
     check(together >= -0.15, "the posture reading does not fall as the shoulders tilt (%+.2f, needs -0.15 or more)" % together)
 
+# A picture that moved. When the feet seem to travel before impact, or every part of the body
+# changes size together, the app says the picture moved and leaves out what is measured from
+# positions (Reference.pictureMoved, pictureResized). Broadcast cameras do pan and zoom, so some
+# reference clips are flagged: 18 of 585 down the line and 20 of 455 face-on when this was set.
+# A change that flags many more would be throwing away good swings.
+for view in ("down-the-line", "face-on"):
+    seen = [r["metrics"] for r in rows if r["view"] == view and r["metrics"].get("feetMovePct") is not None]
+    if len(seen) >= 100:
+        moved = [m for m in seen if m["feetMovePct"] > 25 or (m.get("sizeChangePct") or 0) > 5]
+        kept = [m for m in moved if m.get("headMoveImpactPct") is not None or m.get("hipDriftPct") is not None or m.get("swayPct") is not None]
+        share = 100.0 * len(moved) / len(seen)
+        print("  picture moved, %s: %d of %d clips (%.1f%%)" % (view, len(moved), len(seen), share))
+        check(share <= 6, "%s: the picture is said to have moved in %.1f%% of reference clips (limit 6%%)" % (view, share))
+        check(not kept, "%s: no head or hip position is kept from a clip whose picture moved (%d kept)" % (view, len(kept)))
+
 # How much range mode talks. The same sessions are replayed through SessionScript, which is
 # what range mode itself calls after every swing. These are good swings, so the quiet voice (the
 # default) must stay mostly silent, and no line may grow long. The limits sit a little above

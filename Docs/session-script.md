@@ -154,17 +154,17 @@ Another professional filmed face-on, with the hips slid away from the target in 
 | 5 | Stayed centred · 9% | (silent) | Stayed centred. 9 percent. Everything else looks good. | Good. Stayed centred. Same again. |
 | 6 | Swayed off the ball · 35% | Swayed off the ball. 35 percent. | Swayed off the ball. 35 percent. | Swayed off the ball, 35 percent. Next swing, picture a barrel around you and wind up inside it. |
 | 7 | Swayed off the ball · 29% | Swayed off the ball. 29 percent. | Swayed off the ball. 29 percent. | Swayed off the ball, 29 percent. Next swing, picture a barrel around you and wind up inside it. |
-| 8 | Stayed centred · 13% | (silent) | Stayed centred. 13 percent. Everything else looks good. | Good. Stayed centred. Same again. |
+| 8 | Picture moved | (silent) |  | The picture moved. Swing saved. |
 
 When the session ends, the summary screen says:
 
-> **Swayed off the ball in 5 of 8 swings**
+> **Swayed off the ball in 5 of 7 swings**
 >
 > Typical: 29%. Hips sliding away from the target in the backswing. Tour players average 6% and are nearly always under 18%.
 >
 > A drill coaches commonly use for this: Put a club or bag just outside your trail hip and turn in the backswing without bumping it.
 
-Said aloud at the end, only if you end it from the watch or have headphones in: "Session over. 8 swings. Swayed off the ball in 5 of 8 swings."
+Said aloud at the end, only if you end it from the watch or have headphones in: "Session over. 8 swings. Swayed off the ball in 5 of 7 swings."
 
 ## Everything else it can say during a session
 
@@ -198,8 +198,8 @@ Every professional with five or more clips from one angle, each set treated as a
 
 | Setting | Swings spoken after | Words per swing | Longest line, in words |
 |---|---|---|---|
-| Quiet voice, first session | 68 of 494 (14%) | 0.9 | 8 |
-| Quiet voice, with a usual to compare with | 66 of 494 (13%) | 0.9 | 8 |
+| Quiet voice, first session | 65 of 494 (13%) | 0.9 | 8 |
+| Quiet voice, with a usual to compare with | 62 of 494 (13%) | 0.8 | 8 |
 | Quiet voice, working on tempo | 59 of 494 (12%) | 1.0 | 8 |
 | Voice after every swing | 494 of 494 (100%) | 10.2 | 14 |
-| Headphones in | 494 of 494 (100%) | 9.8 | 22 |
+| Headphones in | 494 of 494 (100%) | 9.7 | 22 |

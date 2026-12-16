@@ -21,7 +21,7 @@ struct Finding: Codable, Identifiable, Sendable {
 /// Everything measured from one swing. Angles are degrees; "pct" values are % of torso length.
 struct SwingMetrics: Codable, Sendable {
     /// Bumped whenever the analysis changes, so older swings get re-measured when opened.
-    static let currentVersion = 10
+    static let currentVersion = 11
     var version: Int?
 
     var addressTime: Double?
@@ -39,6 +39,8 @@ struct SwingMetrics: Codable, Sendable {
     var spineAngleImpact: Double?
     var postureChange: Double?          // impact minus address; negative = standing up
 
+    var feetMovePct: Double?            // how far the feet seem to move, address to impact: the picture moving
+    var sizeChangePct: Double?          // how much every part of the body grows or shrinks together: the picture zooming
     var hipDriftPct: Double?            // positive = hips moved toward the ball by impact
     var headMoveTopPct: Double?         // head travel, address -> top
     var headMoveImpactPct: Double?      // head travel, address -> impact
@@ -91,7 +93,18 @@ struct Drawing: Codable, Identifiable, Equatable {
 extension SwingMetrics {
     /// Baked-in slow motion stretches the clock, so real-time comparisons don't apply.
     /// Face-on clips are the only ones with these two readings.
-    var filmedFaceOn: Bool { swayPct != nil || hipShiftImpactPct != nil }
+    var filmedFaceOn: Bool { swayPct != nil || hipShiftImpactPct != nil || sideTiltImpact != nil }
+
+    /// The picture itself moved during the swing (see `Reference.pictureMoved`), so nothing was
+    /// measured from where the head, hips and hands are.
+    var pictureMoved: Bool {
+        (feetMovePct ?? 0) > Reference.pictureMoved * 100 || (sizeChangePct ?? 0) > Reference.pictureResized * 100
+    }
+
+    /// What the scorecard says about a picture that moved.
+    var pictureMovedNote: String? {
+        pictureMoved ? "The picture moved during this swing, so head, hip and hand positions are not shown. Tempo and the angles are still measured." : nil
+    }
 
     var looksSlowMotion: Bool {
         guard let b = backswingDuration, let d = downswingDuration else { return false }

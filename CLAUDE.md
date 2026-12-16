@@ -95,7 +95,8 @@ away" right after a result).
 Body tracking and swing timing have been checked on real footage: small broadcast clips of
 professionals, and four phone clips (open item 1a), looked at by eye, with nothing to compare
 the numbers with. Not checked: a fault seen on a real swing that has it, a left-hander on real
-video, and the club-steepening limit. The nearest thing: the
+video, and a picture that really moved on a phone (seen on one screen recording only; club
+steepening has no limit any more). The nearest thing: the
 real-swing check adds a fault of known size to each professional's tracked swing and fails if
 the app stops remarking on it (`Bender` in `Tools/baseline/evaluate/main.swift`; sizes and what
 they showed are in `Docs/swing-knowledge.md`, "How big a fault has to be before the app says
@@ -204,13 +205,17 @@ never been run on mirrored video.
    reads 29 to 40 degrees and forward bend agrees with the 2D figure, but chest turn reads
    only about 45, half of what is taught; item 1b has what the 3D model can be trusted for).
    The public `analyze.yml` rehearsal is the free way to try Mac-only code before spending
-   the private repo's minutes. What they broke or put in doubt, still to fix: (b) a clip
-   that changes size part-way (a screen recording of Photos, which zooms when its buttons
-   hide) reads as the head and hips lifting, and nothing notices that the picture changed;
-   (c) "club steepens" was remarked on in three clips of four at 25 to 29 degrees, and that
-   limit has never been set from anything, so it should not be read as a finding yet. The
-   golfers in those clips read as right-handed and the pictures agree; no left-handed swing
-   has been through real video yet. A first try at finding the club head from what moves
+   the private repo's minutes. Two wrong remarks they produced, fixed since and confirmed
+   on the saved tracking of those clips: (b) a clip that changes size part-way (a screen
+   recording of Photos, which zooms when its buttons hide) read as the head and hips
+   lifting; the app now notices a picture that moved (feet that seem to travel, or every
+   part of the body changing size together: `Reference.pictureMoved`, `pictureResized`,
+   `SwingMetrics.pictureMoved`) and shows no positions from it; (c) "club steepens" was
+   remarked on in three clips of four at 25 to 29 degrees against a limit never set from
+   anything, so club steepening is now shown and never judged until the club tracking has
+   been run over the reference clips. The golfer in those clips is right-handed, as the app
+   read him; no left-handed swing has been through real video yet (the owner's own would be
+   the first). A first try at finding the club head from what moves
    between pictures followed it up the backswing on one clip and lost it coming down (60
    pictures a second); a club-head line needs that solved or the trained detector (item 5).
    The tool now saves `pose.json` and `club.json` beside the private results, so the swing

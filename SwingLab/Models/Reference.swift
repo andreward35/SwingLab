@@ -144,11 +144,35 @@ enum Reference {
         return (.good, .none)
     }
 
+    // MARK: A picture that moved
+
+    // Two signs that the picture itself moved between address and impact (a camera knocked or
+    // panned, a clip zoomed part-way, a screen recording whose picture changes size). Either
+    // one makes the app leave out everything measured from where the head, hips and hands are;
+    // angles and tempo are not changed by a picture that moves, so they stay. The first real
+    // screen recording zoomed by a tenth as its buttons hid, and its head read as lifting 13%
+    // of the torso when it had not.
+
+    /// How far the feet may seem to move, as a share of the torso. A golfer's feet are planted
+    /// until impact: on three steady phone clips they read 0.04 to 0.06, on the screen
+    /// recording 0.30. On the small broadcast pictures of the reference swings, where cameras
+    /// do pan, 99 in 100 down the line are under 0.25.
+    static let pictureMoved = 0.25
+    /// How much shins, thighs and torso may all grow, or all shrink, together. A body that
+    /// moves changes them different ways; only the picture changes them all one way. Steady
+    /// phone clips read 0 to 0.015, the screen recording 0.08, and 19 in 20 reference swings
+    /// are under 0.04.
+    static let pictureResized = 0.05
+    /// Either has to last this long (seconds), so one bad look at the body does not count.
+    static let pictureMovedFor = 0.1
+
     // MARK: Not yet checked against reference swings
 
-    /// Shaft steeper (+) coming down than going back, degrees. Club tracking is experimental and
-    /// was not run on the reference swings, so this limit is still a rule of thumb.
-    static let clubSteepening = Band(typical: 0, watchAbove: 8)
+    /// Shaft steeper (+) coming down than going back, degrees. Shown, not judged: club tracking
+    /// is experimental and was never run on the reference swings, so there is no professional
+    /// range to hold it to. A rule-of-thumb limit of 8 was remarked on in three of the first
+    /// four real clips (25 to 29 degrees), which says more about the limit than the swings.
+    static let clubSteepening = Band(typical: 0)
 
     // MARK: Real-time durations (seconds), for wording only
 

@@ -1159,7 +1159,7 @@ struct RangeModeView: View {
         // Send the verdict to the Apple Watch, if one is listening.
         if let m = swing.metrics {
             let top = m.scorecard(focus: cardFocus).headline
-            PhoneWatchLink.shared.sendVerdict(headline: top?.headline ?? (m.tempoRatio == nil ? "No swing found" : "Swing saved"),
+            PhoneWatchLink.shared.sendVerdict(headline: top?.headline ?? (m.tempoRatio == nil ? "No swing found" : (m.pictureMoved ? "Picture moved" : "Swing saved")),
                                               value: top?.value ?? "", severity: top?.severity)
         }
     }
@@ -1177,6 +1177,7 @@ struct RangeModeView: View {
         let title: String = {
             if let top { return top.headline }
             if swing.poseData == nil { return "Saved for replay" }
+            if metrics?.pictureMoved == true { return "Picture moved" }
             return metrics?.tempoRatio == nil ? "No full swing found" : "Swing saved"
         }()
         return Button { openCard(swing) } label: {

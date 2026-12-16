@@ -44,7 +44,7 @@ enum SessionScript {
         let spoken = coaching ? Coaching.line(for: m, focus: focus, baseline: baseline)
             : (defaulted && voice == .whenOff ? nil : voice.line(for: m, focus: focus, baseline: baseline))
         return SwingCall(focus: focus, note: note,
-                         title: top?.headline ?? (m.tempoRatio == nil ? "No full swing found" : "Swing saved"),
+                         title: top?.headline ?? (m.tempoRatio == nil ? "No full swing found" : (m.pictureMoved ? "Picture moved" : "Swing saved")),
                          value: top?.value, standing: baseline.phrase(focus, m), severity: top?.severity,
                          spoken: spoken)
     }

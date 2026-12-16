@@ -1732,5 +1732,91 @@ do {
     }
 }
 
+print("\n== A picture that moves part-way, and club steepening shown without a verdict ==")
+do {
+    /// The same clip with everything after `time` made bigger about the middle of the picture,
+    /// as a screen recording does when the buttons over it hide.
+    func zoomed(_ track: PoseTrack, by scale: Double, from time: Double, until end: Double = .infinity) -> PoseTrack {
+        var out: PoseTrack = track
+        for i in out.frames.indices where out.frames[i].t >= time && out.frames[i].t < end {
+            for (name, joint) in out.frames[i].joints {
+                out.frames[i].joints[name] = JointPoint(x: 0.5 + (joint.x - 0.5) * scale, y: 0.5 + (joint.y - 0.5) * scale, c: joint.c)
+            }
+        }
+        return out
+    }
+    var g = SyntheticSwing()
+    g.fps = 60
+    let made: (PoseTrack, SyntheticSwing.Truth) = g.make()
+    let track: PoseTrack = made.0
+    let truth: SyntheticSwing.Truth = made.1
+    let steady: SwingMetrics = SwingAnalyzer(track: track, leftHanded: false).analyze()
+    check(!steady.pictureMoved && steady.pictureMovedNote == nil, "a steady clip is not said to have moved")
+    check((steady.feetMovePct ?? 99) < 5, "planted feet read as still, got \(steady.feetMovePct ?? -1)")
+    check(steady.headRisePct != nil && steady.hipDriftPct != nil, "a steady clip keeps its head and hip readings")
+
+    // A tenth bigger from just after the takeaway: what the first screen recording did.
+    let early: PoseTrack = zoomed(track, by: 1.1, from: truth.takeaway + 0.1)
+    let moved: SwingMetrics = SwingAnalyzer(track: early, leftHanded: false).analyze()
+    print("  zoom by a tenth: feet seem to move \(fmt(moved.feetMovePct ?? -1, 0))% of the torso (steady clip \(fmt(steady.feetMovePct ?? -1, 0))%), body \(fmt(moved.sizeChangePct ?? -1, 0))% bigger all over (steady clip \(fmt(steady.sizeChangePct ?? -1, 0))%)")
+    check((steady.sizeChangePct ?? 99) < 2, "a steady golfer's shins, thighs and torso do not all change size together")
+    check(moved.pictureMoved, "a clip that zooms by a tenth part-way is noticed")
+    check(moved.headRisePct == nil && moved.headMoveImpactPct == nil && moved.hipDriftPct == nil && moved.hipLiftPct == nil
+          && moved.handPathShiftPct == nil, "head, hip and hand positions are left out of a clip that moved")
+    check(!moved.findings.contains { $0.title.lowercased().contains("head") || $0.title.contains("Early extension") || $0.title.contains("Hips") },
+          "no remark about head or hips comes from a clip that moved")
+    check(moved.findings.contains { $0.title == "The picture moved during this swing" && $0.drill == nil }, "the golfer is told the picture moved")
+    check(moved.pictureMovedNote != nil, "the scorecard says why lines are missing")
+    check(abs((moved.tempoRatio ?? 0) - (steady.tempoRatio ?? 9)) < 0.15, "tempo is still measured")
+    check(moved.spineAngleAddress != nil && abs((moved.postureChange ?? 99) - (steady.postureChange ?? 0)) < 2, "angles are still measured, and unchanged by a zoom")
+    check(FocusArea.head.row(moved) == nil && FocusArea.earlyExtension.row(moved) == nil && FocusArea.posture.row(moved) != nil,
+          "the scorecard drops the position lines and keeps posture")
+
+    // Late in the downswing, and the other way.
+    let late: SwingMetrics = SwingAnalyzer(track: zoomed(track, by: 0.9, from: truth.top + 0.05), leftHanded: false).analyze()
+    check(late.pictureMoved, "a clip that shrinks during the downswing is noticed too")
+    // One bad look at the feet is not the picture moving.
+    let blip: SwingMetrics = SwingAnalyzer(track: zoomed(track, by: 1.1, from: truth.top, until: truth.top + 0.04), leftHanded: false).analyze()
+    check(!blip.pictureMoved && blip.headRisePct != nil, "a blip of a few pictures does not count as the picture moving")
+    // A left-hander's clip (the mirror image) is treated the same.
+    var mirror: PoseTrack = early
+    for i in mirror.frames.indices {
+        for (name, joint) in mirror.frames[i].joints { mirror.frames[i].joints[name] = JointPoint(x: 1 - joint.x, y: joint.y, c: joint.c) }
+    }
+    let lefty: SwingMetrics = SwingAnalyzer(track: mirror, leftHanded: true).analyze()
+    check(lefty.pictureMoved && abs((lefty.feetMovePct ?? 0) - (moved.feetMovePct ?? 99)) < 0.5
+          && abs((lefty.sizeChangePct ?? 0) - (moved.sizeChangePct ?? 99)) < 0.5, "the mirror image reads the same amount of movement")
+    // A camera knocked sideways: the feet go with it and nothing changes size.
+    var knocked: PoseTrack = track
+    for i in knocked.frames.indices where knocked.frames[i].t >= truth.top {
+        for (name, joint) in knocked.frames[i].joints { knocked.frames[i].joints[name] = JointPoint(x: joint.x + 0.12, y: joint.y, c: joint.c) }
+    }
+    let bumped: SwingMetrics = SwingAnalyzer(track: knocked, leftHanded: false).analyze()
+    check(bumped.pictureMoved && (bumped.sizeChangePct ?? 99) < 2 && bumped.headRisePct == nil, "a camera knocked sideways is noticed from the feet alone")
+    check(bumped.findings.contains { $0.detail.contains("camera that was knocked") }, "and is described as the camera moving, not as a zoom")
+    check(moved.findings.contains { $0.detail.contains("recording of the screen") }, "a zoom is described as the picture changing size")
+    // A face-on clip that moved still counts as face-on.
+    var face = SyntheticSwing()
+    face.fps = 60
+    face.faceOn = true
+    let faceMade: (PoseTrack, SyntheticSwing.Truth) = face.make()
+    let faceMoved: SwingMetrics = SwingAnalyzer(track: zoomed(faceMade.0, by: 1.1, from: faceMade.1.takeaway + 0.1), leftHanded: false, faceOn: true).analyze()
+    check(faceMoved.pictureMoved && faceMoved.swayPct == nil && faceMoved.filmedFaceOn, "a face-on clip that moved loses sway and is still known to be face-on")
+    let words: String = (moved.findings.first { $0.title.contains("picture moved") }?.detail ?? "").lowercased()
+    check(!words.contains(" left ") && !words.contains(" right "), "the note about the picture names no side")
+
+    // Club steepening: a number, never a remark.
+    var club = SwingMetrics()
+    club.addressTime = 1; club.topTime = 1.9; club.impactTime = 2.2
+    club.shaftSteepeningDeg = 29
+    let row: ScoreRow? = FocusArea.clubPlane.row(club)
+    check(row?.severity == .good && row?.headline == "Club steeper coming down", "29 degrees steeper is shown and not marked down")
+    check(FocusArea.clubPlane.outsideRange(club) == .good, "club steepening never counts as outside the range")
+    check(club.timelineMarks().isEmpty, "and gets no mark on the timeline")
+    check(Reference.clubSteepening.severity(60) == .good, "there is no limit on club steepening until one is measured")
+    club.shaftSteepeningDeg = -12
+    check(FocusArea.clubPlane.row(club)?.headline == "Club shallower coming down", "a shallower shaft is described as such")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -90,7 +90,7 @@ struct SwingDetailView: View {
                         if let metrics {
                             let lead = focus(for: metrics)
                             ScorecardCard(metrics: metrics, focus: lead.area,
-                                          standing: baseline.phrase(lead.area, metrics), note: lead.note,
+                                          standing: baseline.phrase(lead.area, metrics), note: lead.note ?? metrics.pictureMovedNote,
                                           expanded: $expanded)
                             if expanded {
                                 FindingsList(findings: metrics.findings)

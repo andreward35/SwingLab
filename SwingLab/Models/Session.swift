@@ -474,7 +474,7 @@ enum Coaching {
                 parts.append("\(other.headline).")
                 if let cue = cue(area, m) { parts.append(cue) }
             } else {
-                parts.append("Swing saved.")
+                parts.append(m.pictureMoved ? "The picture moved. Swing saved." : "Swing saved.")
             }
             return parts.joined(separator: " ")
         }

@@ -552,8 +552,10 @@ shrunk, and whether the ball improves with it) is the evidence that matters most
   far sharper, so tracking noise in these numbers is an upper limit, not a prediction. It also
   means the "watch" and "fault" limits are on the lenient side and may be tightened once real
   phone footage exists.
-- Club tracking was not run on these clips, so the over-the-top (club steepening) limit is still
-  a rule of thumb.
+- Club tracking was not run on these clips, so there is no professional range for club
+  steepening. Its old rule-of-thumb limit (8 degrees) was remarked on in three of the first
+  four real clips at 25 to 29, so the number is now shown and not judged
+  (`Reference.clubSteepening`). The hand path is the only "over the top" measurement graded.
 - **CaddieSet** (Jung, Hong, Jeong, Jeong, Choi, Kim and Lee, "CaddieSet: A Golf Swing Dataset
   with Human Joint Features and Ball Information", CVPR Workshops 2025; github.com/damilab/CaddieSet,
   MIT licence). Used once, for the analysis above. Nothing from it is stored in this repository.
