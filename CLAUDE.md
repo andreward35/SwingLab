@@ -202,7 +202,7 @@ never been run on mirrored video.
    the 3D numbers were read in the pelvis's own frame, so pelvis turn was always 0 (now
    turned by the request's camera matrix, `Pose3DFrame.seenByCamera`: pelvis turn at the top
    reads 29 to 40 degrees and forward bend agrees with the 2D figure, but chest turn reads
-   only about 45, half of what is taught, so the 3D turn numbers are not to be trusted yet).
+   only about 45, half of what is taught; item 1b has what the 3D model can be trusted for).
    The public `analyze.yml` rehearsal is the free way to try Mac-only code before spending
    the private repo's minutes. What they broke or put in doubt, still to fix: (b) a clip
    that changes size part-way (a screen recording of Photos, which zooms when its buttons
@@ -220,10 +220,17 @@ never been run on mirrored video.
    and marks on the swing screen's timeline where each remark can be seen
    (`SwingMetrics.timelineMarks`, `TransportBar`). Not built, because the club head is not
    found: a club on the figure, club head speed, "casting". No advice is given from a 3D
-   number. Still to do: get the "3D check" to run (its first try found no Mac), read which
-   numbers land where motion capture puts professionals (chest about 90 to 105 degrees at the
-   top, pelvis 45 to 55), and take off the screen whatever does not. The demo swings carry a
-   made-up 3D swing (`Synthetic3D`) so screenshot 18 can show the sheet.
+   number. The "3D check" then read Apple's 3D model on 300 reference swings: down the line,
+   forward bend holds up (follows the 2D figure, r = 0.84) and pelvis turn at the top is
+   roughly right (45, where motion capture has 45 to 55); chest turn is not (48 against 90
+   to 105: chest and hips turn as one block), nor anything at impact (hips read square), nor
+   anything face-on. So the screen shows forward bend and "about" hip turn at the top, down
+   the line only (`Kinematics.shown`, held by the tests); chest turn, side bend, turn at
+   impact and the kinematic sequence were taken off it. Don't put them back without a better
+   body model; the table is in `Docs/swing-knowledge.md`, "What the phone's 3D body model
+   can and cannot measure". The demo swings carry a made-up 3D swing (`Synthetic3D`) so
+   screenshot 18 can show the sheet. The sheet and the timeline marks have not been through
+   a Mac build yet (no Mac free on two tries).
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,

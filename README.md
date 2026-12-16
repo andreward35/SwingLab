@@ -38,9 +38,9 @@ Everything runs on the phone: no account, no upload.
   Measures sway, hip shift toward the target, head movement, side tilt at impact, lead-arm
   bend at the top and stance width, with feedback and drills.
 - **3D body view** – ⋯ menu > 3D body view. Builds a rotatable 3D figure (as filmed, quarter
-  turn, from above) with hip turn, shoulder turn and the difference between them. Takes a little while the
-  first time, then it's saved. Uses Apple's built-in 3D pose model; the numbers are estimates
-  from one camera, best used to compare your own swings.
+  turn, from above). Takes a little while the first time, then it's saved. Uses Apple's
+  built-in 3D pose model, which turned out to measure forward bend and hip turn at the top
+  and little else (see "The 3D view beside the clip").
 - **Club tracking (experimental)** – runs automatically on down-the-line imports and from
   ⋯ > Track club. No trained model: it looks for motion along straight lines out from your
   hands (`Analysis/ClubTracker.swift` explains how). Shows the shaft in yellow and the
@@ -66,10 +66,11 @@ the tunable numbers are at the top of the scoring functions in their files.
 - **Tour-style tempo.** Tempo is also shown in 30 fps frames (for example 27/9) with the
   nearest tour pattern and total swing time, and Trends has a tempo trainer that plays
   start / top / impact tones at 18/6, 21/7, 24/8 or 27/9.
-- **3D positions and kinematic sequence.** The 3D view now has a table of pelvis turn, chest
+- **3D positions and kinematic sequence.** The 3D view had a table of pelvis turn, chest
   turn, their difference, forward bend and side bend at address, top and impact, and a chart
-  of when pelvis, chest and hands reach peak speed in the downswing (good players go in that
-  order). The downswing is sampled more densely to make that possible.
+  of when pelvis, chest and hands reach peak speed in the downswing. Most of it has since been
+  taken off the screen: measured on professional swings, only forward bend and hip turn at the
+  top held up (see "The 3D view beside the clip").
 - **Sharper capture.** Range mode caps the shutter at 1/1000 s and body tracking samples at up
   to 120 fps, the minimums swing-timing guides recommend.
 
@@ -586,12 +587,12 @@ show the lines on a black stage.
 The 3D body view (••• menu on a swing) now shows the clip and the 3D figure together, moved by
 one slider: an upright clip stands beside the figure, a wide one sits above it. The figure has
 some body to it (limbs, a filled chest, a head, the nearer parts lighter), stands on a ring of
-ground, and carries a lime line through the hips and a blue one through the shoulders so their
-turn can be read at a glance. Drag it to turn it, or tap "As filmed", "Quarter turn" or "From
-above". Four tiles give pelvis turn, chest turn, forward bend and side bend for the moment the
-slider is on; the table of address, top and impact and the kinematic sequence are underneath.
-The clip plays at quarter speed between the first and last 3D picture. A swing whose video was
-removed still shows its saved figure.
+ground, and carries a lime line through the hips and a blue one through the shoulders. Drag it
+to turn it, or tap "As filmed", "Quarter turn" or "From above". Down the line, one tile gives
+forward bend for the moment the slider is on and another the hip turn at the top, as "about";
+forward bend at address, top and impact is underneath. The clip plays at quarter speed
+between the first and last 3D picture. A swing whose video was removed still shows its saved
+figure.
 
 The 3D model is read at 79 moments of the swing, so between two of them the figure and its
 numbers are slid evenly from one to the other (`Pose3DTrack.frame(at:)`, `Kinematics.angles`
@@ -603,20 +604,38 @@ the top; hips toward the ball, posture, head and hip shift at impact; the hand p
 club's plane halfway down. Tempo has no one moment, so it gets no mark. A line that is in
 range gets none either (`SwingMetrics.timelineMarks`).
 
-How far to trust the numbers: forward bend agreed with the 2D measurement on the first real
-phone clips; pelvis turn at the top read 29 to 40 degrees, which is plausible; chest turn read
-about 45, half of what motion capture finds in good players (about 90 to 105). So the screen
-says turn is the least sure of them and no advice is given from any 3D number. A job that
-measures the phone's 3D model on a few hundred professional swings from both camera angles
-(`.github/workflows/pose3d.yml`, `Tools/pose3d`) is written and has not yet run: no cloud Mac
-was free. Its result decides which of these numbers stay on the screen.
+Which numbers are shown was decided by measuring. The phone's built-in 3D body model was read
+on 300 of the professional swings, 150 from each camera angle
+(`.github/workflows/pose3d.yml`, `Tools/pose3d`; an hour of cloud Mac time). Down the line:
 
-Checked so far: the sliding between pictures, the live angles and the marks, by the Swift
-tests on Linux (with a made-up 3D swing, `SwingLab/Analysis/Synthetic3D.swift`, which the
-demo swings also carry so the cloud build can take a picture of the screen). Not checked: the
-screen itself has not been through a Mac build, and it has never been seen with a real clip.
-Not built: a club in the figure's hands, club head speed and "casting", which all need the
-club head found.
+- **Forward bend holds up.** 31 degrees at address, and swing by swing it follows the app's 2D
+  measurement (r = 0.84).
+- **Hip turn at the top is roughly right.** The middle swing reads 45 degrees, four in five
+  between 30 and 58; motion capture puts good players at about 45 to 55.
+- **Chest turn does not.** It reads 48 degrees where motion capture finds 90 to 105, only two
+  degrees more than the hips: the model turns chest and hips as one block.
+- **Nothing at impact does.** The hips read square (-1) where they are about 40 degrees open,
+  and side bend reads 3 where it is about 30.
+
+Face-on, on those small pictures, nothing held (forward bend even changes sign), so a swing
+filmed face-on shows the figure and no number. Enlarging the pictures changed nothing, and the
+four sharp phone clips showed the same pattern, so it is the model and not the picture.
+
+So the screen no longer shows chest turn, the difference between chest and hips, side bend,
+the turn at impact or the kinematic sequence (the last was built from the chest and hip
+speeds this model cannot tell apart). It says so under the figure, and no remark or advice is
+made from any 3D number. The figure itself shows what the model sees, which is the shoulders
+turning about half as far as they do. `Docs/swing-knowledge.md`, "What the phone's 3D body
+model can and cannot measure", has the table.
+
+Checked so far: the sliding between pictures, the live angles, the marks and which numbers
+are shown, by the Swift tests on Linux (with a made-up 3D swing,
+`SwingLab/Analysis/Synthetic3D.swift`, which the demo swings also carry so the cloud build
+can take a picture of the screen). Not checked: the screen itself has not been through a Mac
+build (no cloud Mac was free on two tries), and it has never been seen with a real clip.
+Not built: a club in the figure's hands, club head speed, "casting" and a "make a fuller
+turn" remark. The first three need the club head found; the last needs a body model trained
+for golf, which is what the 3D apps' makers built.
 
 ## What a session sounds like, written out
 
