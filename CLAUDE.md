@@ -87,9 +87,10 @@ pictures arrive while recording at 240 fps, whether a recording cut off by a cal
 as failed, and whether speaking a result makes the phone take the camera away ("camera taken
 away" right after a result).
 
-Body tracking and swing timing have been checked on real footage, but only on small broadcast
-clips of professionals. Not checked: amateur swings (so no fault has ever been seen on a real
-swing that has it), phone-quality video, and the club-steepening limit. The nearest thing: the
+Body tracking and swing timing have been checked on real footage: small broadcast clips of
+professionals, and four phone clips (open item 1a), looked at by eye, with nothing to compare
+the numbers with. Not checked: a fault seen on a real swing that has it, a left-hander on real
+video, and the club-steepening limit. The nearest thing: the
 real-swing check adds a fault of known size to each professional's tracked swing and fails if
 the app stops remarking on it (`Bender` in `Tools/baseline/evaluate/main.swift`; sizes and what
 they showed are in `Docs/swing-knowledge.md`, "How big a fault has to be before the app says
@@ -177,12 +178,26 @@ never been run on mirrored video.
    videos into its `videos` folder (its README is the plain-language guide). Each upload runs
    its own "Analyze videos" job, which fetches this public repo, builds the analysis tool with
    `Tools/analyze/build.sh` and publishes to that repo's private `results` branch. Then fix what
-   real footage breaks. That repo's job has only ever run with no videos in it, but the same
-   steps passed a dress rehearsal here (`analyze.yml` run by hand with `rehearsal` on: three
-   reference clips and iPhone-shaped copies of one, checked by `Tools/analyze/rehearsal_check.py`,
-   nothing published). About a minute a clip; every upload measures all clips in `videos` again.
-   A free account gets about 200 Mac-minutes a month there, so don't push to its `videos`
-   folder needlessly (other pushes start no run).
+   real footage breaks. The same steps passed a dress rehearsal here (`analyze.yml` run by hand
+   with `rehearsal` on, checked by `Tools/analyze/rehearsal_check.py`, nothing published).
+   Every upload measures all clips in `videos` again. A free account gets about 200 Mac-minutes
+   a month there, so don't push to its `videos` folder needlessly (other pushes start no run).
+   That job can be started by hand with `app_ref` set to a branch of this repository, to
+   measure the same clips again with unmerged code. Its Macs are in short supply too.
+1a. The first real phone videos have been through it (four clips, one run of about eight
+   Mac-minutes). Read the results from that repo's `results` branch into the scratchpad only;
+   nothing about the people or places in them belongs in this public repository. What they
+   showed: the body lines sit on the body, the swing was found and timed in every clip, and
+   the club line follows the shaft in the pictures looked at. What they broke or put in
+   doubt, still to fix: (a) the 3D numbers are read in the pelvis's own frame
+   (`Pose3D.swift` takes `position`, which is relative to the hips with the hips on the x
+   axis), so pelvis turn is always 0 and chest turn and bend are far too small; (b) a clip
+   that changes size part-way (a screen recording of Photos, which zooms when its buttons
+   hide) reads as the head and hips lifting, and nothing notices that the picture changed;
+   (c) "club steepens" was remarked on in three clips of four at 25 to 29 degrees, and that
+   limit has never been set from anything, so it should not be read as a finding yet. The
+   golfers in those clips read as right-handed and the pictures agree; no left-handed swing
+   has been through real video yet.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,
