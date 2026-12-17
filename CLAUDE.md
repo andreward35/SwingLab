@@ -139,13 +139,18 @@ re-made copy. Seen and left, for the owner or the first phone session: the invit
 phone's code live in the Keychain in a way that travels with a backup to a new phone (kind
 to a member who upgrades, but a restored second phone is invited too).
 
-The clip with body lines (`OverlayExport`) is the one piece of phone-only code that has run
-outside a simulator: the dress rehearsal makes it on a cloud Mac from every rehearsal clip
-(`REHEARSE_EXPORT` in `Tools/analyze/main.swift`, checked by `rehearsal_check.py`). All nine
+Two pieces of phone-only code have run outside a simulator, on a cloud Mac in the dress
+rehearsal (`REHEARSE_EXPORT` in `Tools/analyze/main.swift`, checked by `rehearsal_check.py`):
+the clip with body lines (`OverlayExport`) and the removal of sound (`SoundStrip`, the core
+of `SoundRemover`). Sound removal, on a clip given a sound track (a tone, not a microphone
+recording): the copy had no sound track, the same 111 pictures with the first and last shown
+at the same times, and the same turn note. The clip with body lines, made from every
+rehearsal clip: all
 copies held every picture, stood the same way up, had the white dots at 15 of 15 joints and
 were as bright as the original, the HDR-style (HLG) clip included: the copy is asked for and
 written in ordinary 709 colour. Not seen: a real iPhone HDR clip (Dolby Vision), the share
-sheet, and how long a 240 fps clip takes on a phone.
+sheet, how long a 240 fps clip takes on a phone, and sound removal on a clip recorded by
+range mode itself (its swap of the silent copy for the original runs only in the app).
 
 Body tracking and swing timing have been checked on real footage: small broadcast clips of
 professionals, and four phone clips (open item 1a), looked at by eye, with nothing to compare

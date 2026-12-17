@@ -722,6 +722,7 @@ nobody has heard any of it on a phone at a range.
   is locked), and both are left out of iCloud and computer backups. A new or erased phone starts
   empty, so export the clips you want to keep.
 - Sound is removed from each clip after it has been measured, unless "Keep sound in saved clips"
-  is turned on under Privacy and your data.
+  is turned on under Privacy and your data. Tried on a cloud Mac with a rehearsal clip given a
+  sound track: the copy had no sound and every picture where it was. Not tried on a phone.
 - "Delete all swings and videos" is on the same screen.
 - Both apps ship a privacy manifest (PrivacyInfo.xcprivacy) declaring no tracking and no collected data.
