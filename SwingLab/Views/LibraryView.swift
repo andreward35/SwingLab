@@ -20,6 +20,21 @@ struct PickedMovie: Transferable {
     }
 }
 
+/// The swings being measured right now, by any screen. Each screen has its own importer, so
+/// without this a swing opened a second time while it is still being measured could be
+/// measured twice at once: two free analyses for one swing, and two jobs writing one clip.
+@MainActor
+@Observable
+final class MeasuringNow {
+    static let shared = MeasuringNow()
+    private(set) var ids: Set<UUID> = []
+
+    /// False when that swing is already being measured.
+    func begin(_ id: UUID) -> Bool { ids.insert(id).inserted }
+    func end(_ id: UUID) { ids.remove(id) }
+    func isMeasuring(_ id: UUID) -> Bool { ids.contains(id) }
+}
+
 /// Saves a new video, tracks the body in it and stores the measurements.
 @MainActor
 @Observable
@@ -48,6 +63,11 @@ final class SwingImporter {
             let swing = Swing(club: club, videoFileName: fileName, isLeftHanded: leftHanded,
                               cameraAngle: faceOn ? "faceOn" : "dtl")
             context.insert(swing)
+            // The swing is in the list from here on and can be opened: its screen must not
+            // offer to measure it a second time.
+            let measuringID = swing.id
+            _ = MeasuringNow.shared.begin(measuringID)
+            defer { MeasuringNow.shared.end(measuringID) }
             // Saved before measuring starts, so a clip is never left on the phone without its entry
             // if the app is closed or stops partway.
             try? context.save()
@@ -92,7 +112,7 @@ final class SwingImporter {
 
     /// Measures a swing that was saved without analysis (for example after an invite is entered).
     func analyse(_ swing: Swing, context: ModelContext) async {
-        guard AccessStore.shared.canAnalyse, !isWorking else { return }
+        guard !isWorking else { return }
         isWorking = true
         progress = 0
         ScreenAwake.hold()
@@ -100,6 +120,14 @@ final class SwingImporter {
             isWorking = false
             ScreenAwake.release()
         }
+        // As for a new clip: a new month's allowance is confirmed online first.
+        if !AccessStore.shared.canAnalyse, AccessStore.shared.awaitingOnlineCheck {
+            status = "Checking the date…"
+            await AccessStore.shared.checkDateOnline()
+        }
+        let measuringID = swing.id
+        guard AccessStore.shared.canAnalyse, MeasuringNow.shared.begin(measuringID) else { return }
+        defer { MeasuringNow.shared.end(measuringID) }
         do {
             try await runAnalysis(swing)
             try? context.save()
@@ -344,7 +372,10 @@ struct LibraryView: View {
             .navigationDestination(for: Swing.self) { swing in
                 SwingDetailView(swing: swing)
             }
-            .photosPicker(isPresented: $showPicker, selection: $pickerItem, matching: .videos)
+            // The clip as it is on the phone: the default may hand over a re-made copy, which
+            // takes longer and can have a slow-motion video's slow part stretched into it.
+            .photosPicker(isPresented: $showPicker, selection: $pickerItem, matching: .videos,
+                          preferredItemEncoding: .current)
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
                 pickerItem = nil

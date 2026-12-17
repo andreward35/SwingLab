@@ -121,7 +121,25 @@ than the one they first looked old enough (`VideoKeeping.decide`: the phone's cl
 wrong); sound removal cannot bring back a deleted swing's video or forget a waiting clip;
 and body tracking that failed on a fifth of the pictures is an error, not a swing with a
 hole in it. Seen and left: an imported clip is dated when imported, not when filmed (the
-owner has not been asked which they want); Trends decodes every swing each time it draws.
+owner has not been asked which they want).
+
+A last read-through (Compare, Trends, invites and free analyses, export) led to fixes that
+also only compile. Compare: both clips start at the same point of the swing and Play lines
+the second up with the first, counted from impact (they only lined up after the slider was
+touched); a chosen swing that was deleted is replaced. Trends: a limit on one side only
+draws one line (a second was drawn at a made-up number), described against the
+professionals (`Reference.Band.chartLines`, `chartNote`). Measurements already decoded are
+kept (`MetricsCache`), so Trends and the library do not decode every swing on each draw. A
+swing cannot be measured twice at once (`MeasuringNow`: each screen has its own importer,
+and a swing opened again while being measured offered "Analyse" again, two free analyses
+for one swing). A new month is asked about when the app comes back to the screen and on
+the swing screen ("Check now"), not only at start-up: the phone keeps the app in memory
+for days. Photos is asked for the clip as it is (`preferredItemEncoding: .current`), not a
+re-made copy. Seen and left, for the owner or the first phone session: the invite and the
+phone's code live in the Keychain in a way that travels with a backup to a new phone (kind
+to a member who upgrades, but a restored second phone is invited too); a clip exported with
+body lines from an HDR video may come out washed (no colour information is set on the
+copy; it needs a real HDR clip to see).
 
 Body tracking and swing timing have been checked on real footage: small broadcast clips of
 professionals, and four phone clips (open item 1a), looked at by eye, with nothing to compare

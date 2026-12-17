@@ -63,6 +63,7 @@ enum Housekeeping {
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var phase
     // Launch arguments used by the automated screenshot run: -startTab N, -demoSwings YES.
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
     // "dark", "light" or "system". Chosen in Settings on the Swings tab. Dark is the app's own look.
@@ -99,6 +100,13 @@ struct RootView: View {
             if UserDefaults.standard.bool(forKey: "demoSwings") {
                 DemoData.seedIfEmpty(context)
             }
+        }
+        // The phone keeps the app in memory for days, so the check at start-up can be a month
+        // old. Coming back to the app in what the phone says is a new month asks again; at any
+        // other time nothing is sent.
+        .onChange(of: phase) { _, now in
+            guard now == .active, AccessStore.shared.awaitingOnlineCheck else { return }
+            Task { await AccessStore.shared.checkDateOnline() }
         }
     }
 }

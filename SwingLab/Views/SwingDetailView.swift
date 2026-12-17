@@ -29,6 +29,7 @@ struct SwingDetailView: View {
     @State private var working: String?
     @State private var notice: String?
     @State private var importer = SwingImporter()
+    @State private var checkingDate = false
     @State private var showAccess = false
     // Launch argument used by the automated screenshot run: -expandCard YES.
     @State private var expanded = UserDefaults.standard.bool(forKey: "expandCard")
@@ -97,7 +98,8 @@ struct SwingDetailView: View {
                                 MetricsGrid(metrics: metrics)
                             }
                             // No swing was found: the clip is still there to be tried again.
-                            if metrics.impactTime == nil, swing.hasVideo, importer.isWorking || AccessStore.shared.canAnalyse {
+                            if metrics.impactTime == nil, swing.hasVideo,
+                               importer.isWorking || measuredElsewhere || AccessStore.shared.canAnalyse {
                                 remeasureCard
                             }
                         } else {
@@ -167,6 +169,13 @@ struct SwingDetailView: View {
         }
         .sheet(isPresented: $show3D) {
             Body3DSheet(swing: swing)
+        }
+        // Measured by another screen while this one was open: its body lines are read now.
+        .onChange(of: MeasuringNow.shared.isMeasuring(swing.id)) { _, busy in
+            if !busy, loaded, !importer.isWorking {
+                track = swing.decodePoseTrack()
+                club = swing.decodeClubTrack()
+            }
         }
         // The 3D view plays the clip itself; the one underneath need not keep running unseen.
         .onChange(of: show3D) { _, shown in
@@ -260,6 +269,19 @@ struct SwingDetailView: View {
             if importer.isWorking {
                 ProgressView(value: importer.progress)
                 Text(importer.status).font(.caption).foregroundStyle(Theme.secondaryText)
+            } else if measuredElsewhere {
+                beingMeasured
+            } else if !access.canAnalyse, access.awaitingOnlineCheck {
+                // The phone says a new month has begun; the count starts again once that has
+                // been confirmed online. Asked for here, so the golfer is not told the month's
+                // analyses are used up when it is only the check that is missing.
+                Text(checkingDate ? "Checking the date…"
+                     : "A new month has begun. The free analyses start again once the phone has been online to confirm the date.")
+                    .font(.subheadline).foregroundStyle(Theme.secondaryText)
+                Button("Check now") { checkDate() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(checkingDate)
+                    .task { checkDate() }
             } else if access.canAnalyse {
                 Text(access.invited ? "This clip was saved without analysis."
                      : "This clip was saved without analysis. Measuring it uses one of your free analyses if a swing is found.")
@@ -283,6 +305,27 @@ struct SwingDetailView: View {
         .sheet(isPresented: $showAccess) { AccessSheet() }
     }
 
+    /// This swing is being measured by another screen (the one it was imported on, or this one
+    /// before it was closed and opened again). It must not be started a second time.
+    private var measuredElsewhere: Bool {
+        !importer.isWorking && MeasuringNow.shared.isMeasuring(swing.id)
+    }
+
+    @ViewBuilder
+    private var beingMeasured: some View {
+        ProgressView()
+        Text("Being measured…").font(.caption).foregroundStyle(Theme.secondaryText)
+    }
+
+    private func checkDate() {
+        guard !checkingDate else { return }
+        checkingDate = true
+        Task {
+            await AccessStore.shared.checkDateOnline()
+            checkingDate = false
+        }
+    }
+
     /// For a clip no swing was found in. Measuring reads the video again from the start, which
     /// is worth another go after an update of the app or when the first try was cut short.
     private var remeasureCard: some View {
@@ -291,6 +334,8 @@ struct SwingDetailView: View {
             if importer.isWorking {
                 ProgressView(value: importer.progress)
                 Text(importer.status).font(.caption).foregroundStyle(Theme.secondaryText)
+            } else if measuredElsewhere {
+                beingMeasured
             } else if access.canAnalyse {
                 Text(access.invited ? "No full swing was found in this clip. It can be measured again from the video."
                      : "No full swing was found in this clip. It can be measured again from the video; that uses one of your free analyses only if a swing is found.")
