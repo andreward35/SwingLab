@@ -632,8 +632,10 @@ model can and cannot measure", has the table.
 Checked so far: the sliding between pictures, the live angles, the marks and which numbers
 are shown, by the Swift tests on Linux (with a made-up 3D swing,
 `SwingLab/Analysis/Synthetic3D.swift`, which the demo swings also carry so the cloud build
-can take a picture of the screen). Not checked: the screen itself has not been through a Mac
-build (no cloud Mac was free on two tries), and it has never been seen with a real clip.
+can take a picture of the screen). The Mac build compiles the screen and takes a picture of it
+(figure only) and of a swing with its "Look at" buttons. Not checked: it has never been seen
+with a real clip beside the figure, and the dots above the slider cannot be pictured in the
+cloud because the simulator has no video.
 Not built: a club in the figure's hands, club head speed, "casting" and a "make a fuller
 turn" remark. The first three need the club head found; the last needs a body model trained
 for golf, which is what the 3D apps' makers built.

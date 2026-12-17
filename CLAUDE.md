@@ -234,8 +234,10 @@ never been run on mirrored video.
    impact and the kinematic sequence were taken off it. Don't put them back without a better
    body model; the table is in `Docs/swing-knowledge.md`, "What the phone's 3D body model
    can and cannot measure". The demo swings carry a made-up 3D swing (`Synthetic3D`) so
-   screenshot 18 can show the sheet. The sheet and the timeline marks have not been through
-   a Mac build yet (no Mac free on two tries).
+   screenshot 18 can show the sheet. Both compile and launch in the Mac build; screenshot 19
+   opens the demo swing with remarks (`-openOldest YES`) and shows the "Look at" buttons. Not
+   pictured anywhere: the clip beside the figure, and the dots above the slider (they need a
+   video's length, and the simulator has no video).
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,
