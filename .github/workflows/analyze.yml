@@ -59,6 +59,11 @@ jobs:
           /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-phone.mov rotated
           /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-phone-hdr.mov hdr \
             || { echo "No HDR-style copy could be made on this Mac: that kind of file is not rehearsed"; rm -f /tmp/rehearsal/pro-23-phone-hdr.mov; }
+          # All three again flipped side to side: left-handed swings, as far as the body
+          # tracking can tell. The app is told nothing about which hand; it has to see it.
+          /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-mirror.mov mirrored
+          /tmp/phonelike /tmp/rehearsal/pro-55.mp4 /tmp/rehearsal/pro-55-mirror.mov mirrored
+          /tmp/phonelike /tmp/rehearsal/pro-14-faceon.mp4 /tmp/rehearsal/pro-14-faceon-mirror.mov mirrored
           ls -la /tmp/rehearsal
 
       - name: Analyze every video in videos/

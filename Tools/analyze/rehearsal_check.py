@@ -4,6 +4,8 @@ The analysis is run on a few professional reference clips, whose key moments wer
 hand, and on copies of one of them shaped like an iPhone recording. This says whether each
 came through whole: a summary, the measurements, every picture, the swing timed where the hand
 labels put it, and the phone-shaped copies measured the same as the clip they were made from.
+Each clip is also analyzed flipped side to side, which makes a left-handed swing of it: the app
+is told nothing about which hand, and has to read it as left-handed and measure it the same.
 usage: rehearsal_check.py <results folder> <labels.tsv>          (standard library only; macOS)
 """
 import glob
@@ -79,7 +81,7 @@ for folder in folders:
 
     address = os.path.join(folder, "position-1-address.jpg")
     w, h = size(address) if os.path.exists(address) else (0, 0)
-    phone = "upright" in name or "phone" in name
+    phone = "upright" in name or "phone" in name or "mirror" in name
     if phone:
         check(h > w > 0, "pictures come out upright: %d x %d" % (w, h))
     else:
@@ -91,6 +93,7 @@ for folder in folders:
 # A phone-shaped copy shows the same swing, so it has to measure about the same.
 print("phone-shaped copies against the clip they were made from")
 copies = [n for n in measured if "upright" in n or "phone" in n]
+mirrors = sorted(n for n in measured if "mirror" in n)
 for name in copies:
     base = re.match(r"(pro-\d+)", name).group(1)
     a, b = measured.get(base, {}), measured[name]
@@ -104,6 +107,43 @@ for name in copies:
     check(spine <= 5, "%s: spine at address %.0f degrees (the original: %.0f)" % (name, b.get("spineAngleAddress") or 0, a.get("spineAngleAddress") or 0))
 if not any("hdr" in n for n in copies):
     print("  --    no HDR-style copy was made, so that kind of file was not rehearsed")
+
+
+
+def remarks(m):
+    return sorted(f.get("title", "?") for f in m.get("findings", []) if f.get("severity") not in ("good", None))
+
+
+# A mirror image is a left-handed golfer making the same swing.
+print("mirror images (left-handed swings) against the clip they were made from")
+check(len(mirrors) >= 3, "%d mirror images analyzed" % len(mirrors))
+for name in mirrors:
+    base = name.replace("-mirror", "")
+    # The upright copy is the same size of picture as the mirror image, so the fairer match.
+    upright = re.match(r"(pro-\d+)", name).group(1) + "-upright"
+    against = upright if measured.get(upright, {}).get("tempoRatio") is not None else base
+    a, b = measured.get(against, {}), measured[name]
+    if a.get("tempoRatio") is None or b.get("tempoRatio") is None:
+        check(False, "%s: nothing to compare" % name)
+        continue
+    check(b.get("detectedLeftHanded") is True and a.get("detectedLeftHanded") is not True,
+          "%s: read as left-handed without being told (%s: right-handed)" % (name, against))
+    check(abs(a["topTime"] - b["topTime"]) <= 0.07 and abs(a["impactTime"] - b["impactTime"]) <= 0.07,
+          "%s: top %.2f s and impact %.2f s (%s: %.2f and %.2f)" % (name, b["topTime"], b["impactTime"], against, a["topTime"], a["impactTime"]))
+    check(abs(b["tempoRatio"] / a["tempoRatio"] - 1) <= 0.2, "%s: tempo %.2f (%s: %.2f)" % (name, b["tempoRatio"], against, a["tempoRatio"]))
+    spine = abs((a.get("spineAngleAddress") or 0) - (b.get("spineAngleAddress") or 0))
+    check(spine <= 5, "%s: spine at address %.0f degrees (%s: %.0f)" % (name, b.get("spineAngleAddress") or 0, against, a.get("spineAngleAddress") or 0))
+    # Positions as a share of the body, in points: the two are different files, so not identical.
+    for key, what, limit in (("hipDriftPct", "hips toward the ball", 8), ("headRisePct", "head rise", 8),
+                             ("postureChange", "posture change", 6), ("swayPct", "sway", 8),
+                             ("hipShiftImpactPct", "hips toward the target", 8)):
+        if a.get(key) is None and b.get(key) is None:
+            continue
+        both = a.get(key) is not None and b.get(key) is not None
+        check(both and abs(a[key] - b[key]) <= limit,
+              "%s: %s %s (%s: %s)" % (name, what, "%.0f" % b[key] if b.get(key) is not None else "not measured",
+                                      against, "%.0f" % a[key] if a.get(key) is not None else "not measured"))
+    print("        remarks: %s (%s: %s)" % (", ".join(remarks(b)) or "none", against, ", ".join(remarks(a)) or "none"))
 
 print("REHEARSAL: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

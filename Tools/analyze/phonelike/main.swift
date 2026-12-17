@@ -7,15 +7,17 @@ import VideoToolbox
 // Rehearsal only: turns a small reference clip into a file shaped like an iPhone recording, so
 // the analysis can be tried on that shape before the owner's own videos arrive. Same pictures
 // and timing, in a 1080 x 1920 portrait frame, HEVC in a .mov.
-// usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr>
+// usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored>
 //   upright: stored upright, as an editing app writes it
+//   mirrored: upright, with the picture flipped side to side, which turns a right-handed
+//            swing into a left-handed one (the nearest thing to a left-hander's phone video)
 //   rotated: stored on its side with a "turn me" note, as the iPhone camera writes portrait video
 //   hdr:     rotated, and marked as 10-bit HDR (HLG), the iPhone camera's default
 // Ends with a check that the new file, shown the right way up, matches the clip it came from.
 
 let args = CommandLine.arguments
-guard args.count >= 4, ["upright", "rotated", "hdr"].contains(args[3]) else {
-    print("usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr>")
+guard args.count >= 4, ["upright", "rotated", "hdr", "mirrored"].contains(args[3]) else {
+    print("usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored>")
     exit(2)
 }
 let sourceURL = URL(fileURLWithPath: args[1])
@@ -24,7 +26,8 @@ let mode = args[3]
 try? FileManager.default.removeItem(at: outURL)
 
 let shown = CGSize(width: 1080, height: 1920)
-let rotated = mode != "upright"
+let rotated = mode == "rotated" || mode == "hdr"
+let mirrored = mode == "mirrored"
 let stored = rotated ? CGSize(width: shown.height, height: shown.width) : shown
 
 /// Where a picture of this size sits in the portrait frame: as large as fits, centred.
@@ -97,6 +100,10 @@ while let sample = output.copyNextSampleBuffer() {
             // edge, which is where the iPhone's quarter turn clockwise brings it back from.
             context.translateBy(x: stored.width, y: 0)
             context.rotate(by: .pi / 2)
+        }
+        if mirrored {
+            context.translateBy(x: shown.width, y: 0)
+            context.scaleBy(x: -1, y: 1)
         }
         context.interpolationQuality = .high
         context.draw(picture, in: fit(CGSize(width: picture.width, height: picture.height), in: shown))
@@ -171,7 +178,12 @@ func alike(_ a: [Double], _ b: [Double]) -> Double {
 }
 var match = 0.0
 if let before = await greys(source, at: length / 2 + (first?.seconds ?? 0), padded: true),
-   let after = await greys(result, at: length / 2, padded: false) {
+   var after = await greys(result, at: length / 2, padded: false) {
+    if mirrored {
+        // Flipped back, row by row, it should be the picture it was made from.
+        let w = 27
+        after = stride(from: 0, to: after.count, by: w).flatMap { Array(after[$0..<min($0 + w, after.count)].reversed()) }
+    }
     match = alike(before, after)
 }
 print(String(format: "phonelike %@: %d pictures, %.2f s, %.0f fps, stored %.0f x %.0f, codec %@, turn note (%.0f %.0f %.0f %.0f), colour curve %@, bits %@, %.1f MB, looks like the original %.2f",
