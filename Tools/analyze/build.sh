@@ -19,5 +19,6 @@ xcrun swiftc -O -o "$out" $measure \
   SwingLab/Analysis/LumaReader.swift SwingLab/Analysis/ClubTracker.swift \
   SwingLab/Analysis/ClubDetector.swift \
   SwingLab/Analysis/Pose3D.swift SwingLab/Analysis/Kinematics.swift \
+  SwingLab/Models/OverlayGeometry.swift SwingLab/Analysis/OverlayExport.swift \
   "$main"
 echo "tool built: $out"

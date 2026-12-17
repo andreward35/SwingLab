@@ -76,6 +76,8 @@ jobs:
           for f in "$videos"/*.mov "$videos"/*.mp4 "$videos"/*.m4v; do
             name=$(basename "$f"); name="${name%.*}"
             echo "=================== $f"
+            # The rehearsal also makes the app's clip with body lines from each video.
+            if [ "${{ inputs.rehearsal }}" = "true" ]; then export REHEARSE_EXPORT=1; fi
             /tmp/analyze "$f" "results/$name" || echo "analysis crashed for $f (exit $?)" | tee "results/$name-CRASHED.txt"
             count=$((count+1))
           done

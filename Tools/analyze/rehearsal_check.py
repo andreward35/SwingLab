@@ -145,5 +145,41 @@ for name in mirrors:
                                       against, "%.0f" % a[key] if a.get(key) is not None else "not measured"))
     print("        remarks: %s (%s: %s)" % (", ".join(remarks(b)) or "none", against, ", ".join(remarks(a)) or "none"))
 
+# The app's "clip with body lines", made from every rehearsal clip. It has to hold every
+# picture, stand the same way up, carry the lines, and look like the original on a screen:
+# an HDR clip (an iPhone camera's default) copied carelessly comes out flat and grey.
+print("the clip with body lines, made from each video")
+exports = 0
+for name in sorted(measured):
+    path = os.path.join(results, name, "export.json")
+    if not os.path.exists(path):
+        check(False, "%s: no clip with body lines was made" % name)
+        continue
+    e = json.load(open(path))
+    if "failed" in e:
+        check(False, "%s: the clip could not be made (%s)" % (name, e["failed"]))
+        continue
+    exports += 1
+    check(e["sourceFrames"] > 0 and abs(e["frames"] - e["sourceFrames"]) <= 1,
+          "%s: %d pictures (the original: %d)" % (name, e["frames"], e["sourceFrames"]))
+    check(abs(e["seconds"] - e["sourceSeconds"]) <= 0.1,
+          "%s: %.2f s long (the original: %.2f)" % (name, e["seconds"], e["sourceSeconds"]))
+    if "width" not in e:
+        check(False, "%s: no picture could be taken from the copy" % name)
+        continue
+    check((e["width"], e["height"]) == (e["sourceWidth"], e["sourceHeight"]),
+          "%s: the same way up and the same shape, %d x %d (the original: %d x %d)"
+          % (name, e["width"], e["height"], e["sourceWidth"], e["sourceHeight"]))
+    check("HLG" not in e["curve"] and "PQ" not in e["curve"] and "2084" not in e["curve"],
+          "%s: ordinary colour, not HDR (%s; the original: %s)" % (name, e["curve"], e["sourceCurve"]))
+    check(abs(e["brightness"] - e["sourceBrightness"]) <= 12 and
+          abs(e["spread"] - e["sourceSpread"]) <= 0.2 * max(1.0, e["sourceSpread"]),
+          "%s: as bright and as contrasty as the original (%.0f varying by %.0f; the original: %.0f by %.0f)"
+          % (name, e["brightness"], e["spread"], e["sourceBrightness"], e["sourceSpread"]))
+    check(e["joints"] >= 8 and e["white"] >= 0.75 * e["joints"] and e["white"] > e["sourceWhite"],
+          "%s: the body lines are in the picture, where the body is (white dots at %d of %d joints; the original is white at %d)"
+          % (name, e["white"], e["joints"], e["sourceWhite"]))
+check(exports >= 3, "%d clips with body lines made" % exports)
+
 print("REHEARSAL: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

@@ -21,8 +21,25 @@ enum OverlayExportError: LocalizedError {
 /// keeping. Everything happens on the phone. No sound is copied, and the original is untouched.
 enum OverlayExport {
 
+    /// The new clip and what went into it.
+    struct Made: Sendable {
+        let url: URL
+        let frames: Int
+        let width: Int
+        let height: Int
+    }
+
+    /// Ordinary video colour (what every phone, computer and messaging app shows correctly).
+    /// An iPhone camera clip is HDR by default; copied as it is into an ordinary file its
+    /// colours come out flat, so the pictures are asked for, and written, in these.
+    private static let ordinaryColour: [String: Any] = [
+        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
+    ]
+
     static func make(url: URL, track: PoseTrack,
-                     progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+                     progress: @escaping @Sendable (Double) -> Void) async throws -> Made {
         let asset = AVURLAsset(url: url)
         guard let video = try await asset.loadTracks(withMediaType: .video).first else {
             throw OverlayExportError.noVideo
@@ -34,7 +51,8 @@ enum OverlayExport {
 
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: video, outputSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            AVVideoColorPropertiesKey: ordinaryColour
         ])
         output.alwaysCopiesSampleData = true        // the frames are drawn on
         guard reader.canAdd(output) else { throw OverlayExportError.cannotRead("unsupported picture format") }
@@ -47,6 +65,7 @@ enum OverlayExport {
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
+            AVVideoColorPropertiesKey: ordinaryColour,
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: max(4_000_000, width * height * 6)]
         ])
         input.transform = transform                 // keep it upright the same way the original is
@@ -121,8 +140,7 @@ enum OverlayExport {
             throw OverlayExportError.cannotWrite(writer.error?.localizedDescription ?? "unknown error")
         }
         progress(1)
-        Diagnostics.note("Export with body lines: \(frames) frames, \(width)x\(height)")
-        return destination
+        return Made(url: destination, frames: frames, width: width, height: height)
     }
 
     private static let bones: [(Joint, Joint)] = [

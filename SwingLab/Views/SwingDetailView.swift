@@ -372,7 +372,8 @@ struct SwingDetailView: View {
                     try await OverlayExport.make(url: url, track: track) { _ in }
                 }.value
                 working = nil
-                linesURL = made
+                Diagnostics.note("Export with body lines: \(made.frames) frames, \(made.width)x\(made.height)")
+                linesURL = made.url
             } catch {
                 working = nil
                 Diagnostics.note("Export with body lines failed: \(error.localizedDescription)")

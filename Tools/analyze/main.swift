@@ -367,6 +367,109 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
     }
 }
 
+// The dress rehearsal also makes the app's "clip with body lines" from this video, the only
+// place that code runs before a phone, and says how the copy compares with the original.
+// Left out for real videos: it is not needed for measuring and would use Mac-minutes.
+if ProcessInfo.processInfo.environment["REHEARSE_EXPORT"] != nil {
+    say("")
+    say("CLIP WITH BODY LINES")
+    /// How many pictures a file holds, and how its colours are described.
+    func contents(_ url: URL) async -> (frames: Int, seconds: Double, curve: String, codec: String) {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let reader = try? AVAssetReader(asset: asset) else { return (0, 0, "?", "?") }
+        let seconds = (try? await asset.load(.duration).seconds) ?? 0
+        var curve = "not said", codec = "?"
+        if let description = (try? await track.load(.formatDescriptions))?.first {
+            let sub = CMFormatDescriptionGetMediaSubType(description)
+            codec = String(bytes: [24, 16, 8, 0].map { UInt8((sub >> $0) & 0xff) }, encoding: .ascii) ?? "?"
+            if let value = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String {
+                curve = value
+            }
+        }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        guard reader.canAdd(output) else { return (0, seconds, curve, codec) }
+        reader.add(output)
+        guard reader.startReading() else { return (0, seconds, curve, codec) }
+        var frames = 0
+        while let sample = output.copyNextSampleBuffer() {
+            if CMSampleBufferGetNumSamples(sample) > 0 { frames += 1 }
+        }
+        return (frames, seconds, curve, codec)
+    }
+    /// One picture of a file as a screen would show it: its size, how bright it is on average,
+    /// how much that varies, and at how many of the body's joints it is white (the lines' dots).
+    func look(_ url: URL, at time: Double, joints: [CGPoint]) async -> (width: Int, height: Int, mean: Double, spread: Double, white: Int)? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.maximumSize = CGSize(width: 960, height: 960)
+        guard let image = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image else { return nil }
+        let w = image.width, h = image.height
+        guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = context.data else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let bytes = data.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        var sum = 0.0, squares = 0.0
+        for i in 0..<(w * h) {
+            let r = Double(bytes[i * 4]), g = Double(bytes[i * 4 + 1]), b = Double(bytes[i * 4 + 2])
+            let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            sum += luma
+            squares += luma * luma
+        }
+        // The body tracking counts from the top of the picture, as the rows here do.
+        var white = 0
+        for joint in joints {
+            let x = Int(joint.x * CGFloat(w)), y = Int(joint.y * CGFloat(h))
+            guard x >= 0, x < w, y >= 0, y < h else { continue }
+            let i = (y * w + x) * 4
+            if bytes[i] > 185, bytes[i + 1] > 185, bytes[i + 2] > 185 { white += 1 }
+        }
+        let n = Double(w * h), mean = sum / n
+        return (w, h, mean, max(0, squares / n - mean * mean).squareRoot(), white)
+    }
+    do {
+        let began = Date()
+        let made = try await OverlayExport.make(url: videoURL, track: pose) { _ in }
+        let source = await contents(videoURL), copy = await contents(made.url)
+        // Looked at while the golfer stands still, so the dots are where the tracking has them.
+        let moment = metrics.addressTime ?? duration / 4
+        let joints: [CGPoint] = pose.frame(nearest: moment).map { frame in Joint.allCases.compactMap { frame.point($0) } } ?? []
+        let before = await look(videoURL, at: moment, joints: joints), after = await look(made.url, at: moment, joints: joints)
+        say(String(format: "  made in %.1f s: %d pictures (the original: %d), %.2f s (the original: %.2f)",
+                   Date().timeIntervalSince(began), copy.frames, source.frames, copy.seconds, source.seconds))
+        say("  colour curve \(copy.curve), codec \(copy.codec) (the original: \(source.curve), \(source.codec))")
+        var report: [String: Any] = ["frames": copy.frames, "sourceFrames": source.frames, "written": made.frames,
+                                     "seconds": copy.seconds, "sourceSeconds": source.seconds,
+                                     "curve": copy.curve, "sourceCurve": source.curve, "codec": copy.codec]
+        if let before, let after {
+            say(String(format: "  on screen %d x %d (the original: %d x %d), brightness %.0f of 255, varying by %.0f (the original: %.0f, by %.0f)",
+                       after.width, after.height, before.width, before.height, after.mean, after.spread, before.mean, before.spread))
+            say("  white dots found at \(after.white) of \(joints.count) joints (the original is white at \(before.white))")
+            report["width"] = after.width; report["height"] = after.height
+            report["sourceWidth"] = before.width; report["sourceHeight"] = before.height
+            report["brightness"] = after.mean; report["sourceBrightness"] = before.mean
+            report["spread"] = after.spread; report["sourceSpread"] = before.spread
+            report["white"] = after.white; report["sourceWhite"] = before.white; report["joints"] = joints.count
+        } else {
+            say("  no picture could be taken from one of the two files")
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: outURL.appendingPathComponent("export.json"))
+        }
+        try? FileManager.default.removeItem(at: made.url)
+    } catch {
+        say("  FAILED: \(error.localizedDescription)")
+        let report: [String: Any] = ["failed": error.localizedDescription]
+        if let data = try? JSONSerialization.data(withJSONObject: report) {
+            try? data.write(to: outURL.appendingPathComponent("export.json"))
+        }
+    }
+}
+
 say("")
 say(String(format: "Total time %.1f s", Date().timeIntervalSince(started)))
 finish()
