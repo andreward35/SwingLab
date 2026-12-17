@@ -36,7 +36,10 @@ final class PlayerController {
                 // make the scrubber flick back under the finger.
                 if self.jumpBegan != nil || self.wanted != nil { return }
                 self.currentTime = seconds
-                if let loop = self.loopRange, self.duration > 0,
+                // Only a clip that is playing goes round again. This is also called after a
+                // jump, and a paused clip dragged to the end of its range must stay there
+                // instead of going back to the start and playing by itself.
+                if self.isPlaying, let loop = self.loopRange, self.duration > 0,
                    seconds >= min(loop.upperBound, self.duration - 0.1) {
                     self.seek(to: loop.lowerBound)
                     self.player.rate = self.rate

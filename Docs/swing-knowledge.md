@@ -446,6 +446,21 @@ about 0.58 for shoulders seen square, which is anything from 65 degrees of turn 
 behind the ball the last 30 degrees of shoulder turn barely changes the picture. From face-on
 it changes it a lot, which is why turn is better judged from there.
 
+That was then tried on the 449 face-on reference swings with shoulders and hips tracked at
+address and at the top: shoulder turn read from how far the shoulder line narrows across the
+picture. It does not hold on these small pictures. The middle reading is 71 degrees trusting
+the tracker's left and right, 85 taking the lower shoulder at the top as the lead one, and four
+in five readings run from about 50 to 125. The readings fall in two heaps (about 60 and about
+110), which is what a tracker that sometimes swaps the shoulders with the back turned would
+give; the two ways of telling the shoulders apart disagree in 64 clips. The shoulder points
+also do not move like the ends of a bar: the lead shoulder should drop by about half a
+shoulder width at the top and the tracker has it drop a tenth. Above all, one player's clips
+differ from each other by about 20 degrees, as much as different players differ, so a single
+reading says nothing about the golfer. Hip turn read the same way is no better (middle 32,
+four in five from 8 to 95). So no shoulder-turn or hip-turn number is taken from the 2D
+tracking either. Whether sharp phone video filmed face-on would do better is not known; it
+could be tried on the first such clips without building anything.
+
 What the app does with this: the 3D view shows the figure, forward bend through the swing and
 hip turn at the top as "about"; it shows no chest turn, no difference between chest and hips,
 no turn at impact, no side bend and no kinematic sequence, and nothing at all face-on

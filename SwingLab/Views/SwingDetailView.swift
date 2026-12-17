@@ -164,6 +164,10 @@ struct SwingDetailView: View {
         .sheet(isPresented: $show3D) {
             Body3DSheet(swing: swing)
         }
+        // The 3D view plays the clip itself; the one underneath need not keep running unseen.
+        .onChange(of: show3D) { _, shown in
+            if shown { controller?.pause() }
+        }
         .sheet(isPresented: $showLessonShare, onDismiss: {
             // The recording was only ever a copy to share; don't leave it on the phone.
             if let url = recorder.outputURL { try? FileManager.default.removeItem(at: url) }
