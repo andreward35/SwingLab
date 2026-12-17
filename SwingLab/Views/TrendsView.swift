@@ -44,22 +44,20 @@ enum TrendMetric: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Whether there is a professional range to draw. Club steepening has none yet.
-    var judged: Bool { self != .steepening }
-
-    /// The band the feedback treats as "good".
-    var target: ClosedRange<Double> {
+    /// The professionals' limits for this number. Club steepening has none yet, and several
+    /// have one on one side only: the chart draws a line only where there is a limit.
+    var band: Reference.Band {
         switch self {
-        case .tempo: return Reference.tempo.range(openLow: 0, openHigh: 10)
-        case .pause: return Reference.topPauseShare.range(openLow: 0, openHigh: 30)
-        case .handPath: return Reference.handPathOutside.range(openLow: -24, openHigh: 40)
-        case .spine: return Reference.spineAtAddress.range(openLow: 0, openHigh: 60)
-        case .posture: return Reference.postureChange.range(openLow: -11, openHigh: 8)
-        case .hips: return Reference.hipsTowardBall.range(openLow: -12, openHigh: 12)
-        case .head: return Reference.headTravel.range(openLow: 0, openHigh: 38)
-        case .steepening: return Reference.clubSteepening.range(openLow: -15, openHigh: 8)
-        case .sway: return Reference.sway.range(openLow: -10, openHigh: 18)
-        case .shift: return Reference.hipShiftAtImpact.range(openLow: 0, openHigh: 30)
+        case .tempo: return Reference.tempo
+        case .pause: return Reference.topPauseShare
+        case .handPath: return Reference.handPathOutside
+        case .spine: return Reference.spineAtAddress
+        case .posture: return Reference.postureChange
+        case .hips: return Reference.hipsTowardBall
+        case .head: return Reference.headTravel
+        case .steepening: return Reference.clubSteepening
+        case .sway: return Reference.sway
+        case .shift: return Reference.hipShiftAtImpact
         }
     }
 
@@ -92,16 +90,19 @@ struct TrendsView: View {
     }
 
     var body: some View {
-        let filtered = swings.filter { club == "All clubs" || $0.club == club }
+        let clubsUsed = ["All clubs"] + Swing.clubs.filter { c in swings.contains { $0.club == c } }
+        // A club whose swings have all been deleted is no longer a choice: show everything.
+        let chosen = clubsUsed.contains(club) ? club : "All clubs"
+        let filtered = swings.filter { chosen == "All clubs" || $0.club == chosen }
         let decoded = filtered.compactMap { $0.metrics }
         let values = decoded.compactMap { metric.value($0) }
         let points = values.enumerated().map { Point(id: $0.offset + 1, value: $0.element) }
-        let clubsUsed = ["All clubs"] + Swing.clubs.filter { c in swings.contains { $0.club == c } }
+        let lines = metric.band.chartLines
 
         NavigationStack {
             List {
                 Section {
-                    Picker("Club", selection: $club) {
+                    Picker("Club", selection: Binding(get: { chosen }, set: { club = $0 })) {
                         ForEach(clubsUsed, id: \.self) { Text($0) }
                     }
                     Picker("Metric", selection: $metric) {
@@ -120,11 +121,8 @@ struct TrendsView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Chart {
-                            if metric.judged {
-                                RuleMark(y: .value("Low", metric.target.lowerBound))
-                                    .foregroundStyle(Theme.good.opacity(0.7))
-                                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                                RuleMark(y: .value("High", metric.target.upperBound))
+                            ForEach(lines, id: \.self) { line in
+                                RuleMark(y: .value("Limit", line))
                                     .foregroundStyle(Theme.good.opacity(0.7))
                                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                             }
@@ -136,8 +134,9 @@ struct TrendsView: View {
                         .chartXAxisLabel("Swing number, oldest to newest")
                         .frame(height: 220)
                         .padding(.vertical, 6)
-                        Text("Dashed lines mark the range the feedback treats as good.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if let note = metric.band.chartNote {
+                            Text(note).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
 

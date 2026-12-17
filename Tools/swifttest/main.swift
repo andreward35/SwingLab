@@ -661,8 +661,16 @@ do {
     check(FocusArea.head.row(faceOn)?.severity == .good, "head rise is not judged on face-on clips")
 
     // Chart bands follow the same limits.
-    check(Reference.tempo.range(openLow: 0, openHigh: 10) == 2.4...5.5, "tempo chart band")
-    check(Reference.hipsTowardBall.range(openLow: -12, openHigh: 99) == -12.0...12.0, "hip chart band")
+    check(Reference.tempo.chartLines == [2.4, 5.5], "tempo chart lines")
+    // A limit on one side only draws one line: never a made-up second one.
+    check(Reference.hipsTowardBall.chartLines == [12], "hip chart line")
+    check(Reference.postureChange.chartLines == [-11], "posture chart line")
+    check(Reference.clubSteepening.chartLines.isEmpty, "club steepening has no chart line")
+    check(Reference.clubSteepening.chartNote == nil, "club steepening has no chart note")
+    let chartNotes: [String] = [Reference.tempo, Reference.hipsTowardBall, Reference.postureChange].compactMap { $0.chartNote }
+    check(chartNotes.count == 3 && Set(chartNotes).count == 3, "each kind of limit has its own chart note")
+    check(chartNotes.allSatisfy { $0.contains("professionals") && !$0.lowercased().contains("good") },
+          "a chart describes against the professionals, it does not call a range good")
 }
 
 print("\n== Diagnostics record ==")

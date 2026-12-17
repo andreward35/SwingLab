@@ -2,6 +2,23 @@ import Foundation
 import SwiftData
 import CoreGraphics
 
+/// Measurements already read from a swing's saved form. Screens that list every swing (Trends,
+/// the library) ask for them each time they draw; reading hundreds again on every tap would
+/// make them drag. A swing that has been measured again has different saved data and is read afresh.
+enum MetricsCache {
+    private static let lock = NSLock()
+    private static var kept: [UUID: (data: Data, metrics: SwingMetrics)] = [:]
+
+    static func metrics(for id: UUID, data: Data) -> SwingMetrics? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let hit = kept[id], hit.data == data { return hit.metrics }
+        guard let made = try? JSONDecoder().decode(SwingMetrics.self, from: data) else { return nil }
+        kept[id] = (data: data, metrics: made)
+        return made
+    }
+}
+
 @Model
 final class Swing {
     var id: UUID = UUID()
@@ -46,7 +63,7 @@ final class Swing {
 
     var metrics: SwingMetrics? {
         guard let metricsData else { return nil }
-        return try? JSONDecoder().decode(SwingMetrics.self, from: metricsData)
+        return MetricsCache.metrics(for: id, data: metricsData)
     }
 
     var drawings: [Drawing] {

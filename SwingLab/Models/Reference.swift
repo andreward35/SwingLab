@@ -46,9 +46,20 @@ enum Reference {
             return 0
         }
 
-        /// The "fine" range for drawing on a chart. A side with no limit uses the value given.
-        func range(openLow: Double, openHigh: Double) -> ClosedRange<Double> {
-            (watchBelow ?? openLow)...(watchAbove ?? openHigh)
+        /// The limits to draw on a chart: only the sides that have one. A side with no limit
+        /// gets no line, so a chart never shows a line the feedback does not use.
+        var chartLines: [Double] {
+            [watchBelow, watchAbove].compactMap { $0 }
+        }
+
+        /// What a chart says its dashed lines are. Nil when there is nothing to draw.
+        var chartNote: String? {
+            switch (watchBelow, watchAbove) {
+            case (nil, nil): return nil
+            case (_?, _?): return "Dashed lines: nearly all the professionals' swings fall between them."
+            case (nil, _?): return "Dashed line: nearly all the professionals' swings stay under it."
+            case (_?, nil): return "Dashed line: nearly all the professionals' swings stay above it."
+            }
         }
     }
 

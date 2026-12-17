@@ -14,12 +14,17 @@ struct CompareView: View {
     @State private var right: PlayerController?
     @State private var offset: Double = 0        // seconds relative to impact
     @State private var showSkeleton = true
-    @State private var isPlaying = false
     @State private var rate: Float = 0.25
     @State private var ghostMode = false
     @State private var ghostOpacity = 0.5
 
     private func swing(_ id: UUID?) -> Swing? { swings.first { $0.id == id } }
+
+    /// Taken from the players themselves, so the button goes back to Play when the clips run out.
+    private var isPlaying: Bool { left?.isPlaying == true || right?.isPlaying == true }
+
+    /// Where impact is in a clip. A clip no swing was found in is lined up as if it were mid-clip.
+    private func impact(_ id: UUID?) -> Double { swing(id)?.metrics?.impactTime ?? 1.5 }
 
     var body: some View {
         NavigationStack {
@@ -37,19 +42,22 @@ struct CompareView: View {
             .navigationTitle("Compare")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .task {
-            if leftID == nil { leftID = swings.first?.id }
-            if rightID == nil { rightID = swings.dropFirst().first?.id }
-        }
+        .task { choose() }
+        // A swing deleted, or its video removed, while it was chosen here: choose again, so the
+        // pane does not stay black on a clip that is gone.
+        .onChange(of: swings.map { $0.id }) { _, _ in choose() }
         .onChange(of: leftID, initial: true) { _, id in
+            pauseBoth()
             left?.teardown()
             left = swing(id).map { PlayerController(url: $0.videoURL) }
-            isPlaying = false
+            // Both start at the same point of the swing, not each at the start of its own clip.
+            left?.seek(to: impact(id) + offset)
         }
         .onChange(of: rightID, initial: true) { _, id in
+            pauseBoth()
             right?.teardown()
             right = swing(id).map { PlayerController(url: $0.videoURL) }
-            isPlaying = false
+            right?.seek(to: impact(id) + offset)
         }
         .onDisappear { pauseBoth() }
     }
@@ -165,22 +173,45 @@ struct CompareView: View {
 
     // MARK: Synchronised controls
 
+    /// Keeps the two choices on swings that are still there, and apart where there are two.
+    private func choose() {
+        let ids = swings.map { $0.id }
+        if leftID == nil || !ids.contains(where: { $0 == leftID }) {
+            leftID = ids.first { $0 != rightID } ?? ids.first
+        }
+        if rightID == nil || !ids.contains(where: { $0 == rightID }) {
+            rightID = ids.first { $0 != leftID } ?? ids.first
+        }
+    }
+
     private func playBoth() {
+        // Lined up again before playing: the second clip is put where the first is in its
+        // swing, counted from impact. Without this each would run from wherever it happened
+        // to stop, and after the end each would start again from the start of its own clip.
+        if let l = left {
+            let at = l.currentTime - impact(leftID)
+            func runsOut(_ c: PlayerController?, _ id: UUID?) -> Bool {
+                guard let c, c.duration > 0 else { return false }
+                return impact(id) + at >= c.duration - 0.05
+            }
+            // When one of them has no more to show, both go back to the same moment before impact.
+            let from = runsOut(left, leftID) || runsOut(right, rightID) ? -min(1.5, impact(leftID), impact(rightID)) : at
+            offset = min(1.0, max(-1.5, from))
+            left?.seek(to: impact(leftID) + from)
+            right?.seek(to: impact(rightID) + from)
+        }
         left?.setRate(rate)
         right?.setRate(rate)
         left?.play()
         right?.play()
-        isPlaying = true
     }
 
     private func pauseBoth() {
         left?.pause()
         right?.pause()
-        isPlaying = false
     }
 
     private func stepBoth(_ frames: Int) {
-        isPlaying = false
         left?.step(frames)
         right?.step(frames)
     }
@@ -189,18 +220,13 @@ struct CompareView: View {
         pauseBoth()
         if let l = left, let m = swing(leftID)?.metrics, let t = time(m) { l.seek(to: t) }
         if let r = right, let m = swing(rightID)?.metrics, let t = time(m) { r.seek(to: t) }
-        offset = 0
+        // The slider counts from impact, so it follows to where the first clip now is.
+        if let l = left { offset = min(1.0, max(-1.5, l.currentTime - impact(leftID))) }
     }
 
     private func seekBothAroundImpact() {
-        if let l = left {
-            let base = swing(leftID)?.metrics?.impactTime ?? 1.5
-            l.seek(to: base + offset)
-        }
-        if let r = right {
-            let base = swing(rightID)?.metrics?.impactTime ?? 1.5
-            r.seek(to: base + offset)
-        }
+        left?.seek(to: impact(leftID) + offset)
+        right?.seek(to: impact(rightID) + offset)
     }
 }
 
