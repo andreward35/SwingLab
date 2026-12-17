@@ -376,9 +376,12 @@ struct LibraryView: View {
                 .ignoresSafeArea()
             }
             .onChange(of: swings.count, initial: true) { _, _ in
-                // Launch argument used by the automated screenshot run: -openFirst YES.
+                // Launch arguments used by the automated screenshot run: -openFirst YES opens the
+                // newest swing, -openOldest YES the oldest (the demo swing with the most remarks).
                 if UserDefaults.standard.bool(forKey: "openFirst"), path.isEmpty, let first = swings.first {
                     path = [first]
+                } else if UserDefaults.standard.bool(forKey: "openOldest"), path.isEmpty, let oldest = swings.last {
+                    path = [oldest]
                 }
             }
             .sheet(isPresented: $showSession) {

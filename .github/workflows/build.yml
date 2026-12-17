@@ -113,6 +113,7 @@ jobs:
           shot 16-swing-trace-picture -openFirst YES -showTracePicture YES
           shot 17-swing-detail-trace-only -openFirst YES
           shot 18-3d-body-view -openFirst YES -show3D top
+          shot 19-swing-with-remarks -openOldest YES
           echo "===== WHERE SWINGS ARE STORED ====="
           DATA=$(xcrun simctl get_app_container "$UDID" $BUNDLE data)
           for d in "$DATA/Library/Application Support/SwingData" "$DATA/Documents/Videos"; do
