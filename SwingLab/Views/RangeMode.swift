@@ -35,6 +35,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     var micOn = false
     /// False until the camera's first picture arrives, and again whenever the phone takes the camera away.
     var cameraLive = false
+    /// The phone has taken the camera for something else (a call, another app).
+    var cameraAway = false
     /// A short message about the last swing that the screen shows for a few seconds.
     var notice: String?
     /// How many swings were seen but not kept because their beginning wasn't recorded.
@@ -158,6 +160,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 self.ui {
                     // Nothing is being watched: don't leave the last body lines frozen on screen.
                     self.cameraLive = false
+                    self.cameraAway = true
                     self.liveFrame = nil
                     self.bodyVisible = false
                     if self.running { self.status = "Paused — camera is busy" }
@@ -169,6 +172,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             self?.queue.async {
                 guard let self else { return }
                 self.interrupted = false
+                self.ui { self.cameraAway = false }
                 Diagnostics.note("Range: camera given back")
                 guard self.running else { return }
                 if self.micAllowed { try? AVAudioSession.sharedInstance().setActive(true) }
@@ -251,7 +255,9 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 self.discard = true
                 self.movieOutput.stopRecording()
             }
-            if self.session.isRunning { self.session.stopRunning() }
+            // Stopped even when it says it is not running: a camera the phone has taken away
+            // for a call reports that, and would come back on by itself afterwards.
+            self.session.stopRunning()
             // Let go of the screen, which would otherwise be kept alive by this for good. A clip
             // already being cut out keeps its own way back.
             if !self.fileOpen { self.onClip = nil }
@@ -281,7 +287,9 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 // The camera can't change while a file is being written, or is just opening:
                 // the change is made when that file has been handed back.
                 self.pendingFPS = fps
-                if self.movieOutput.isRecording, !self.stopping {
+                // Not in the middle of a swing: that swing would be thrown away. The change is
+                // made when its clip has been cut out.
+                if self.movieOutput.isRecording, !self.stopping, !self.spotter.midSwing {
                     self.discard = true
                     self.stopping = true
                     self.movieOutput.stopRecording()
@@ -447,6 +455,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let recovering = running
             ui {
                 self.cameraLive = true
+                self.cameraAway = false
                 // Clears "the camera isn't sending pictures" if they turned up late after all.
                 if recovering { self.errorMessage = nil }
             }
@@ -524,7 +533,8 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         // that still loses its start is not measured (see `step`).
         if !stopping, movieOutput.isRecording {
             let recorded = movieOutput.recordedDuration.seconds
-            var restart = pendingFPS != nil       // a new frame rate was chosen while the file was opening
+            // A new frame rate was chosen while the file was opening, or during a swing.
+            var restart = pendingFPS != nil && !spotter.midSwing
             switch spotter.phase {
             case .waiting where recorded > 20,
                  .ready where recorded > (visible ? (standingStill ? 90 : 45) : 20):
@@ -577,7 +587,7 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         movieOutput.stopRecording()
         ui {
             self.status = "Got it — measuring…"
-            AudioServicesPlaySystemSound(1057)
+            GotItTick.play()
         }
     }
 
@@ -619,11 +629,17 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 self.failuresInARow += 1
                 if self.failuresInARow <= 2 {
                     // One bad file must not end a session on a phone propped three metres away.
-                    if !self.session.isRunning { self.session.startRunning() }
-                    Diagnostics.note("Range: recording again after a failure (\(self.failuresInARow) in a row), camera \(self.session.isRunning ? "running" : "not running")")
-                    self.sawFrame = false
-                    self.expectPictures()
-                    self.beginRecording()
+                    // Tried again after a pause: whatever went wrong for a moment (the sound not
+                    // yet handed back after a call) would otherwise use up every try at once.
+                    let tries = self.failuresInARow
+                    self.queue.asyncAfter(deadline: .now() + .seconds(2 * tries)) {
+                        guard self.running, !self.closed, !self.fileOpen, !self.interrupted else { return }
+                        if !self.session.isRunning { self.session.startRunning() }
+                        Diagnostics.note("Range: recording again after a failure (\(tries) in a row), camera \(self.session.isRunning ? "running" : "not running")")
+                        self.sawFrame = false
+                        self.expectPictures()
+                        self.beginRecording()
+                    }
                     return
                 }
                 self.running = false
@@ -739,7 +755,11 @@ struct RangeModeView: View {
 
     @State private var session = RangeSession()
     @State private var importer = SwingImporter()
-    @State private var pending: [URL] = []
+    /// Clips waiting to be measured, each with the club and camera angle chosen when it was hit.
+    @State private var pending: [(url: URL, club: String, faceOn: Bool)] = []
+    /// Set when the session is ended while a swing is still being measured: the summary waits.
+    @State private var speakSummary = false
+    @State private var concluded = false
     @State private var processing = false
     @State private var count = 0
     @State private var lastSwing: Swing?
@@ -950,7 +970,11 @@ struct RangeModeView: View {
         let now = Date().timeIntervalSinceReferenceDate
         // Nobody about: rest (a cooler phone, less battery), carry on when they are back, and
         // after a long absence end the session and keep its summary.
-        switch rest.step(someoneInView: session.liveFrame != nil, swinging: processing, t: now) {
+        // While a call or another app has the camera nobody can be seen, and that is the phone
+        // being away, not the golfer: the step is left out, and the rest clock skips the time
+        // as it does for time spent in the background.
+        let action = session.cameraAway ? nil : rest.step(someoneInView: session.liveFrame != nil, swinging: processing, t: now)
+        switch action {
         case .rest?:
             Diagnostics.note("Range: resting, nobody in the picture for \(Int(SessionRest.restAfter / 60)) minutes")
             let current = session.activeFPS > 0 ? session.activeFPS : fps
@@ -1029,7 +1053,8 @@ struct RangeModeView: View {
     // MARK: Processing clips one at a time
 
     private func enqueue(_ url: URL) {
-        pending.append(url)
+        // The club is the one in hand now, not the one chosen by the time measuring gets to it.
+        pending.append((url: url, club: club, faceOn: cameraAngle == "faceOn"))
         guard !processing else { return }
         processing = true
         Task {
@@ -1037,22 +1062,26 @@ struct RangeModeView: View {
                 let next = pending.removeFirst()
                 // One clip that couldn't be saved shouldn't leave its message up all session.
                 importer.errorMessage = nil
-                if let swing = await importer.importVideo(from: next, club: club, leftHanded: leftHanded,
-                                                          faceOn: cameraAngle == "faceOn", context: context) {
+                if let swing = await importer.importVideo(from: next.url, club: next.club, leftHanded: leftHanded,
+                                                          faceOn: next.faceOn,
+                                                          discardsPracticeSwings: onlyShots, context: context) {
                     if onlyShots, swing.metrics?.ballStruck == false {
                         // No strike heard: a practice swing. Don't keep it.
                         VideoStore.delete(swing.videoFileName)
                         context.delete(swing)
                         skipped += 1
-                        if voice == .always { speaker.say("Practice swing, not saved.") }
+                        if voice == .always, !ended { speaker.say("Practice swing, not saved.") }
                     } else {
                         count += 1
                         sessionMetrics.append(swing.metrics ?? SwingMetrics())
-                        showReplay(of: swing)
+                        // After "End" the swing still counts, but nothing is shown or said about
+                        // it by itself: the summary is next, and must not be talked over.
+                        if ended { lastSwing = swing } else { showReplay(of: swing) }
                     }
                 }
             }
             processing = false
+            if ended { conclude() }
         }
     }
 
@@ -1069,22 +1098,49 @@ struct RangeModeView: View {
     /// `byItself`: the session ended after a long absence, so nothing is said and the phone is
     /// allowed to lock. `fromWatch`: "End" was pressed on the wrist, so the summary is spoken.
     private func endSession(byItself: Bool = false, fromWatch: Bool = false) {
-        guard !ended else { return }
+        guard !ended else {
+            // Pressed again on the phone while the last swing is still being measured: not made
+            // to wait. That swing is still saved; it is just not in the summary.
+            if !byItself, !fromWatch, !concluded {
+                Diagnostics.note("Range: closed without waiting for the last swing")
+                conclude()
+            }
+            return
+        }
         ended = true
         glanceTask?.cancel()
+        // Heard without walking to the phone: when ended from the wrist, or privately
+        // through headphones. Never to an empty bay.
+        headphones = Speaker.headphonesConnected
+        speakSummary = !byItself && voice != .never && (fromWatch || (headphones && headphoneCoach))
+        if processing {
+            // The last swing is still being measured. The camera stops now; the summary waits
+            // for that swing, so it is counted and its result does not cut the summary off.
+            Diagnostics.note("Range: ended while a swing was being measured; the summary waits for it")
+            session.stop(keepSound: speakSummary)
+            replay?.teardown()
+            replay = nil
+            session.notice = "Measuring the last swing…"
+            return
+        }
+        conclude()
+    }
+
+    /// The end of the session once every swing has been measured: the watch is told, and the
+    /// summary is shown (and spoken when asked for).
+    private func conclude() {
+        guard !concluded else { return }
+        concluded = true
         let summary = SessionSummary.make(swings: sessionMetrics, baseline: baseline)
         // The watch stops with the phone and shows how it went.
         PhoneWatchLink.shared.sendEnded(headline: sessionMetrics.count >= 2 ? summary.headline : "", swings: count)
         if sessionMetrics.count >= 2 {
-            // Heard without walking to the phone: when ended from the wrist, or privately
-            // through headphones. Never to an empty bay.
-            headphones = Speaker.headphonesConnected
-            let speak = !byItself && voice != .never && (fromWatch || (headphones && headphoneCoach))
-            session.stop(keepSound: speak)
+            session.stop(keepSound: speakSummary)
+            session.notice = nil
             replay?.teardown()
             replay = nil
             showSummary = true
-            if speak { speaker.say(summary.spoken) }
+            if speakSummary { speaker.say(summary.spoken) }
             // The camera is off: the phone may dim and lock as it normally would.
             letScreenSleep()
         } else {
@@ -1397,7 +1453,51 @@ final class Speaker {
         if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = 0.5
-        utterance.voice = AVSpeechSynthesisVoice(language: Locale.preferredLanguages.first ?? "en-US")
+        // The lines are in English: read by another language's voice they come out garbled.
+        // The golfer's own kind of English is used when the phone is set to one.
+        let own = Locale.preferredLanguages.first { $0.hasPrefix("en") }
+        utterance.voice = AVSpeechSynthesisVoice(language: own ?? "en-US")
         synthesizer.speak(utterance)
+    }
+}
+
+/// The short "got it" sound when a swing is caught. The phone's own tick follows the
+/// ring/silent switch, so on a silenced phone a caught swing and a missed one would sound the
+/// same: nothing. This one is played the way the voice is, which is heard on silent.
+/// Only ever used from the main thread.
+enum GotItTick {
+    /// Seven hundredths of a second of a tone that fades out, made here so no sound file is needed.
+    private static let player: AVAudioPlayer? = {
+        let rate = 44_100
+        let count = rate * 7 / 100
+        var samples = Data(capacity: count * 2)
+        for i in 0..<count {
+            let fade = 1 - Double(i) / Double(count)
+            let value = Int16(sin(2 * Double.pi * 1_000 * Double(i) / Double(rate)) * fade * 0.6 * 32_767)
+            samples.append(UInt8(truncatingIfNeeded: value))
+            samples.append(UInt8(truncatingIfNeeded: value >> 8))
+        }
+        func bytes(_ value: Int, _ length: Int) -> [UInt8] {
+            (0..<length).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+        }
+        // The plainest kind of sound file: one channel, 16 bits.
+        var file = Data()
+        file.append(contentsOf: Array("RIFF".utf8) + bytes(36 + samples.count, 4) + Array("WAVE".utf8))
+        file.append(contentsOf: Array("fmt ".utf8) + bytes(16, 4) + bytes(1, 2) + bytes(1, 2))
+        file.append(contentsOf: bytes(rate, 4) + bytes(rate * 2, 4) + bytes(2, 2) + bytes(16, 2))
+        file.append(contentsOf: Array("data".utf8) + bytes(samples.count, 4))
+        file.append(samples)
+        let made = try? AVAudioPlayer(data: file, fileTypeHint: AVFileType.wav.rawValue)
+        made?.prepareToPlay()
+        if made == nil { Diagnostics.note("Range: the tick could not be made, using the phone's own") }
+        return made
+    }()
+
+    static func play() {
+        if let player {
+            player.currentTime = 0
+            if player.play() { return }
+        }
+        AudioServicesPlaySystemSound(1057)
     }
 }

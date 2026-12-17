@@ -1165,6 +1165,19 @@ do {
     check(due(31, keep: 30) && !due(29, keep: 30) && !due(31, keep: 90) && due(91, keep: 90), "a video is due once it is older than the period")
     check(!due(400, keep: 30, notes: true) && !due(400, keep: 30, drawings: true) && !due(400, keep: 30, video: false), "notes, drawings or no video: left alone")
     check(VideoKeeping.choices.first == 0 && VideoKeeping.title(days: 0) == "For ever", "the first choice keeps everything")
+    // The phone's clock can be wrong, so a video is only removed when it was already due on an earlier day.
+    let firstLook = VideoKeeping.decide(anyDue: true, firstSeenDue: nil, today: "2026-12-17")
+    check(!firstLook.remove && firstLook.remember == "2026-12-17", "the first day a video looks old enough, it is only noted")
+    let sameDay = VideoKeeping.decide(anyDue: true, firstSeenDue: "2026-12-17", today: "2026-12-17")
+    check(!sameDay.remove && sameDay.remember == "2026-12-17", "opening the app again the same day removes nothing")
+    let nextDay = VideoKeeping.decide(anyDue: true, firstSeenDue: "2026-12-17", today: "2026-12-18")
+    check(nextDay.remove && nextDay.remember == nil, "still due on a later day: removed, and the next batch waits its own day")
+    let clockBack = VideoKeeping.decide(anyDue: false, firstSeenDue: "2027-03-01", today: "2026-12-18")
+    check(!clockBack.remove && clockBack.remember == nil, "a clock set ahead and put back: nothing is due any more, nothing removed, nothing remembered")
+    let fromTheFuture = VideoKeeping.decide(anyDue: true, firstSeenDue: "2027-03-01", today: "2026-12-18")
+    check(!fromTheFuture.remove && fromTheFuture.remember == "2026-12-18", "a note from a day that has not come yet is not trusted: the wait starts again")
+    check(VideoKeeping.dayKey(Date(timeIntervalSince1970: 1_800_000_000), calendar: { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }()) == "2027-01-15",
+          "days are written so that they sort in order")
     check(Clubs.all == WatchClubs.all && Clubs.all.contains("7 Iron"), "the watch offers the same clubs as the phone")
     check(Clubs.spoken("PW") == "Pitching wedge" && Clubs.spoken("7 Iron") == "7 Iron"
           && Clubs.all.allSatisfy { !Clubs.spoken($0).isEmpty && Clubs.spoken($0).count > 2 },

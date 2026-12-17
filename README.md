@@ -402,7 +402,9 @@ top, which were measured by the Left-handed switch alone (one in twenty-five; a 
 had not set it was told they hung back). A left-handed copy now measures exactly the same as
 its original, and reads as left-handed without the switch in all 585 down-the-line clips and
 454 of 455 face-on. No remark, drill or spoken pointer names a side. Every build checks this.
-Not shown: Apple's body tracking was not run on mirrored video.
+Apple's body tracking itself has now seen mirrored video too: three reference clips flipped
+side to side (two down the line, one face-on) were each read as left-handed without being
+told, and timed and measured like the original. Not shown: a real left-hander on phone video.
 
 ## Range mode speaks up about the setup, and looks after the phone
 

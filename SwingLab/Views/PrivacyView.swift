@@ -39,8 +39,10 @@ enum SoundRemover {
             try? FileManager.default.removeItem(at: temp)
             return false
         }
-        // Swap the silent copy in for the original only once it is complete.
-        guard (try? FileManager.default.replaceItemAt(source, withItemAt: temp)) != nil else {
+        // Swap the silent copy in for the original only once it is complete, and only if the
+        // original is still there: a swing deleted meanwhile must not get its video back.
+        guard FileManager.default.fileExists(atPath: source.path),
+              (try? FileManager.default.replaceItemAt(source, withItemAt: temp)) != nil else {
             try? FileManager.default.removeItem(at: temp)
             return false
         }
@@ -67,10 +69,16 @@ enum SoundRemover {
     static func retryWaiting() async {
         let waiting = UserDefaults.standard.stringArray(forKey: pendingKey) ?? []
         guard !waiting.isEmpty, !UserDefaults.standard.bool(forKey: "keepClipSound") else { return }
-        var still: [String] = []
-        for fileName in waiting where FileManager.default.fileExists(atPath: VideoStore.url(for: fileName).path) {
-            if await strip(fileName: fileName) == false { still.append(fileName) }
+        var settled: Set<String> = []
+        for fileName in waiting {
+            guard FileManager.default.fileExists(atPath: VideoStore.url(for: fileName).path) else {
+                settled.insert(fileName)        // the clip is gone: nothing left to do
+                continue
+            }
+            if await strip(fileName: fileName) { settled.insert(fileName) }
         }
+        // Read again before writing: a clip may have joined the list while these were being done.
+        let still = (UserDefaults.standard.stringArray(forKey: pendingKey) ?? []).filter { !settled.contains($0) }
         UserDefaults.standard.set(still, forKey: pendingKey)
         Diagnostics.note("Sound removal: tried \(waiting.count) waiting clips again, \(still.count) still waiting")
     }

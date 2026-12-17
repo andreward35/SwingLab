@@ -6,11 +6,14 @@ import ImageIO
 enum PoseExtractorError: LocalizedError {
     case noVideoTrack
     case readerFailed(String)
+    case trackingFailed(Int, Int)
 
     var errorDescription: String? {
         switch self {
         case .noVideoTrack: return "That file has no video track."
         case .readerFailed(let why): return "Couldn't read the video: \(why)"
+        case .trackingFailed(let failed, let tried):
+            return "Body tracking stopped working on \(failed) of \(tried) pictures. Keep the app open while it measures, then try again."
         }
     }
 }
@@ -57,6 +60,7 @@ enum PoseExtractor {
         var lastTime = -Double.infinity
         var lastReported = 0.0
         var frames: [CrowdFrame] = []
+        var tried = 0, failed = 0
         let request = VNDetectHumanBodyPoseRequest()
 
         while let sample = output.copyNextSampleBuffer() {
@@ -70,7 +74,11 @@ enum PoseExtractor {
                 let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
                 // Only a pass that worked counts: after a failed one the request may still hold
                 // the bodies from the picture before.
-                guard (try? handler.perform([request])) != nil else { return }
+                tried += 1
+                guard (try? handler.perform([request])) != nil else {
+                    failed += 1
+                    return
+                }
                 let seen = bodies(in: request.results ?? [])
                 if !seen.isEmpty { frames.append(CrowdFrame(t: t, bodies: seen)) }
             }
@@ -86,6 +94,11 @@ enum PoseExtractor {
 
         if reader.status == .failed {
             throw PoseExtractorError.readerFailed(reader.error?.localizedDescription ?? "unknown error")
+        }
+        // Tracking that failed on much of the clip (the app sent to the background, for one)
+        // would otherwise be saved as a whole swing with a hole in it.
+        if failed >= 10, failed * 5 > tried {
+            throw PoseExtractorError.trackingFailed(failed, tried)
         }
         frames.sort { $0.t < $1.t }
         progress(1)

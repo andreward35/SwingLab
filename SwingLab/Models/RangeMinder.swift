@@ -287,10 +287,27 @@ enum VideoKeeping {
         }
     }
 
-    /// `measured` is false for a swing saved for replay only (free analyses used up): its video
-    /// is all there is of it, so it is never removed.
+    /// `measured` is false for a swing saved for replay only (free analyses used up) and for a
+    /// clip no swing was found in: the video is all there is of it, so it is never removed.
     static func isDue(recorded: Date, now: Date, keepDays: Int, hasVideo: Bool, measured: Bool, hasNotes: Bool, hasDrawings: Bool) -> Bool {
         guard keepDays > 0, hasVideo, measured, !hasNotes, !hasDrawings else { return false }
         return now.timeIntervalSince(recorded) > Double(keepDays) * 86_400
+    }
+
+    /// Removing a video cannot be undone and the phone's clock can be wrong (set ahead by
+    /// mistake, or on purpose), so one look is not enough: videos are removed only when they
+    /// were already due on an earlier day. `firstSeenDue` is the day ("2026-12-17") something
+    /// was first found due, if any; `today` is the phone's day now. Returns whether to remove
+    /// now, and what to remember for next time (nil forgets).
+    static func decide(anyDue: Bool, firstSeenDue: String?, today: String) -> (remove: Bool, remember: String?) {
+        guard anyDue else { return (false, nil) }                   // clock put right, or nothing old
+        guard let first = firstSeenDue, first <= today else { return (false, today) }
+        if first == today { return (false, first) }                 // same day: keep waiting
+        return (true, nil)                                          // due on two different days
+    }
+
+    static func dayKey(_ date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 }

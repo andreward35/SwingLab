@@ -96,6 +96,10 @@ struct SwingDetailView: View {
                                 FindingsList(findings: metrics.findings)
                                 MetricsGrid(metrics: metrics)
                             }
+                            // No swing was found: the clip is still there to be tried again.
+                            if metrics.impactTime == nil, swing.hasVideo, importer.isWorking || AccessStore.shared.canAnalyse {
+                                remeasureCard
+                            }
                         } else {
                             unmeasuredCard
                         }
@@ -277,6 +281,31 @@ struct SwingDetailView: View {
         }
         .card()
         .sheet(isPresented: $showAccess) { AccessSheet() }
+    }
+
+    /// For a clip no swing was found in. Measuring reads the video again from the start, which
+    /// is worth another go after an update of the app or when the first try was cut short.
+    private var remeasureCard: some View {
+        let access = AccessStore.shared
+        return VStack(alignment: .leading, spacing: 12) {
+            if importer.isWorking {
+                ProgressView(value: importer.progress)
+                Text(importer.status).font(.caption).foregroundStyle(Theme.secondaryText)
+            } else if access.canAnalyse {
+                Text(access.invited ? "No full swing was found in this clip. It can be measured again from the video."
+                     : "No full swing was found in this clip. It can be measured again from the video; that uses one of your free analyses only if a swing is found.")
+                    .font(.subheadline).foregroundStyle(Theme.secondaryText)
+                Button("Measure again") {
+                    Task {
+                        await importer.analyse(swing, context: context)
+                        track = swing.decodePoseTrack()
+                        club = swing.decodeClubTrack()
+                    }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .card()
     }
 
     // MARK: Export

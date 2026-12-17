@@ -33,7 +33,7 @@ final class SwingImporter {
     /// otherwise it is kept for replay and can be measured later.
     @discardableResult
     func importVideo(from tempURL: URL, club: String, leftHanded: Bool, faceOn: Bool = false,
-                     context: ModelContext) async -> Swing? {
+                     discardsPracticeSwings: Bool = false, context: ModelContext) async -> Swing? {
         isWorking = true
         progress = 0
         status = "Saving video…"
@@ -57,7 +57,7 @@ final class SwingImporter {
                 await AccessStore.shared.checkDateOnline()
             }
             if AccessStore.shared.canAnalyse {
-                try await runAnalysis(swing)
+                try await runAnalysis(swing, discardsPracticeSwings: discardsPracticeSwings)
             } else {
                 Diagnostics.note("Clip saved without measuring (no analyses left)")
             }
@@ -111,7 +111,9 @@ final class SwingImporter {
         }
     }
 
-    private func runAnalysis(_ swing: Swing) async throws {
+    /// `discardsPracticeSwings`: range mode set to keep real shots only throws a swing with no
+    /// strike away, so that swing does not use up a free analysis.
+    private func runAnalysis(_ swing: Swing, discardsPracticeSwings: Bool = false) async throws {
         let leftHanded = swing.isLeftHanded
         let faceOn = swing.isFaceOn
 
@@ -190,8 +192,11 @@ final class SwingImporter {
             Diagnostics.note(silent ? "Sound removal: done" : "Sound removal: failed, will be tried again when the app next opens")
         }
 
-        // A free analysis is only used up when a swing was actually found and measured.
-        if metrics.impactTime != nil { AccessStore.shared.recordAnalysis() }
+        // A free analysis is only used up when a swing was actually found and measured, and
+        // not by a practice swing that is about to be thrown away.
+        if metrics.impactTime != nil, !(discardsPracticeSwings && ballStruck == false) {
+            AccessStore.shared.recordAnalysis()
+        }
     }
 }
 

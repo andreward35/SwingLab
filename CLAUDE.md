@@ -105,6 +105,24 @@ whether the Notes field has room while the keyboard is up, and whether the 3D vi
 starts at address with the figure ("3D body view:" lines in the Diagnostics text say how the
 model was built or why not).
 
+Two more read-throughs (range mode with the watch; the library, import and storage) led to
+fixes that also only compile. Range mode: "End" pressed while the last swing is still being
+measured stops the camera and waits for that swing, so it is in the summary and its result
+does not talk over the summary (a second press on the phone closes without waiting); a call
+taken with the app on screen is not counted as the golfer's absence (`cameraAway`); a failed
+recording is tried again after a pause, not at once; the camera is stopped even when the
+phone has taken it away; a swing is filed under the club in hand when it was hit; a change of
+speed waits for a swing under way; the "got it" tick is made by the app and heard on a
+silenced phone (`GotItTick`); the voice is always an English one; the watch clicks, not
+buzzes, for a result without a verdict. Library: a clip no swing was found in keeps its
+video and can be measured again ("Measure again"); a practice swing thrown away by "keep
+real shots only" does not use a free analysis; old videos are removed only on a later day
+than the one they first looked old enough (`VideoKeeping.decide`: the phone's clock can be
+wrong); sound removal cannot bring back a deleted swing's video or forget a waiting clip;
+and body tracking that failed on a fifth of the pictures is an error, not a swing with a
+hole in it. Seen and left: an imported clip is dated when imported, not when filmed (the
+owner has not been asked which they want); Trends decodes every swing each time it draws.
+
 Body tracking and swing timing have been checked on real footage: small broadcast clips of
 professionals, and four phone clips (open item 1a), looked at by eye, with nothing to compare
 the numbers with. Not checked: a fault seen on a real swing that has it, a left-hander on real
@@ -114,8 +132,11 @@ real-swing check adds a fault of known size to each professional's tracked swing
 the app stops remarking on it (`Bender` in `Tools/baseline/evaluate/main.swift`; sizes and what
 they showed are in `Docs/swing-knowledge.md`, "How big a fault has to be before the app says
 so"). It also checks that the reference set's left-handers read as left-handed, and that every
-clip's mirror image (a left-handed copy) measures the same; Apple's body tracking itself has
-never been run on mirrored video.
+clip's mirror image (a left-handed copy) measures the same; Apple's body tracking itself
+was run on mirrored video for the first time in the dress rehearsal: three reference clips flipped side to side (two down
+the line, one face-on) were each read as left-handed without being told, and timed and
+measured like the original (`Tools/analyze/rehearsal_check.py`). A real left-hander on phone
+video is still to come.
 
 ## Decisions the owner has made
 
@@ -162,7 +183,8 @@ never been run on mirrored video.
 - Swing videos are kept for ever unless the owner picks a period in Settings ("Keep swing
   videos"). Removing video is the only thing the app deletes by itself: it must stay off by
   default, keep everything measured, and spare swings with notes or drawings and swings that
-  were never measured (`VideoKeeping`).
+  were never measured, or in which no swing was found (`VideoKeeping`). Nothing is removed
+  the first day it looks old enough, only on a later day: the phone's clock can be wrong.
   A swing whose video was removed has an empty `videoFileName`; `VideoStore.delete` refuses an
   empty name because that would be the whole Videos folder.
 - Privacy is paramount: everything stays on the phone. The only network request allowed is the
@@ -172,8 +194,9 @@ never been run on mirrored video.
   new or erased phone starts empty. No home-made encryption: iOS's own is used, and the app
   tells Apple so (`ITSAppUsesNonExemptEncryption = NO`). Adding any other encryption means
   revisiting that answer with the owner first.
-- Invite-only: 3 free swing analyses a month (each swing counts); when used up, record and replay
-  only. Invites are personal codes signed by the owner for one phone (Ed25519, no server). The
+- Invite-only: 3 free swing analyses a month (each swing counts, except one the app throws
+  away itself: no swing found, or a practice swing with "keep real shots only" on); when used
+  up, record and replay only. Invites are personal codes signed by the owner for one phone (Ed25519, no server). The
   owner accepts the App Store review risk of this model.
 - App icon: "Posture" in the "Night" colourway (`Design/AppIcon.svg`). The owner leans to the dark
   app style, so dark is the default; a light theme stays available in Settings.

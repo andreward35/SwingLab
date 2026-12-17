@@ -142,18 +142,26 @@ enum VideoStore {
     /// many videos were removed.
     @discardableResult
     static func removeOld(from swings: [Swing], keepDays: Int, now: Date = Date()) -> Int {
-        guard keepDays > 0 else { return 0 }
         var removed = 0
-        for swing in swings where VideoKeeping.isDue(recorded: swing.date, now: now, keepDays: keepDays,
-                                                     hasVideo: swing.hasVideo,
-                                                     measured: swing.metricsData != nil,
-                                                     hasNotes: !swing.notes.isEmpty,
-                                                     hasDrawings: !swing.drawings.isEmpty) {
+        for swing in due(swings, keepDays: keepDays, now: now) {
             delete(swing.videoFileName)
             swing.videoFileName = ""
             removed += 1
         }
         return removed
+    }
+
+    /// The swings whose video would be removed. A clip no swing was found in counts as not
+    /// measured: its video is all there is of it.
+    static func due(_ swings: [Swing], keepDays: Int, now: Date = Date()) -> [Swing] {
+        guard keepDays > 0 else { return [] }
+        return swings.filter { swing in
+            VideoKeeping.isDue(recorded: swing.date, now: now, keepDays: keepDays,
+                               hasVideo: swing.hasVideo,
+                               measured: swing.metrics?.impactTime != nil,
+                               hasNotes: !swing.notes.isEmpty,
+                               hasDrawings: !swing.drawings.isEmpty)
+        }
     }
 
     /// Empties the app's temporary folder: copies made to share (a clip with body lines, a

@@ -42,6 +42,17 @@ enum Housekeeping {
         let keepDays = UserDefaults.standard.integer(forKey: "keepVideoDays")
         guard keepDays > 0 else { return }
         let swings = (try? context.fetch(FetchDescriptor<Swing>())) ?? []
+        // The phone's clock can be wrong, and a removed video is gone for good: nothing is
+        // removed the first day it looks old enough, only on a later day if it still does.
+        let key = "videosFirstSeenDue"
+        let waiting = VideoStore.due(swings, keepDays: keepDays).count
+        let choice = VideoKeeping.decide(anyDue: waiting > 0, firstSeenDue: UserDefaults.standard.string(forKey: key),
+                                         today: VideoKeeping.dayKey(Date()))
+        UserDefaults.standard.set(choice.remember, forKey: key)
+        guard choice.remove else {
+            if waiting > 0 { Diagnostics.note("Start-up: \(waiting) old videos are due to be removed, not before tomorrow") }
+            return
+        }
         let removed = VideoStore.removeOld(from: swings, keepDays: keepDays)
         if removed > 0 {
             try? context.save()

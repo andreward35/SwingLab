@@ -220,8 +220,10 @@ final class WatchSession: NSObject, WCSessionDelegate, HKWorkoutSessionDelegate,
             self.headline = headline
             self.value = value
             self.severity = severity
-            // One tap for good, a double buzz when something needs attention.
-            WKInterfaceDevice.current().play(severity == "good" ? .success : .failure)
+            // One tap for good, a double buzz when something needs attention, and a plain
+            // click for a result that is neither (a swing saved without a verdict).
+            let buzz: WKHapticType = severity == "good" ? .success : (severity == "none" ? .click : .failure)
+            WKInterfaceDevice.current().play(buzz)
         }
     }
 
