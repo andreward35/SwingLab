@@ -257,7 +257,10 @@ is inside the slowed section.
   and the "Phone" check warns when the phone leans to one side (each degree of lean is a degree
   of error in posture). Not tried on a phone.
 - **Export with body lines** (swing screen, ••• menu): a copy of the clip with the lines drawn
-  into the picture, without sound, to send to a coach. Not tried on real video.
+  into the picture, without sound, to send to a coach. Tried on a cloud Mac with nine
+  rehearsal clips, one of them saved the way an iPhone camera saves HDR video: every copy
+  kept every picture, stood the right way up, had the lines on the body and was as bright as
+  the original. Not tried on a phone.
 - **Range mode picks up where it left off** after a call or a look at another app, instead of
   stopping with an error. It also restarts its rolling recording less often while a golfer is
   standing over the ball, so fewer swings are saved with their start missing. Neither has been

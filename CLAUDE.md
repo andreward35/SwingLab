@@ -137,9 +137,15 @@ the swing screen ("Check now"), not only at start-up: the phone keeps the app in
 for days. Photos is asked for the clip as it is (`preferredItemEncoding: .current`), not a
 re-made copy. Seen and left, for the owner or the first phone session: the invite and the
 phone's code live in the Keychain in a way that travels with a backup to a new phone (kind
-to a member who upgrades, but a restored second phone is invited too); a clip exported with
-body lines from an HDR video may come out washed (no colour information is set on the
-copy; it needs a real HDR clip to see).
+to a member who upgrades, but a restored second phone is invited too).
+
+The clip with body lines (`OverlayExport`) is the one piece of phone-only code that has run
+outside a simulator: the dress rehearsal makes it on a cloud Mac from every rehearsal clip
+(`REHEARSE_EXPORT` in `Tools/analyze/main.swift`, checked by `rehearsal_check.py`). All nine
+copies held every picture, stood the same way up, had the white dots at 15 of 15 joints and
+were as bright as the original, the HDR-style (HLG) clip included: the copy is asked for and
+written in ordinary 709 colour. Not seen: a real iPhone HDR clip (Dolby Vision), the share
+sheet, and how long a 240 fps clip takes on a phone.
 
 Body tracking and swing timing have been checked on real footage: small broadcast clips of
 professionals, and four phone clips (open item 1a), looked at by eye, with nothing to compare
