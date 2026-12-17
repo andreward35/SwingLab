@@ -8,36 +8,18 @@ enum SoundRemover {
     @discardableResult
     static func strip(fileName: String) async -> Bool {
         let source = VideoStore.url(for: fileName)
-        let asset = AVURLAsset(url: source)
-        guard let audio = try? await asset.loadTracks(withMediaType: .audio) else { return false }
-        if audio.isEmpty { return true }
-        guard let video = try? await asset.loadTracks(withMediaType: .video).first,
-              let range = try? await video.load(.timeRange),
-              let transform = try? await video.load(.preferredTransform) else { return false }
-
-        let composition = AVMutableComposition()
-        // Kept at the time it had in the original, so the moments already measured (address,
-        // top, impact, every body position) still point at the same pictures.
-        if range.start.seconds > 0.001 {
-            Diagnostics.note(String(format: "Sound removal: the picture starts %.3f s into the clip", range.start.seconds))
-        }
-        guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              (try? track.insertTimeRange(range, of: video, at: range.start)) != nil else { return false }
-        track.preferredTransform = transform
-
-        guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else { return false }
-        // Keep the container the clip already uses, so the file name still matches its contents.
-        let ext = source.pathExtension.lowercased()
-        let type: AVFileType = ext == "mp4" ? .mp4 : (ext == "m4v" ? .m4v : .mov)
-        guard export.supportedFileTypes.contains(type) else { return false }
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("silent-\(UUID().uuidString).\(ext.isEmpty ? "mov" : ext)")
-        export.outputURL = temp
-        export.outputFileType = type
-        await export.export()
-        guard export.status == .completed,
-              let size = try? FileManager.default.attributesOfItem(atPath: temp.path)[.size] as? Int, size > 0 else {
-            try? FileManager.default.removeItem(at: temp)
+        let temp: URL
+        switch await SoundStrip.silentCopy(of: source) {
+        case .alreadySilent:
+            return true
+        case .failed(let why):
+            Diagnostics.note("Sound removal failed: \(why)")
             return false
+        case .made(let url, let startsAt):
+            if startsAt > 0.001 {
+                Diagnostics.note(String(format: "Sound removal: the picture starts %.3f s into the clip", startsAt))
+            }
+            temp = url
         }
         // Swap the silent copy in for the original only once it is complete, and only if the
         // original is still there: a swing deleted meanwhile must not get its video back.

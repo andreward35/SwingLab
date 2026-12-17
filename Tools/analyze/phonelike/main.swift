@@ -7,17 +7,19 @@ import VideoToolbox
 // Rehearsal only: turns a small reference clip into a file shaped like an iPhone recording, so
 // the analysis can be tried on that shape before the owner's own videos arrive. Same pictures
 // and timing, in a 1080 x 1920 portrait frame, HEVC in a .mov.
-// usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored>
+// usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored | sound>
 //   upright: stored upright, as an editing app writes it
 //   mirrored: upright, with the picture flipped side to side, which turns a right-handed
 //            swing into a left-handed one (the nearest thing to a left-hander's phone video)
 //   rotated: stored on its side with a "turn me" note, as the iPhone camera writes portrait video
 //   hdr:     rotated, and marked as 10-bit HDR (HLG), the iPhone camera's default
+//   sound:   rotated, with a sound track (a plain tone), as range mode records with the
+//            microphone on: for rehearsing the removal of sound from a clip
 // Ends with a check that the new file, shown the right way up, matches the clip it came from.
 
 let args = CommandLine.arguments
-guard args.count >= 4, ["upright", "rotated", "hdr", "mirrored"].contains(args[3]) else {
-    print("usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored>")
+guard args.count >= 4, ["upright", "rotated", "hdr", "mirrored", "sound"].contains(args[3]) else {
+    print("usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored | sound>")
     exit(2)
 }
 let sourceURL = URL(fileURLWithPath: args[1])
@@ -26,7 +28,7 @@ let mode = args[3]
 try? FileManager.default.removeItem(at: outURL)
 
 let shown = CGSize(width: 1080, height: 1920)
-let rotated = mode == "rotated" || mode == "hdr"
+let rotated = mode == "rotated" || mode == "hdr" || mode == "sound"
 let mirrored = mode == "mirrored"
 let stored = rotated ? CGSize(width: shown.height, height: shown.width) : shown
 
@@ -125,6 +127,68 @@ guard writer.status == .completed, written > 0 else {
     exit(3)
 }
 
+// A sound track beside the picture: a quiet tone as long as the clip, put in without touching
+// the pictures.
+var soundTracks = 0
+if mode == "sound" {
+    let folder = FileManager.default.temporaryDirectory
+    let toneURL = folder.appendingPathComponent("phonelike-tone-\(UUID().uuidString).m4a")
+    let joinedURL = folder.appendingPathComponent("phonelike-joined-\(UUID().uuidString).mov")
+    let silent = AVURLAsset(url: outURL)
+    let seconds = (try? await silent.load(.duration).seconds) ?? 0
+    do {
+        guard seconds > 0, let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44_100 * seconds)),
+              let samples = buffer.floatChannelData?[0] else {
+            print("phonelike: no tone could be made")
+            exit(3)
+        }
+        buffer.frameLength = buffer.frameCapacity
+        for i in 0..<Int(buffer.frameLength) {
+            samples[i] = Float(sin(2 * Double.pi * 440 * Double(i) / 44_100) * 0.2)
+        }
+        // The file is finished when this goes out of use at the end of the block.
+        let file = try AVAudioFile(forWriting: toneURL, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC,
+                                                                  AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1])
+        try file.write(from: buffer)
+    } catch {
+        print("phonelike: the tone could not be written: \(error.localizedDescription)")
+        exit(3)
+    }
+    let tone = AVURLAsset(url: toneURL)
+    let joined = AVMutableComposition()
+    guard let picture = try? await silent.loadTracks(withMediaType: .video).first,
+          let sound = try? await tone.loadTracks(withMediaType: .audio).first,
+          let pictureRange = try? await picture.load(.timeRange),
+          let soundRange = try? await sound.load(.timeRange),
+          let turnNote = try? await picture.load(.preferredTransform),
+          let pictureTrack = joined.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+          let soundTrack = joined.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid),
+          (try? pictureTrack.insertTimeRange(pictureRange, of: picture, at: .zero)) != nil,
+          (try? soundTrack.insertTimeRange(CMTimeRange(start: soundRange.start, duration: CMTimeMinimum(soundRange.duration, pictureRange.duration)),
+                                           of: sound, at: .zero)) != nil,
+          let export = AVAssetExportSession(asset: joined, presetName: AVAssetExportPresetPassthrough) else {
+        print("phonelike: the tone could not be put beside the picture")
+        exit(3)
+    }
+    pictureTrack.preferredTransform = turnNote
+    export.outputURL = joinedURL
+    export.outputFileType = .mov
+    await export.export()
+    guard export.status == .completed else {
+        print("phonelike: the file with sound was not finished: \(export.error?.localizedDescription ?? "no reason given")")
+        exit(3)
+    }
+    try? FileManager.default.removeItem(at: outURL)
+    try FileManager.default.moveItem(at: joinedURL, to: outURL)
+    try? FileManager.default.removeItem(at: toneURL)
+    soundTracks = ((try? await AVURLAsset(url: outURL).loadTracks(withMediaType: .audio)) ?? []).count
+    guard soundTracks > 0 else {
+        print("phonelike: the new file has no sound track")
+        exit(3)
+    }
+}
+
 // What was made, and whether it shows the same thing as the clip it came from.
 let result = AVURLAsset(url: outURL)
 guard let newTrack = try? await result.loadTracks(withMediaType: .video).first else {
@@ -186,8 +250,8 @@ if let before = await greys(source, at: length / 2 + (first?.seconds ?? 0), padd
     }
     match = alike(before, after)
 }
-print(String(format: "phonelike %@: %d pictures, %.2f s, %.0f fps, stored %.0f x %.0f, codec %@, turn note (%.0f %.0f %.0f %.0f), colour curve %@, bits %@, %.1f MB, looks like the original %.2f",
-             mode, written, length, Double(rate), size.width, size.height, codec, turn.a, turn.b, turn.c, turn.d, colour, depth, Double(bytes) / 1_048_576, match))
+print(String(format: "phonelike %@: %d pictures, %.2f s, %.0f fps, stored %.0f x %.0f, codec %@, turn note (%.0f %.0f %.0f %.0f), colour curve %@, bits %@, %.1f MB, sound tracks %d, looks like the original %.2f",
+             mode, written, length, Double(rate), size.width, size.height, codec, turn.a, turn.b, turn.c, turn.d, colour, depth, Double(bytes) / 1_048_576, soundTracks, match))
 if match < 0.8 {
     print("phonelike: the new file does not show the same picture as the clip it came from")
     exit(1)

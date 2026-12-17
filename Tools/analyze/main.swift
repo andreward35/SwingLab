@@ -374,10 +374,10 @@ if ProcessInfo.processInfo.environment["REHEARSE_EXPORT"] != nil {
     say("")
     say("CLIP WITH BODY LINES")
     /// How many pictures a file holds, and how its colours are described.
-    func contents(_ url: URL) async -> (frames: Int, seconds: Double, curve: String, codec: String) {
+    func contents(_ url: URL) async -> (frames: Int, seconds: Double, curve: String, codec: String, first: Double, last: Double) {
         let asset = AVURLAsset(url: url)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let reader = try? AVAssetReader(asset: asset) else { return (0, 0, "?", "?") }
+              let reader = try? AVAssetReader(asset: asset) else { return (0, 0, "?", "?", 0, 0) }
         let seconds = (try? await asset.load(.duration).seconds) ?? 0
         var curve = "not said", codec = "?"
         if let description = (try? await track.load(.formatDescriptions))?.first {
@@ -388,14 +388,21 @@ if ProcessInfo.processInfo.environment["REHEARSE_EXPORT"] != nil {
             }
         }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-        guard reader.canAdd(output) else { return (0, seconds, curve, codec) }
+        guard reader.canAdd(output) else { return (0, seconds, curve, codec, 0, 0) }
         reader.add(output)
-        guard reader.startReading() else { return (0, seconds, curve, codec) }
-        var frames = 0
+        guard reader.startReading() else { return (0, seconds, curve, codec, 0, 0) }
+        // When the first and the last picture are shown (they are not stored in that order).
+        var frames = 0, first = Double.infinity, last = -Double.infinity
         while let sample = output.copyNextSampleBuffer() {
-            if CMSampleBufferGetNumSamples(sample) > 0 { frames += 1 }
+            guard CMSampleBufferGetNumSamples(sample) > 0 else { continue }
+            frames += 1
+            let shown = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+            if shown.isFinite {
+                first = min(first, shown)
+                last = max(last, shown)
+            }
         }
-        return (frames, seconds, curve, codec)
+        return (frames, seconds, curve, codec, first.isFinite ? first : 0, last.isFinite ? last : 0)
     }
     /// One picture of a file as a screen would show it: its size, how bright it is on average,
     /// how much that varies, and at how many of the body's joints it is white (the lines' dots).
@@ -467,6 +474,46 @@ if ProcessInfo.processInfo.environment["REHEARSE_EXPORT"] != nil {
         if let data = try? JSONSerialization.data(withJSONObject: report) {
             try? data.write(to: outURL.appendingPathComponent("export.json"))
         }
+    }
+
+    // The same for taking the sound out of a clip, which the app does to every clip it saves
+    // unless told to keep the sound. Only a clip that has sound says anything here.
+    say("")
+    say("SOUND REMOVAL")
+    func turnNote(_ url: URL) async -> [Double] {
+        guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+              let t = try? await track.load(.preferredTransform) else { return [] }
+        return [t.a, t.b, t.c, t.d, t.tx, t.ty].map { Double($0) }
+    }
+    func bytes(_ url: URL) -> Int {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int) ?? 0
+    }
+    let had = ((try? await asset.loadTracks(withMediaType: .audio)) ?? []).count
+    var sound: [String: Any] = ["had": had]
+    switch await SoundStrip.silentCopy(of: videoURL) {
+    case .alreadySilent:
+        say("  this clip has no sound: nothing to remove")
+    case .failed(let why):
+        say("  FAILED: \(why)")
+        sound["failed"] = why
+    case .made(let silentURL, let startsAt):
+        let left = ((try? await AVURLAsset(url: silentURL).loadTracks(withMediaType: .audio)) ?? []).count
+        let source = await contents(videoURL), copy = await contents(silentURL)
+        let sameTurn = await turnNote(videoURL) == turnNote(silentURL)
+        say("  sound tracks: \(left) (the original: \(had))")
+        say(String(format: "  %d pictures, the first shown at %.3f s and the last at %.3f s (the original: %d, %.3f and %.3f)",
+                   copy.frames, copy.first, copy.last, source.frames, source.first, source.last))
+        say("  turn note \(sameTurn ? "the same" : "DIFFERENT"), \(bytes(silentURL)) bytes (the original: \(bytes(videoURL))), picture starts at \(String(format: "%.3f", startsAt)) s")
+        sound["left"] = left
+        sound["frames"] = copy.frames; sound["sourceFrames"] = source.frames
+        sound["first"] = copy.first; sound["sourceFirst"] = source.first
+        sound["last"] = copy.last; sound["sourceLast"] = source.last
+        sound["sameTurn"] = sameTurn
+        sound["bytes"] = bytes(silentURL); sound["sourceBytes"] = bytes(videoURL)
+        try? FileManager.default.removeItem(at: silentURL)
+    }
+    if let data = try? JSONSerialization.data(withJSONObject: sound, options: [.prettyPrinted, .sortedKeys]) {
+        try? data.write(to: outURL.appendingPathComponent("sound.json"))
     }
 }
 

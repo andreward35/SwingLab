@@ -181,5 +181,32 @@ for name in sorted(measured):
           % (name, e["white"], e["joints"], e["sourceWhite"]))
 check(exports >= 3, "%d clips with body lines made" % exports)
 
+# Taking the sound out of a clip, which the app does to every clip unless told to keep it.
+# The copy must have no sound, and every picture exactly where it was: the moments already
+# measured point at pictures by their time.
+print("sound removal, from each video that has sound")
+silenced = 0
+for name in sorted(measured):
+    path = os.path.join(results, name, "sound.json")
+    if not os.path.exists(path):
+        continue
+    s = json.load(open(path))
+    if not s.get("had"):
+        continue
+    if "failed" in s:
+        check(False, "%s: the sound could not be removed (%s)" % (name, s["failed"]))
+        continue
+    silenced += 1
+    check(s["left"] == 0, "%s: %d sound tracks left (the original: %d)" % (name, s["left"], s["had"]))
+    check(s["sourceFrames"] > 0 and s["frames"] == s["sourceFrames"],
+          "%s: %d pictures (the original: %d)" % (name, s["frames"], s["sourceFrames"]))
+    check(abs(s["first"] - s["sourceFirst"]) <= 0.001 and abs(s["last"] - s["sourceLast"]) <= 0.001,
+          "%s: first picture at %.3f s and last at %.3f s (the original: %.3f and %.3f)"
+          % (name, s["first"], s["last"], s["sourceFirst"], s["sourceLast"]))
+    check(s["sameTurn"], "%s: stands the same way up" % name)
+    check(0 < s["bytes"] < s["sourceBytes"], "%s: %d bytes (the original, with sound: %d)" % (name, s["bytes"], s["sourceBytes"]))
+if silenced == 0:
+    check(False, "no clip with sound was rehearsed")
+
 print("REHEARSAL: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)
