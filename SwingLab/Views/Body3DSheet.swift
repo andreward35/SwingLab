@@ -53,13 +53,30 @@ struct Body3DSheet: View {
         .onDisappear { controller?.teardown() }
     }
 
+    /// Whether a model starts at this swing's address and reaches its impact. Its first picture
+    /// is read as "Address" and is where hip turn is counted from, so a model that starts late
+    /// (no body found at address, or the swing measured again since) would mislabel both.
+    private static func fits(_ model: Pose3DTrack, address: Double, impact: Double) -> Bool {
+        guard let first = model.frames.first?.t, let last = model.frames.last?.t else { return false }
+        return abs(first - address) <= 0.1 && last >= impact - 0.02
+    }
+
     private func load() async {
+        let m = swing.metrics
+        let canBuild = swing.hasVideo && FileManager.default.fileExists(atPath: swing.videoURL.path)
         if let data = swing.pose3DData, let saved = try? JSONDecoder().decode(Pose3DTrack.self, from: data),
            !saved.frames.isEmpty {
-            show(saved)
-            return
+            // A saved model that no longer fits is built again when the clip is still there;
+            // without the clip it is all there is.
+            var fitsNow = true
+            if let a = m?.addressTime, let i = m?.impactTime { fitsNow = Self.fits(saved, address: a, impact: i) }
+            if fitsNow || !canBuild {
+                show(saved)
+                return
+            }
+            Diagnostics.note("3D body view: saved model no longer fits the swing, building again")
         }
-        guard let m = swing.metrics, let a = m.addressTime, let t = m.topTime, let i = m.impactTime else {
+        guard let m, let a = m.addressTime, let t = m.topTime, let i = m.impactTime else {
             failed = true
             return
         }
@@ -74,19 +91,33 @@ struct Body3DSheet: View {
                 Task { @MainActor in self.progress = p }
             }
         }
-        let result = await withTaskCancellationHandler {
-            try? await job.value
+        let began = Date()
+        let outcome = await withTaskCancellationHandler {
+            await job.result
         } onCancel: {
             job.cancel()
         }
         working = false
         guard !Task.isCancelled, swing.modelContext != nil, !swing.isDeleted else { return }
-        // Kept only if it reaches impact: half a model would show the wrong position as "Impact".
-        if let result, let last = result.frames.last?.t, last >= i - 0.02 {
-            swing.pose3DData = try? JSONEncoder().encode(result)
-            show(result)
-        } else {
-            if let result { Diagnostics.note("3D body view: stopped short, \(result.frames.count) pictures read") }
+        switch outcome {
+        case .success(let result):
+            // Kept only if it runs from address to impact: half a model would show the wrong
+            // position as "Address" or "Impact".
+            if Self.fits(result, address: a, impact: i) {
+                swing.pose3DData = try? JSONEncoder().encode(result)
+                Diagnostics.note("3D body view: built, \(result.frames.count) pictures in \(Int(Date().timeIntervalSince(began))) s")
+                show(result)
+            } else {
+                let late = Int((((result.frames.first?.t ?? a) - a) * 1000).rounded())
+                let short = Int(((i - (result.frames.last?.t ?? i)) * 1000).rounded())
+                Diagnostics.note("3D body view: not kept, \(result.frames.count) pictures read, starts \(late) ms after address, ends \(short) ms before impact")
+                failed = true
+            }
+        case .failure(let error):
+            if !(error is CancellationError) {
+                let reason = error as NSError
+                Diagnostics.note("3D body view: could not be built (\(reason.domain) \(reason.code))")
+            }
             failed = true
         }
     }
@@ -126,7 +157,10 @@ struct Body3DSheet: View {
             player.pause()
             return
         }
-        if player.currentTime < first || player.currentTime >= last - 0.03 { player.seek(to: first) }
+        // Where the clip really is, not where it was last asked to go: a jump asked for before
+        // the clip was ready may not have happened.
+        let at = player.player.currentTime().seconds
+        if !at.isFinite || at < first - 0.05 || at >= last - 0.03 { player.seek(to: first) }
         player.play()
     }
 
@@ -146,6 +180,9 @@ struct Body3DSheet: View {
         let impact = impactIndex.map { Kinematics.angles(track, at: $0, sign: sign) }
         let numbers = Kinematics.shown(faceOn: swing.isFaceOn)
         let pose = track.frame(at: now) ?? track.frames[0]
+        // Seen from behind the ball a right-hander faces one side of the picture and a
+        // left-hander the other, so the quarter turn that shows the golfer's front differs.
+        let lefty = m?.detectedLeftHanded ?? swing.isLeftHanded
 
         return VStack(alignment: .leading, spacing: 14) {
             // An upright clip stands beside the figure; a wide one sits above it.
@@ -180,7 +217,7 @@ struct Body3DSheet: View {
                     if let t = m?.impactTime { Button("Impact") { move(to: t) } }
                     Divider().frame(height: 18)
                     Button("As filmed") { yaw = 0; pitch = 8 }
-                    Button("Quarter turn") { yaw = 90; pitch = 8 }
+                    Button("Quarter turn") { yaw = lefty ? 90 : -90; pitch = 8 }
                     Button("From above") { yaw = 0; pitch = 90 }
                 }
                 .buttonStyle(ChipButtonStyle())
@@ -315,7 +352,7 @@ struct Body3DSheet: View {
             var ring = Path()
             for step in 0..<48 {
                 let angle = Double(step) * .pi / 24
-                let spot = place([Float(0.15 + 0.62 * cos(angle)), ground, Float(0.62 * sin(angle))]).point
+                let spot = place([Float(0.62 * cos(angle)), ground, Float(0.62 * sin(angle))]).point
                 if step == 0 { ring.move(to: spot) } else { ring.addLine(to: spot) }
             }
             ring.closeSubpath()

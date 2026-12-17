@@ -92,6 +92,19 @@ pictures arrive while recording at 240 fps, whether a recording cut off by a cal
 as failed, and whether speaking a result makes the phone take the camera away ("camera taken
 away" right after a result).
 
+A fourth read-through, of the swing screen (swing line, plane line, 3D view, clip player), led
+to fixes that also only compile: the white club-head path is drawn only when the head itself
+was found (it was still drawn from the motion method's guess whenever Club was on); the lines
+and slider are told the clip's time sixty times a second in slow motion too (the player
+counts in the clip's time, so at quarter speed they moved in steps); a paused clip no longer
+loops by itself; opening a swing with a plane line no longer measures it again; a touch in
+the black bars beside the video is not a drawing; a 3D model that does not start at address
+is not kept, and a saved one that no longer fits is built again; and the 3D figure's quarter
+turn shows the golfer's front whichever hand they play. Left for the first phone session:
+whether the Notes field has room while the keyboard is up, and whether the 3D view's clip
+starts at address with the figure ("3D body view:" lines in the Diagnostics text say how the
+model was built or why not).
+
 Body tracking and swing timing have been checked on real footage: small broadcast clips of
 professionals, and four phone clips (open item 1a), looked at by eye, with nothing to compare
 the numbers with. Not checked: a fault seen on a real swing that has it, a left-hander on real

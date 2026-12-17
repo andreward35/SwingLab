@@ -230,6 +230,8 @@ struct SwingDetailView: View {
             }.value
         }
         .onChange(of: drawings) { old, new in
+            // Opening the swing fills this in from what is saved: nothing to save or measure again.
+            guard new != swing.drawings else { return }
             swing.drawingsData = try? JSONEncoder().encode(new)
             let oldPlane = old.first { $0.kind == .plane }
             let newPlane = new.first { $0.kind == .plane }

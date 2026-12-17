@@ -78,9 +78,11 @@ struct VideoStage: View {
                         OverlayRenderer.drawTrace(context, trace: trace, upTo: time, rect: rect)
                     }
                     if showClub, let club {
-                        // When the swing line already follows the club head, only the shaft is added.
+                        // The head's path is drawn only when the head itself was found (the motion
+                        // method's guess at it was wrong on real clips), and not a second time when
+                        // the swing line already follows it. Otherwise only the shaft is added.
                         OverlayRenderer.drawClub(&context, club: club, from: metrics?.addressTime, upTo: time, rect: rect,
-                                                 trail: !(showTrace && trace?.source == .clubHead))
+                                                 trail: club.headSeen == true && !(showTrace && trace?.source == .clubHead))
                     }
                     if let ball {
                         OverlayRenderer.drawBall(&context, ball: ball, upTo: time, rect: rect)
@@ -104,7 +106,7 @@ struct VideoStage: View {
                     .gesture(drawGesture(rect))
                     .allowsHitTesting(tool != .none)
 
-                if showSkeleton, let frame, let track,
+                if showSkeleton, let frame, let track, abs(frame.t - time) < 0.1,
                    let angle = SwingAnalyzer.spineAngle(frame: frame, aspect: track.aspect, leftHanded: leftHanded) {
                     Text("\(faceOn ? "Tilt" : "Spine") \(Int(angle.rounded()))°")
                         .font(.caption.monospacedDigit().bold())
@@ -138,13 +140,20 @@ struct VideoStage: View {
     }
 
     private func drawGesture(_ rect: CGRect) -> some Gesture {
-        DragGesture(minimumDistance: 0)
+        // A touch that starts in the black bars beside the video is not a mark on the picture.
+        let picture = rect.insetBy(dx: -12, dy: -12)
+        return DragGesture(minimumDistance: 0)
             .onChanged { value in
+                guard picture.contains(value.startLocation) else { return }
                 if tool == .line || tool == .plane {
                     dragLine = [normalise(value.startLocation, rect), normalise(value.location, rect)]
                 }
             }
             .onEnded { value in
+                guard picture.contains(value.startLocation) else {
+                    dragLine = []
+                    return
+                }
                 switch tool {
                 case .line:
                     let moved = hypot(value.location.x - value.startLocation.x, value.location.y - value.startLocation.y)
@@ -178,7 +187,9 @@ struct VideoStage: View {
 
     private func normalise(_ p: CGPoint, _ rect: CGRect) -> CGPoint {
         guard rect.width > 0, rect.height > 0 else { return .zero }
-        return CGPoint(x: (p.x - rect.minX) / rect.width, y: (p.y - rect.minY) / rect.height)
+        // Kept inside the picture: a line dragged out over the bars ends at the picture's edge.
+        return CGPoint(x: min(1, max(0, (p.x - rect.minX) / rect.width)),
+                       y: min(1, max(0, (p.y - rect.minY) / rect.height)))
     }
 }
 

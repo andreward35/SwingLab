@@ -1116,7 +1116,7 @@ struct RangeModeView: View {
         glanceVisible = false
         replay?.teardown()
         let controller = PlayerController(url: swing.videoURL)
-        controller.rate = 0.25
+        controller.setRate(0.25)
         if let m = swing.metrics, let a = m.addressTime, let i = m.impactTime {
             let start = max(0, a - 0.3)
             controller.loopRange = start...(i + 0.6)

@@ -16,6 +16,7 @@ final class PlayerController {
     var loopRange: ClosedRange<Double>?
 
     @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var closed = false
     // Dragging the scrubber asks for a new position many times a second, and an exact jump takes
     // longer than that. Only one jump runs at a time; the newest position asked for goes next.
     @ObservationIgnored private var wanted: Double?
@@ -26,8 +27,31 @@ final class PlayerController {
         player = AVPlayer(playerItem: item)
         player.isMuted = true
         player.actionAtItemEnd = .pause
+        observe()
 
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60),
+        Task { [weak self] in
+            let asset = item.asset
+            if let d = try? await asset.load(.duration), d.seconds.isFinite {
+                self?.duration = d.seconds
+            }
+            if let track = try? await asset.loadTracks(withMediaType: .video).first,
+               let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) {
+                let r = CGRect(origin: .zero, size: size).applying(transform)
+                if r.width != 0, r.height != 0 {
+                    self?.videoSize = CGSize(width: abs(r.width), height: abs(r.height))
+                }
+            }
+        }
+    }
+
+    /// Has the player report where the clip is about sixty times a second. The player counts
+    /// that interval in the clip's own time, so in slow motion it is shortened to match:
+    /// otherwise the lines and the slider would move in steps at a quarter speed.
+    private func observe() {
+        guard !closed else { return }
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        let step = Double(min(1, max(0.05, rate))) / 60
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: step, preferredTimescale: 60_000),
                                                       queue: .main) { [weak self] time in
             let seconds = time.seconds
             Task { @MainActor [weak self] in
@@ -48,23 +72,10 @@ final class PlayerController {
                 self.isPlaying = self.player.rate != 0
             }
         }
-
-        Task { [weak self] in
-            let asset = item.asset
-            if let d = try? await asset.load(.duration), d.seconds.isFinite {
-                self?.duration = d.seconds
-            }
-            if let track = try? await asset.loadTracks(withMediaType: .video).first,
-               let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) {
-                let r = CGRect(origin: .zero, size: size).applying(transform)
-                if r.width != 0, r.height != 0 {
-                    self?.videoSize = CGSize(width: abs(r.width), height: abs(r.height))
-                }
-            }
-        }
     }
 
     func teardown() {
+        closed = true
         player.pause()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
@@ -90,6 +101,7 @@ final class PlayerController {
     func setRate(_ newRate: Float) {
         rate = newRate
         if isPlaying { player.rate = newRate }
+        observe()
     }
 
     func seek(to time: Double) {
