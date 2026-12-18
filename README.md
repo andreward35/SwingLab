@@ -38,9 +38,10 @@ Everything runs on the phone: no account, no upload.
   Measures sway, hip shift toward the target, head movement, side tilt at impact, lead-arm
   bend at the top and stance width, with feedback and drills.
 - **3D body view** – ⋯ menu > 3D body view. Builds a rotatable 3D figure (as filmed, quarter
-  turn, from above). Takes a little while the first time, then it's saved. Uses Apple's
-  built-in 3D pose model, which turned out to measure forward bend and hip turn at the top
-  and little else (see "The 3D view beside the clip").
+  turn, from above). Takes a little while the first time, then it's saved. It first used
+  Apple's built-in 3D pose model, which turned out to measure forward bend and hip turn at
+  the top and little else; a second body model now makes the figure and adds chest turn at
+  the top (see "The 3D view beside the clip").
 - **Club tracking (experimental)** – runs automatically on down-the-line imports and from
   ⋯ > Track club. No trained model: it looks for motion along straight lines out from your
   hands (`Analysis/ClubTracker.swift` explains how). Shows the shaft in yellow and the
@@ -647,6 +648,38 @@ Not built: a club in the figure's hands, club head speed, "casting" and a "make 
 turn" remark. The first three need the club head found; the last needs a body model trained
 for golf, which is what the 3D apps' makers built.
 
+### A second body model for the figure, and chest turn
+
+The figure is now made by a second body model, MediaPipe's pose model (by Google, used under
+the Apache License 2.0; rewritten for the iPhone by `Tools/bodymodel/convert.py`, 27 MB,
+`SwingLab/Resources`). It runs on the phone like everything else. Measured on the same 300
+professional swings, it sees what the phone's own model cannot: down the line the middle
+professional's chest is turned 103 degrees at the top and the pelvis 44, where motion
+capture has them. So down the line the screen shows a third tile, chest turn at the top, as
+"about" like hip turn. Nothing is judged or advised from it.
+
+Two things to know about it:
+
+- **It reads a swing well only when it looks right-handed.** So the app shows a
+  left-hander's pictures to it flipped side to side and flips its answer back. The cloud
+  rehearsal runs three clips as mirror images (left-handed copies) and fails if one reads
+  differently from its original: 100 and 52 against 99 and 50 on one, 95 and 38 against 105
+  and 44 on another.
+- **One swing's number is not proven.** On the small reference clips the readings spread
+  far wider than golfers do, and four sharp phone clips of one golfer read 84 to 118. The
+  screen says so. Look for a change across several swings.
+
+At impact and face-on it does no better than the phone's own model, so nothing is shown
+there. If it cannot read a swing from address to impact, the phone's own model makes the
+figure as before. A figure saved by the older model is made again the next time its swing's
+3D view is opened, if the clip is still there.
+
+Checked: the sums around the model by the Swift tests on Linux (the square it is shown, a
+left-hander flipped and flipped back, the figure's directions); the copy in the app against
+the original on a cloud Mac (the same joints to a hundredth of a pixel); the app built with
+the model inside; and the model run as the app runs it in the cloud rehearsal. Not checked:
+anything on a phone, including how long it takes there, and a real left-hander.
+
 ## A picture that moves, and a club reading without a verdict
 
 Two wrong remarks came out of the first real phone clips, and both are gone.
@@ -727,4 +760,7 @@ nobody has heard any of it on a phone at a range.
   is turned on under Privacy and your data. Tried on a cloud Mac with a rehearsal clip given a
   sound track: the copy had no sound and every picture where it was. Not tried on a phone.
 - "Delete all swings and videos" is on the same screen.
+- The 3D figure's body model is another company's (Google's MediaPipe, Apache License 2.0),
+  but it is a file inside the app that runs on the phone: nothing is sent to Google or
+  anyone else. The Privacy screen says so under "Built with".
 - Both apps ship a privacy manifest (PrivacyInfo.xcprivacy) declaring no tracking and no collected data.

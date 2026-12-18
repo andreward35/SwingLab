@@ -48,10 +48,11 @@ feature list by version, and its Accuracy and Privacy sections.
   the small pictures enlarged. It needs a Mac and starts on any push that touches
   `Tools/pose3d/**`, so don't touch those files in passing.
 - `.github/workflows/bodymodel.yml` ("Body model check") reads another 3D body model
-  (MediaPipe's, not in the app) on the same sample of reference clips, on Linux, and starts
-  on any push that touches `Tools/bodymodel/**` on a `claude/**` branch. Run by hand with
-  `copy_check` on, it does one thing on a Mac instead: rewrites that model in Core ML
-  (`convert.py`) and checks the copy against the original (`verify.py`).
+  (MediaPipe's, the one behind the app's 3D figure) on the same sample of reference clips,
+  on Linux, and starts on any push that touches `Tools/bodymodel/**` on a `claude/**`
+  branch. Run by hand with `copy_check` on, it does one thing on a Mac instead: rewrites
+  that model in Core ML (`convert.py`) and checks the fresh copy, and the copy inside the
+  app, against the original (`verify.py`).
 - Downloading Actions artifacts may be blocked; read results from logs (`gh run view --log`) and
   from the `ci-screenshots` and `ci-results` branches instead.
 - The Xcode project is hand-written and uses synchronized folders (objectVersion 77): new files
@@ -143,6 +144,11 @@ for days. Photos is asked for the clip as it is (`preferredItemEncoding: .curren
 re-made copy. Seen and left, for the owner or the first phone session: the invite and the
 phone's code live in the Keychain in a way that travels with a backup to a new phone (kind
 to a member who upgrades, but a restored second phone is invited too).
+
+The second 3D body model (item 1c) runs in the same dress rehearsal, from the app's own
+files: read "the second 3D body model" lines of `rehearsal_check.py`'s output. On a phone it
+has never run; look for "3D body view: built by the second body model, N pictures in S s"
+in the first Diagnostics text, or "the second body model failed" / "not the whole swing".
 
 Three pieces of phone-only code have run outside a simulator, on a cloud Mac in the dress
 rehearsal (`Tools/analyze/main.swift`, two of them under `REHEARSE_EXPORT`, checked by
@@ -309,26 +315,40 @@ video is still to come.
    to 105: chest and hips turn as one block), nor anything at impact (hips read square), nor
    anything face-on. So the screen shows forward bend and "about" hip turn at the top, down
    the line only (`Kinematics.shown`, held by the tests); chest turn, side bend, turn at
-   impact and the kinematic sequence were taken off it. Don't put them back without a better
-   body model; the table is in `Docs/swing-knowledge.md`, "What the phone's 3D body model
+   impact and the kinematic sequence were taken off it. Chest turn at the top came back with
+   the second body model (item 1c); don't put the others back without a better one still.
+   The table is in `Docs/swing-knowledge.md`, "What the phone's 3D body model
    can and cannot measure". The demo swings carry a made-up 3D swing (`Synthetic3D`) so
-   screenshot 18 can show the sheet. Both compile and launch in the Mac build; screenshot 19
+   screenshot 18 can show the sheet (marked as the second model's, so the chest-turn tile
+   shows). Both compile and launch in the Mac build; screenshot 19
    opens the demo swing with remarks (`-openOldest YES`) and shows the "Look at" buttons. Not
    pictured anywhere: the clip beside the figure, and the dots above the slider (they need a
    video's length, and the simulator has no video).
-1c. A second 3D body model was measured (MediaPipe pose, "heavy"; `Tools/bodymodel`, table in
-   `Docs/swing-knowledge.md`, "A second 3D body model"). Down the line it has the middle
-   professional's chest at 103 at the top and pelvis at 44, where motion capture has them,
-   but only when the swing looks right-handed: flipped pictures, and the set's left-handers
-   as filmed, read as one block again, so a left-hander's pictures must be flipped before
-   the model and its answer flipped back (the owner is left-handed). One swing's reading is
-   not proven: wide spread on the small reference clips, steady on four sharp phone clips
-   but differing between them by more than one golfer should. Impact and face-on fail as
-   before. It converts to Core ML and the whole-number copy (53 MB) matches the original on
-   a cloud Mac. Not in the app; putting a 53 MB model by another company into the app is
-   the owner's decision (asked, not answered). If built: the model works on a square around
-   the golfer (the 2D tracking can give it), the app flips for left-handers, and no number
-   from it is judged until the owner has filmed one swing several times from one spot.
+1c. A second 3D body model is in the app's 3D view (MediaPipe pose, "heavy", Google, Apache
+   2.0; measured by `Tools/bodymodel`, table in `Docs/swing-knowledge.md`, "A second 3D body
+   model"; the owner approved putting it in). Down the line it has the middle professional's
+   chest at 103 at the top and pelvis at 44, where motion capture has them, but only when the
+   swing looks right-handed: flipped pictures, and the set's left-handers as filmed, read as
+   one block again. So the app shows a left-hander to it flipped side to side and flips the
+   answer back (`BodyModelMaths.read`; the owner is left-handed). How it is run
+   (`SwingLab/Analysis/BodyModel3D.swift`): the golfer in a square the 2D tracking gives,
+   then again in the square the model itself asks for; the phone's own model is the fallback.
+   The screen shows chest turn at the top as well, as "about", never judged
+   (`Kinematics.shown(faceOn:model:)`); impact and face-on fail as before and show nothing.
+   The model file is `SwingLab/Resources/PoseLandmarks.mlpackage` (27 MB: the model's own
+   half-size numbers, widened when loaded, sums in whole numbers; its licence is beside it
+   and the Privacy screen credits it). Made by `Tools/bodymodel/convert.py`; never edit it
+   by hand, and after remaking it run the copy check (`bodymodel.yml` by hand with
+   `copy_check`), which compares the app's copy with the original on a Mac. Checked on a
+   cloud Mac: the copy matches the original to a hundredth of a pixel, the app builds with
+   it inside, and the dress rehearsal runs it as the app does: every picture read, the two
+   down-the-line clips chest 97 and 105 against pelvis 49 and 44 at the top, and each
+   mirrored (left-handed) copy reading like its original, with the figure the left-hander.
+   Not proven: one swing's reading (wide spread on the small reference clips; four sharp
+   phone clips of one golfer differ by more than one golfer should), so no number from it
+   is judged until the owner has filmed one swing several times from one spot. Never run:
+   on a phone (how long it takes there, and whether the phone's graphics chip gives the
+   same numbers as a Mac's), and a real left-hander.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,

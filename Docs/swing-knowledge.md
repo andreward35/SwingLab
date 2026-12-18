@@ -472,7 +472,8 @@ which is what those companies built.
 
 Google's MediaPipe pose model (BlazePose GHUM; made to run on a phone, Apache 2.0) was read
 on the same 300 reference swings, measured the same way (`Tools/bodymodel`, the "Body model
-check" job; Linux, no Mac). It is not in the app. Its "heavy" size, down the line, middle
+check" job; Linux, no Mac). It is now the model behind the app's 3D figure (how is at the
+end of this section). Its "heavy" size, down the line, middle
 value with the range that holds four swings in five:
 
 | Down the line | MediaPipe, heavy | The phone's own model | Motion capture of good players |
@@ -513,11 +514,41 @@ face-on (chest 45 at the top, pelvis 28).
 
 The model can be run by the iPhone: `Tools/bodymodel/convert.py` rewrites it step by step
 in Apple's Core ML format, and on a cloud Mac the copy gave the same joints as the original
-to a hundredth of a pixel on five frames of a swing (`verify.py`). That is the copy that
-works in whole numbers (53 MB); the half-size copy (27 MB), which is what the Neural Engine
-would run, put joints up to 10 pixels and 2.5 cm away, so it is not the one to use. Not
-done: the model inside the app (finding the golfer's square in the picture, the flip for
-left-handers, reading it at the moments the 3D view wants).
+to a hundredth of a pixel on five frames of a swing (`verify.py`). A copy that does its sums
+in half-size numbers, which is what the Neural Engine would run, put joints up to 10 pixels
+and 2.5 cm away, so it is not used. The copy in the app (27 MB) keeps the model's numbers
+half-size, as the original file does, widens them when it is loaded and does its sums in
+whole numbers: it matches the original exactly as the 53 MB copy does.
+
+**In the app** (`SwingLab/Analysis/BodyModel3D.swift`, sums in
+`SwingLab/Models/BodyModelMaths.swift`). The model wants one person, upright, in a square of
+256 pixels. The app cuts that square from each picture around the hips, big enough for the
+farthest joint of the 2D tracking, leaning as the spine leans; then it looks once more at
+the square the model itself asks for, which is the kind it was taught on. A left-hander's
+square is flipped side to side on the way in, and the answer flipped back with left and
+right changed over, so the figure that comes back is the left-hander. Each joint is then
+moved half-way toward the line between the pictures before and after, to take the shake
+out. If the model cannot read the swing from address to impact, the phone's own model is
+used as before.
+
+Run that way on a cloud Mac in the dress rehearsal (three reference clips and their
+phone-shaped and mirrored copies):
+
+| Clip | Chest at the top | Pelvis at the top | The same clip mirrored (a left-hander) |
+|---|---|---|---|
+| Down the line, clip 23 | 97 to 100 | 49 to 52 | 100 and 52 |
+| Down the line, clip 55 | 105 | 44 | 95 and 38 |
+| Face-on, clip 14 (no number shown) | 43 | 26 | 33 and 18 |
+
+Every picture of every clip was read, in 7 to 19 seconds a clip (the phone's own model took
+18 to 30 there). The same sums in a first try on Linux, on the four sharp phone clips, gave
+what the model's own maker's code gives (chest 120, 103, 95, 78 against 117, 102, 94, 83)
+and the same again when the clips were mirrored and shown flipped (115, 108, 94, 79).
+
+So the 3D screen now shows chest turn at the top beside hip turn, both as "about", down the
+line only, and says under the figure that one swing's number can be well out. Nothing is
+judged or advised from it: the three cautions above stand until one swing has been filmed
+several times from one spot. Never run on a phone.
 
 ## Starting from the miss
 

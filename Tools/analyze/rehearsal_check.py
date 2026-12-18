@@ -248,16 +248,29 @@ for name in sorted(measured):
         continue
     b = json.load(open(path))
     body[name] = b
-    whole = b.get("frames", 0) >= 0.8 * b.get("asked", 1) and abs(b.get("startsLate", 9)) <= 0.1 and b.get("reachesImpact") is True
+    # The model is asked at 79 moments; a clip with fewer pictures than that in its swing has
+    # only so many to give (these are 30 a second). The phone's own 3D model is asked at the
+    # same moments, so it says how many pictures there were.
+    try:
+        own = re.search(r"^3D MODEL: (\d+) of", open(os.path.join(results, name, "summary.txt")).read(), re.M)
+    except OSError:
+        own = None
+    there = int(own.group(1)) if own else b.get("asked", 1)
+    whole = b.get("frames", 0) >= 0.9 * there and abs(b.get("startsLate", 9)) <= 0.1 and b.get("reachesImpact") is True
     top, start = b.get("top", {}), b.get("address", {})
     check(whole and "chestTurn" in top and "pelvisTurn" in top,
-          "%s: %d of %d pictures read, from address to impact, in %.0f s%s"
-          % (name, b.get("frames", 0), b.get("asked", 0), b.get("seconds", 0), " (shown flipped)" if b.get("flipped") else ""))
+          "%s: %d pictures read (the phone's own model: %d), from address to impact, in %.0f s%s"
+          % (name, b.get("frames", 0), there, b.get("seconds", 0), " (shown flipped)" if b.get("flipped") else ""))
     if "chestTurn" in top and "pelvisTurn" in top:
-        print("        at the top: chest %.0f, pelvis %.0f, so chest %.0f further; forward bend at address %.0f"
-              % (top["chestTurn"], top["pelvisTurn"], top["chestTurn"] - top["pelvisTurn"], start.get("forwardBend", 0)))
-        if "faceon" not in name and top["chestTurn"] - top["pelvisTurn"] < 15:
-            print("  note  %s: chest and pelvis read as nearly one block (small pictures can do this)" % name)
+        ahead = top["chestTurn"] - top["pelvisTurn"]
+        said = ("at the top chest %.0f and pelvis %.0f, so chest %.0f further; forward bend at address %.0f"
+                % (top["chestTurn"], top["pelvisTurn"], ahead, start.get("forwardBend", 0)))
+        if "faceon" in name:
+            print("        %s: %s (face-on, where no number is shown)" % (name, said))
+        else:
+            # What this model is in the app for. The two down-the-line clips read 48 and 60
+            # further when this was written; one block, the phone's own model's fault, is about 2.
+            check(ahead >= 25, "%s: %s" % (name, said))
 check(len(body) >= 5, "%d clips read by the second 3D body model" % len(body))
 for name in mirrors:
     upright = re.match(r"(pro-\d+)", name).group(1) + "-upright"
