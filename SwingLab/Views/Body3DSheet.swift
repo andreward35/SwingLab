@@ -8,7 +8,6 @@ struct Body3DSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var track: Pose3DTrack?
-    @State private var progress = 0.0
     @State private var working = false
     @State private var failed = false
     /// The clip, when its file is there to play. The figure follows its time.
@@ -26,7 +25,7 @@ struct Body3DSheet: View {
                     ScrollView { viewer(track).padding() }
                 } else if working {
                     VStack(spacing: 12) {
-                        ProgressView(value: progress).frame(width: 220)
+                        ProgressView(value: Body3DBuilder.shared.progress[swing.id] ?? 0).frame(width: 220)
                         Text("Building the 3D model…").font(.subheadline).foregroundStyle(Theme.text)
                         Text("This takes a little while the first time, then it's saved.")
                             .font(.caption).foregroundStyle(Theme.secondaryText)
@@ -53,104 +52,33 @@ struct Body3DSheet: View {
         .onDisappear { controller?.teardown() }
     }
 
-    /// Whether a model starts at this swing's address and reaches its impact. Its first picture
-    /// is read as "Address" and is where hip turn is counted from, so a model that starts late
-    /// (no body found at address, or the swing measured again since) would mislabel both.
-    nonisolated private static func fits(_ model: Pose3DTrack, address: Double, impact: Double) -> Bool {
-        guard let first = model.frames.first?.t, let last = model.frames.last?.t else { return false }
-        return abs(first - address) <= 0.1 && last >= impact - 0.02
-    }
-
+    /// Shows the saved figure, or waits for one to be built (`Body3DBuilder`: the build may
+    /// already be under way, begun when the clip was played on the swing's screen).
     private func load() async {
-        let m = swing.metrics
-        let canBuild = swing.hasVideo && FileManager.default.fileExists(atPath: swing.videoURL.path)
-        if let data = swing.pose3DData, let saved = try? JSONDecoder().decode(Pose3DTrack.self, from: data),
-           !saved.frames.isEmpty {
-            // A saved model that no longer fits is built again when the clip is still there;
-            // without the clip it is all there is.
-            var fitsNow = true
-            if let a = m?.addressTime, let i = m?.impactTime { fitsNow = Self.fits(saved, address: a, impact: i) }
-            // One made by the phone's own body model is made again by the second one, which
-            // sees the chest turn, when that can be done.
-            let older = saved.model == nil && BodyModel3D.isAvailable && swing.decodePoseTrack() != nil
-            if (fitsNow && !older) || !canBuild {
-                show(saved)
-                return
-            }
-            Diagnostics.note(fitsNow ? "3D body view: saved model is the older kind, building again"
-                                     : "3D body view: saved model no longer fits the swing, building again")
+        let builder = Body3DBuilder.shared
+        let id = swing.id
+        if let saved = builder.ready(swing) {
+            show(saved)
+            return
         }
-        guard let m, let a = m.addressTime, let t = m.topTime, let i = m.impactTime else {
+        builder.start(swing, pose: nil, early: false)
+        guard builder.isBuilding(id) else {
             failed = true
             return
         }
         working = true
-        let url = swing.videoURL
-        let times = Pose3DExtractor.sampleTimes(address: a, top: t, impact: i)
         ScreenAwake.hold()
         defer { ScreenAwake.release() }
-        // Closing the sheet stops the work instead of leaving it running unseen.
-        // The second body model when it is there and the 2D tracking can say where the golfer
-        // is; the phone's own model otherwise, and when the second one fails.
-        let pose2D = BodyModel3D.isAvailable ? swing.decodePoseTrack() : nil
-        let lefty = m.detectedLeftHanded ?? swing.isLeftHanded
-        let job = Task.detached(priority: .userInitiated) { () async throws -> Pose3DTrack in
-            if let pose2D {
-                do {
-                    let made = try await BodyModel3D.extract(url: url, times: times, pose: pose2D, leftHanded: lefty,
-                                                             note: { Diagnostics.note($0) }) { p in
-                        Task { @MainActor in self.progress = p }
-                    }
-                    if Self.fits(made, address: a, impact: i) { return made }
-                    Diagnostics.note("3D body view: the second body model read \(made.frames.count) pictures, not the whole swing; using the phone's own")
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    let reason = error as NSError
-                    Diagnostics.note("3D body view: the second body model failed (\(reason.domain) \(reason.code)); using the phone's own")
-                }
-            }
-            var own = try await Pose3DExtractor.extract(url: url, times: times) { p in
-                Task { @MainActor in self.progress = p }
-            }
-            if pose2D != nil { own.model = Pose3DTrack.ownModelAfterSecond }
-            return own
-        }
-        let began = Date()
-        let outcome = await withTaskCancellationHandler {
-            await job.result
-        } onCancel: {
-            job.cancel()
+        while builder.isBuilding(id) {
+            try? await Task.sleep(for: .milliseconds(150))
+            // The sheet was closed: the build carries on while the swing's screen is open,
+            // and is there the next time the sheet is.
+            if Task.isCancelled { return }
         }
         working = false
-        guard !Task.isCancelled, swing.modelContext != nil, !swing.isDeleted else { return }
-        switch outcome {
-        case .success(let result):
-            // Kept only if it runs from address to impact: half a model would show the wrong
-            // position as "Address" or "Impact".
-            if Self.fits(result, address: a, impact: i) {
-                swing.pose3DData = try? JSONEncoder().encode(result)
-                Diagnostics.note("3D body view: built by \(result.model == Pose3DTrack.secondModel ? "the second body model" : "the phone's own model"), \(result.frames.count) pictures in \(Int(Date().timeIntervalSince(began))) s")
-                if result.model == Pose3DTrack.secondModel {
-                    let sign = Kinematics.turnSign(result, topIndex: result.index(nearest: t))
-                    switch Kinematics.topTurn(result, topTime: t, impactTime: i, sign: sign).doubt {
-                    case .oneBlock: Diagnostics.note("3D body view: chest and hips read as one block, no turn shown")
-                    case .beyondABody: Diagnostics.note("3D body view: turn read further than a body goes, no turn shown")
-                    case nil: break
-                    }
-                }
-                show(result)
-            } else {
-                let late = Int((((result.frames.first?.t ?? a) - a) * 1000).rounded())
-                let short = Int(((i - (result.frames.last?.t ?? i)) * 1000).rounded())
-                Diagnostics.note("3D body view: not kept, \(result.frames.count) pictures read, starts \(late) ms after address, ends \(short) ms before impact")
-                failed = true
-            }
-        case .failure(let error):
-            if !(error is CancellationError) {
-                let reason = error as NSError
-                Diagnostics.note("3D body view: could not be built (\(reason.domain) \(reason.code))")
-            }
+        if case .built(let made) = builder.outcomes[id] {
+            show(made)
+        } else {
             failed = true
         }
     }

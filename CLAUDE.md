@@ -206,6 +206,13 @@ video is still to come.
   golfer marked with the Plane or Ball tool, else from an estimate of where the ball is
   (`SwingTrace.shaftAngle`, `groundBelowAnkles`), shown with a dotted ring and said to be
   approximate. It is shown and explained ("coaches call… over the top"), never graded.
+- The 3D figure is not built for every swing that is opened, only for one whose video is in
+  play: it is begun quietly the first time the swing's clip is played on its screen, and
+  otherwise when the 3D view is asked for (`SwingLab/App/Body3DBuilder.swift`, which both
+  screens share). Begun early it waits on a hot phone or in Low Power Mode, and it stops when
+  the swing's screen goes away. Never run on a phone: whether the clip stutters while the
+  figure is being built is a question for the first Diagnostics text ("3D body view: begun
+  when the clip was played", then "built by … in S s").
 - Home screen leads with "Start a range session". Results are a short scorecard that expands.
   Options that rarely change live in the Settings sheet (gear on the home screen).
 - Sessions must be as non-disruptive as possible: quiet one-line results, voice only when

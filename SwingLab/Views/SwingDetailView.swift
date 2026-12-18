@@ -181,6 +181,12 @@ struct SwingDetailView: View {
         .onChange(of: show3D) { _, shown in
             if shown { controller?.pause() }
         }
+        // The 3D figure is begun, quietly, the first time the clip is played, so that it is
+        // there when the 3D view is asked for. Not for every swing opened: only one whose
+        // video is in play (the owner's choice).
+        .onChange(of: controller?.isPlaying ?? false) { _, playing in
+            if playing, loaded, !show3D { Body3DBuilder.shared.start(swing, pose: track, early: true) }
+        }
         .sheet(isPresented: $showLessonShare, onDismiss: {
             // The recording was only ever a copy to share; don't leave it on the phone.
             if let url = recorder.outputURL { try? FileManager.default.removeItem(at: url) }
@@ -257,6 +263,9 @@ struct SwingDetailView: View {
         .onDisappear {
             controller?.pause()
             if recorder.isRecording { recorder.stop() }
+            // A 3D figure still being built is the swing screen's: it stops with the screen
+            // (but not for the 3D view opening over it).
+            if !show3D { Body3DBuilder.shared.stop(swing.id) }
         }
     }
 

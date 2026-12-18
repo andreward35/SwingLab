@@ -681,6 +681,11 @@ wrists), so it stands on the ground. Drawn from the four phone clips' own readin
 at by eye, it is a believable golfer from all three views: bent over the ball at address,
 arms up and shoulders well round at the top, upright at the finish.
 
+The figure takes a while to make, so it is begun quietly the first time a swing's clip is
+played on its screen, and is usually there by the time the 3D view is opened; a swing that
+is only looked at, never played, costs nothing. It waits if the phone is hot or in Low
+Power Mode.
+
 At impact and face-on it does no better than the phone's own model, so nothing is shown
 there. If it cannot read a swing from address to impact, the phone's own model makes the
 figure as before. A figure saved by the older model is made again the next time its swing's
