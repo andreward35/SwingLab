@@ -72,6 +72,14 @@ feature list by version, and its Accuracy and Privacy sections.
 - `Docs/swing-knowledge.md` is the working knowledge of what makes a good swing and what ruins
   it, with the professionals' measured ranges. Read it before changing feedback wording or limits.
   The limits themselves live in one place, `SwingLab/Models/Reference.swift`.
+- `Docs/swing-fundamentals.md` is the review of what good swings share whatever their style
+  (the owner asked for direction that applies to anybody): the short list at the ball, the
+  few shared body habits, what is personal, what one phone can see, and how direction is best
+  given. Its conclusions for the app are in `Docs/swing-knowledge.md`, "What every good swing
+  shares, and what is the golfer's own", with the app's own split of the professionals'
+  spread into "between players" and "one player's own" (`Tools/research/signature.py`, run
+  on the real-swing check's `now.jsonl`). It changed no code. Offered from it and not built:
+  letting the golfer mark a swing good or poor and showing what differed between their own.
 
 ## Not verified anywhere yet
 

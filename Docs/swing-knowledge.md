@@ -10,7 +10,10 @@ matters:
 
 **How well each taught claim is supported.** In December 2026 the taught claims were checked
 against published golf research (`Docs/evidence-review.md`; searches only, no full paper could
-be opened, so treat the grades as a first pass). Each taught claim below now carries a grade:
+be opened, so treat the grades as a first pass). A second review, of what good swings share
+whatever their style (`Docs/swing-fundamentals.md`), could check papers' abstracts and some
+full texts; its conclusions are in "What every good swing shares, and what is the golfer's
+own" below. Each taught claim below now carries a grade:
 
 - **Well supported**: measured, published and repeated.
 - **Partly supported**: measured, but thinly, or true on average and not for everyone.
@@ -58,6 +61,120 @@ What coaches say ruins a swing is the opposite of one of these: a changing setup
 instead of a turn, standing up through the ball, starting down with the shoulders and arms, a
 changing rhythm, or falling backward at the finish. No published study was found that ties any
 of those body movements to a particular miss (*unsupported*).
+
+## What every good swing shares, and what is the golfer's own
+
+The owner asked what the core of a good swing is whatever the style, so that the app's
+direction applies to anybody. The full answer, with its sources and how far each was
+checked, is `Docs/swing-fundamentals.md` (18 December 2026). This is what the app takes
+from it.
+
+**Good swings differ almost everywhere except where the club meets the ball.** What marks a
+good golfer is speed and sameness: the club delivered fast enough and the same way every
+time. Sorted by how well each is supported:
+
+| What good swings share | How well supported | Can one phone see it? |
+|---|---|---|
+| Enough club head speed; a face pointing close to where the club travels; a strike near the middle of the face | *Well supported* | No |
+| The same delivery of the club every time (every delivery measure is steadier in better golfers) | *Well supported* | No: only the body's and the hands' sameness |
+| Ball before ground with an iron | Taught by every system, thinly measured | No, least of all on a mat |
+| A hard push on the ground, pressure moving toward the target early in the downswing | *Well supported*, for speed only | No; hips toward the target, face-on, is a stand-in |
+| The body may vary while hands and club narrow toward impact | Measured in skilled golfers | Partly: the hands |
+| A backswing much longer than the downswing, in the golfer's own steady rhythm | *Measured* by the app; published work thin | Yes: the camera's best measurement |
+| Posture inside a broad fence, head not rising | *Measured* by the app; published work thin | Yes, in the flat of the picture |
+| The same set-up each time, and a grip that does not leave the face open | Thinly measured (the only experiments on one golfer) | Partly: posture and distance from the ball |
+
+**What is the golfer's own (style), and so never a fault by itself:** the shape and length of
+the backswing, the plane, how far the chest winds against the hips at the top (not linked
+with speed among good players), when and how the wrists release (four measured styles, the
+same speed), how pressure moves through impact (a third of golfers at every level move it
+back toward the trail foot), the strict order in which the body's parts reach top speed
+(true of the group, not shown for each golfer), a lead arm that is not straight, grip
+style, and tempo as a number.
+
+### Measured: most of a professional's swing is a personal signature
+
+*Measured* (`Tools/research/signature.py` over the real-swing check's measurements; players
+with three or more clips from one camera angle). Each measure's spread among the
+professionals is split into the part that differs between players and the part that differs
+between one player's own swings. Down the line (percentages are of a torso length):
+
+| Measure | Middle professional | 10th to 90th | One player's own spread | Share that is the player's own |
+|---|---|---|---|---|
+| Backswing time | 0.83 s | 0.67 to 1.17 | 0.12 s | 82% |
+| Forward bend at impact | 26° | 17 to 36 | 3.5° | 76% |
+| Forward bend at the top | 26° | 18 to 33 | 3.0° | 74% |
+| Posture change, address to impact | 3° more upright | 10 more upright to 4 more bent | 2.7° | 73% |
+| Tempo ratio | 3.3 | 2.6 to 4.7 | 0.5 | 72% |
+| Head lower at impact | 16% | 4 to 28 | 5% | 69% |
+| Forward bend at address | 29° | 22 to 36 | 3.1° | 68% |
+| Trail knee flex at address | 23° | 15 to 33 | 3.6° | 68% |
+| Downswing time | 0.26 s | 0.21 to 0.31 | 0.02 s | 66% |
+| Pause at the top | 0.16 s | 0.11 to 0.23 | 0.03 s | 64% |
+| Hips toward the ball | 1% | 8 away to 10 toward | 4% | 59% |
+| Hands coming down outside | 9% | 11 inside to 31 outside | 11% | 52% |
+
+So the professionals' range is wide because it is many different repeatable swings side by
+side, not because each professional wanders across it. **A golfer inside the range but
+wandering is less like a professional than one outside it who repeats.** "One player's own
+spread" has different clubs, camera spots, years and the tracking's own noise inside it, so
+it is the most a professional varies, not how much. Face-on the player's share is lower
+(20 to 67%), more likely because those crowded pictures track worse than because style
+matters less; lead-arm angle (20%) and the pause at the top (9%) are mostly noise there.
+
+### Measured: the short list nearly every professional swing shares
+
+| Nearly every professional swing… | View | Share of swings |
+|---|---|---|
+| has a backswing at least twice as long as the downswing | Down the line | 99.7% of 310 |
+| has a backswing at least two and a half times the downswing | Down the line | 93.9% of 310 |
+| has a downswing of 0.18 to 0.35 s | Down the line | 96.5% of 310 |
+| is bent forward 20 to 40° at address | Down the line | 93.0% of 585 |
+| keeps that bend within 10° at the top / at impact | Down the line | 94.4% / 90.4% of 585 |
+| has the knees flexed at address | Down the line | 97.6% of 585 |
+| has the head no more than 5% of a torso length above its address height at impact | Down the line | 98.9% of 567 |
+| has the hips nearer the target at impact than at address | Face-on | 95.6% of 435 |
+| has the upper body tilted away from the target at impact | Face-on | 98.7% of 454 |
+
+And what is **not** shared, so not a fundamental: hips nearer the ball at impact (58% of
+swings, the rest farther away); hands coming down outside the way they went up (73%); the
+head behind its address spot at impact (75%); hips moving away from the target going back
+(85%). Each shared item is a fence almost no professional breaks. None says where inside
+the fence to stand, and no study shows that moving an amateur inside one improves the ball.
+
+### What follows for the app's direction
+
+1. **Two yardsticks with two jobs.** The golfer's own usual measures the thing that
+   separates skill levels, sameness. The professionals' range is useful only at its far
+   edge, as a fence round the few habits almost nobody breaks. The limits already sit at
+   that edge (`Reference.swift`); the session summary already describes a "tendency".
+2. **What the app can honestly speak about:** rhythm (was it your usual; was the backswing
+   clearly the longer), set-up sameness, posture staying inside the fence with the head not
+   rising, and, face-on only, finishing nearer the target and leaning away from it at
+   impact.
+3. **Describe, never judge:** tempo as a number, backswing length, the pause, which side
+   of the backswing path the hands come down, the plane line, sideways head movement, the
+   move away from the target going back, stance width, lead-arm bend, turn at the top
+   ("about"), and rising through the lead side before impact (the visible trace of the
+   push on the ground that goes with speed).
+4. **Say what is unseen, not that it is unremarkable:** face, path, strike, ground contact,
+   club head speed, pressure under the feet, the order of the body's parts, the wrists.
+   These are the best-supported fundamentals, and "My miss is…" already leads with them.
+5. **One pointer at a time, about the club, the ground or the ball.** A cue about a body
+   part was the worst option, or no better than none, in both full-swing experiments. The
+   gain from the outward cue is modest or nil once publishing bias is allowed for. For an
+   established golfer two small putting studies found saying nothing did best, which fits
+   the quiet default; a beginner did better with any single cue than with none.
+6. **Not built, worth building:** the only published links between what a golfer does and
+   what the club delivers are within one golfer. Letting the golfer mark a swing as a good
+   one or a poor one, and showing what differed between their own marked swings from one
+   session and camera spot, would bring the ball into the record without pretending to
+   measure it. It is an idea drawn from the review, not a tested design.
+7. **No left-hander was measured in any of 92 studies of body movement**, and none in the
+   studies of instruction. Impact physics mirrors exactly; that body movement mirrors is
+   an untested assumption. The owner's own record is the best yardstick there is.
+8. **Nothing proves an app of this kind improves anybody.** No controlled trial of pose-
+   based or AI swing feedback was found. Promise nothing about how fast a change comes.
 
 ## The swing, stage by stage
 
