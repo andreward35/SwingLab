@@ -11,7 +11,10 @@ Out: "landmarks"  195 numbers: 39 points x (x, y, z in picture pixels, visibilit
      "world"      117 numbers: 39 points x (x, y, z in metres, hips at the centre)
      "presence"   1 number: how sure the model is that a person is there
 
-usage: convert.py <pose_landmarks_detector.tflite> <out.mlpackage>
+"float16" works in half-size numbers (what the iPhone's Neural Engine uses), "float32" in
+whole ones (processor or graphics chip only, and a file twice the size).
+
+usage: convert.py <pose_landmarks_detector.tflite> <out.mlpackage> [float32 | float16]
 """
 import sys
 
@@ -21,6 +24,7 @@ import coremltools as ct
 from coremltools.converters.mil import Builder as mb
 
 source, out_path = sys.argv[1], sys.argv[2]
+half = len(sys.argv) > 3 and sys.argv[3] == "float16"
 buffer = open(source, "rb").read()
 model = tflite.Model.GetRootAsModel(buffer, 0)
 graph = model.Subgraphs(0)
@@ -167,10 +171,10 @@ def program(image):
 print("steps kept:", ", ".join("%s %d" % item for item in sorted(counts.items())))
 converted = ct.convert(
     program, convert_to="mlprogram", minimum_deployment_target=ct.target.iOS17,
-    compute_precision=ct.precision.FLOAT16,
+    compute_precision=ct.precision.FLOAT16 if half else ct.precision.FLOAT32,
     inputs=[ct.ImageType(name="image", shape=(1, 3, 256, 256), scale=1 / 255.0, color_layout=ct.colorlayout.RGB)])
 converted.short_description = "MediaPipe BlazePose GHUM pose landmarks, rewritten for Core ML"
 converted.author = "Google (MediaPipe); converted for SwingLab"
 converted.license = "Apache License 2.0"
 converted.save(out_path)
-print("saved", out_path)
+print("saved", out_path, "working in", "half-size numbers" if half else "whole numbers")
