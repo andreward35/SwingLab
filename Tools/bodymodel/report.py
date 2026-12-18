@@ -40,6 +40,8 @@ keys = [("addressBend", "30 to 40", "31"),
         ("topPelvis", "45 to 55", "45"),
         ("topChest", "90 to 105", "48"),
         ("topDifference", "35 to 55", "2"),
+        ("topPelvisSteady", "45 to 55", ""),
+        ("topChestSteady", "90 to 105", ""),
         ("topBend", "", ""),
         ("topSide", "", ""),
         ("impactPelvis", "about -40 (open)", "-1"),
@@ -73,6 +75,19 @@ if any(r.get("flipped") for r in rows):
                 print("  %-17s %s" % (key, spread([number(r, key) for r in some])))
             if len(some) <= 12:
                 print("  clips: " + ", ".join("%s (chest %s, pelvis %s)" % (r["id"], r["topChest"], r["topPelvis"]) for r in some))
+# The 3D screen's rule for a reading it will not show: chest hardly further round than the
+# hips (Kinematics.topTurn). It should catch readings that are plainly wrong and few others.
+if any(r.get("oneBlock") for r in rows):
+    read = [r for r in rows if number(r, "topChestSteady") is not None]
+    block = [r for r in read if r.get("oneBlock") == "1"]
+    rest = [r for r in read if r.get("oneBlock") == "0"]
+    print("\nread as one block (no turn shown): %d of %d swings" % (len(block), len(read)))
+    print("  their chest turn: " + ", ".join(sorted((r["topChestSteady"] for r in block), key=float)))
+    print("  of them, chest 70 or more (a believable reading thrown away): %d" % sum(1 for r in block if number(r, "topChestSteady") >= 70))
+    print("the rest, whose turn is shown: %d swings" % len(rest))
+    for key in ("topPelvisSteady", "topChestSteady"):
+        print("  %-17s %s" % (key, spread([number(r, key) for r in rest])))
+    print("  of them, chest under 60 (a poor reading shown): %d" % sum(1 for r in rest if number(r, "topChestSteady") < 60))
 print("\nBODY MODEL REPORT: %d rows" % len(rows))
 if not rows:
     sys.exit("no swing was read: the check did not run")

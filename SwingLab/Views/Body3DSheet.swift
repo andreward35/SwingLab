@@ -131,6 +131,12 @@ struct Body3DSheet: View {
             if Self.fits(result, address: a, impact: i) {
                 swing.pose3DData = try? JSONEncoder().encode(result)
                 Diagnostics.note("3D body view: built by \(result.model == Pose3DTrack.secondModel ? "the second body model" : "the phone's own model"), \(result.frames.count) pictures in \(Int(Date().timeIntervalSince(began))) s")
+                if result.model == Pose3DTrack.secondModel {
+                    let sign = Kinematics.turnSign(result, topIndex: result.index(nearest: t))
+                    if Kinematics.topTurn(result, topTime: t, impactTime: i, sign: sign).oneBlock {
+                        Diagnostics.note("3D body view: chest and hips read as one block, no turn shown")
+                    }
+                }
                 show(result)
             } else {
                 let late = Int((((result.frames.first?.t ?? a) - a) * 1000).rounded())
@@ -205,6 +211,15 @@ struct Body3DSheet: View {
         let impact = impactIndex.map { Kinematics.angles(track, at: $0, sign: sign) }
         let numbers = Kinematics.shown(faceOn: swing.isFaceOn, model: track.model)
         let second = track.model == Pose3DTrack.secondModel
+        // The second model's turn at the top is taken from the whole backswing, and not
+        // shown at all when chest and hips read as one block (`Kinematics.topTurn`).
+        let turn: (hips: Double?, chest: Double?, oneBlock: Bool) = {
+            if second, let topTime = m?.topTime {
+                let steady = Kinematics.topTurn(track, topTime: topTime, impactTime: m?.impactTime, sign: sign)
+                return steady.oneBlock ? (nil, nil, true) : (steady.pelvis, steady.chest, false)
+            }
+            return (top?.pelvisTurn.map { abs($0) }, top?.chestTurn.map { abs($0) }, false)
+        }()
         let pose = track.frame(at: now) ?? track.frames[0]
         // Seen from behind the ball a right-hander faces one side of the picture and a
         // left-hander the other, so the quarter turn that shows the golfer's front differs.
@@ -255,11 +270,15 @@ struct Body3DSheet: View {
                         tile("Forward bend now", live.chestBend, narrow: numbers.count > 2)
                     }
                     if numbers.contains(.pelvisTurnAtTop) {
-                        tile("Hip turn at the top", top?.pelvisTurn.map { abs($0) }, rough: true, narrow: numbers.count > 2)
+                        tile("Hip turn at the top", turn.hips, rough: true, narrow: numbers.count > 2)
                     }
                     if numbers.contains(.chestTurn) {
-                        tile("Chest turn at the top", top?.chestTurn.map { abs($0) }, rough: true, narrow: numbers.count > 2)
+                        tile("Chest turn at the top", turn.chest, rough: true, narrow: numbers.count > 2)
                     }
+                }
+                if turn.oneBlock {
+                    Text("On this swing the model read the chest and hips turning almost as one, which is its known mistake, so no turn is given. The figure may be out as well.")
+                        .font(.caption).foregroundStyle(Theme.secondaryText)
                 }
                 if numbers.contains(.forwardBend) {
                     bendTable(address: address, top: top, impact: impact)

@@ -99,6 +99,51 @@ enum Kinematics {
         return out
     }
 
+    /// Hip and chest turn at the top, taken from the whole backswing instead of one picture.
+    struct TopTurn: Equatable {
+        var pelvis: Double?
+        var chest: Double?
+        /// The chest read as turning hardly further than the hips: the body models' known
+        /// mistake (both turning as one block), so neither turn is worth showing.
+        var oneBlock: Bool
+    }
+
+    /// Below this many degrees between chest and pelvis at the top, the reading is taken for
+    /// the one-block mistake. Motion capture has tour players 35 to 55 apart; on the reference
+    /// swings every reading under 25 came with a chest turn of 50 or less, half of what a
+    /// professional has (`Tools/bodymodel`, the "app" jobs).
+    static let oneBlockBelow = 25.0
+
+    /// The turn at the top for the second body model: the most each line turns between
+    /// address and half-way down, after each reading is replaced by the middle one of the five
+    /// around it. One picture at the 2D tracking's "top" moment is at the mercy of that one
+    /// reading and of the moment being a little out; on the reference swings this way read
+    /// the same player's swings more alike (chest: 21 degrees apart against 27; pelvis: 8
+    /// against 10) with the middle professional unchanged, and on sharp phone clips it gave
+    /// what the single picture gave, to within 3 degrees.
+    static func topTurn(_ track: Pose3DTrack, topTime: Double, impactTime: Double?, sign: Double) -> TopTurn {
+        let until = topTime + 0.5 * max(0, (impactTime ?? topTime) - topTime)
+        func most(_ a: String, _ b: String) -> Double? {
+            let turns = track.turns(a, b)
+            var run: [Double] = []
+            for k in track.frames.indices where track.frames[k].t <= until {
+                if let turn = turns[k] { run.append(turn * sign) }
+            }
+            guard run.count >= 3 else { return nil }
+            var best = -Double.infinity
+            for k in run.indices {
+                let near = run[max(0, k - 2)...min(run.count - 1, k + 2)].sorted()
+                let middle = near.count % 2 == 1 ? near[near.count / 2] : (near[near.count / 2 - 1] + near[near.count / 2]) / 2
+                best = max(best, middle)
+            }
+            return best
+        }
+        let pelvis = most("leftHip", "rightHip"), chest = most("leftShoulder", "rightShoulder")
+        var oneBlock = false
+        if let pelvis, let chest { oneBlock = chest - pelvis < oneBlockBelow }
+        return TopTurn(pelvis: pelvis, chest: chest, oneBlock: oneBlock)
+    }
+
     /// The angles at any moment, for numbers that change as a clip is dragged through: slid
     /// evenly between the pictures either side, like the figure itself.
     static func angles(_ track: Pose3DTrack, time: Double, sign: Double) -> BodyAngles {

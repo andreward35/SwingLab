@@ -1955,6 +1955,77 @@ do {
     check(abs((after.chestTurn ?? 0) - (real.chestTurn ?? 99)) < 2 && abs((after.pelvisTurn ?? 0) - (real.pelvisTurn ?? 99)) < 2, "steadying a smooth swing changes its turn at the top by under 2 degrees")
 }
 
+print("\n== The turn at the top, taken from the whole backswing ==")
+do {
+    // A body of two lines, hips and shoulders, each turned as told at each moment.
+    func turning(pelvis: (Double) -> Double, chest: (Double) -> Double, sparse: Bool = false) -> Pose3DTrack {
+        var frames: [Pose3DFrame] = []
+        let times: [Double] = Pose3DTrack.sampleTimes(address: 0, top: 0.9, impact: 1.2).filter { $0 <= 1.2 }
+        for (k, t) in times.enumerated() where !sparse || k < 2 {
+            func line(_ degrees: Double, y: Float, half: Float) -> [[Float]] {
+                let r: Double = degrees * Double.pi / 180
+                let x: Float = Float(cos(r)) * half, z: Float = Float(sin(r)) * half
+                return [[-x, y, -z], [x, y, z]]
+            }
+            let hips: [[Float]] = line(pelvis(t), y: 0, half: 0.15)
+            let shoulders: [[Float]] = line(chest(t), y: 0.5, half: 0.2)
+            frames.append(Pose3DFrame(t: t, joints: ["leftHip": hips[0], "rightHip": hips[1],
+                                                     "leftShoulder": shoulders[0], "rightShoulder": shoulders[1]]))
+        }
+        return Pose3DTrack(frames: frames, model: Pose3DTrack.secondModel)
+    }
+    // Round to `most` at the top (0.9 s), then back and through to a little open at impact.
+    func swung(_ most: Double) -> (Double) -> Double {
+        return { t in t <= 0.9 ? most * sin(Double.pi / 2 * t / 0.9) : most * (1 - (t - 0.9) / 0.3 * 1.3) }
+    }
+    func top(_ track: Pose3DTrack, topTime: Double = 0.9) -> Kinematics.TopTurn {
+        let sign: Double = Kinematics.turnSign(track, topIndex: track.index(nearest: topTime))
+        return Kinematics.topTurn(track, topTime: topTime, impactTime: 1.2, sign: sign)
+    }
+    func single(_ track: Pose3DTrack, topTime: Double = 0.9) -> Double {
+        let index: Int = track.index(nearest: topTime) ?? 0
+        return Kinematics.angles(track, at: index, sign: Kinematics.turnSign(track, topIndex: index)).chestTurn ?? -999
+    }
+
+    let plain: Pose3DTrack = turning(pelvis: swung(45), chest: swung(100))
+    let read: Kinematics.TopTurn = top(plain)
+    print("  a swing turned 100 and 45 at the top reads \(fmt(read.chest ?? -1, 1)) and \(fmt(read.pelvis ?? -1, 1))")
+    check(abs((read.chest ?? 0) - 100) < 2 && abs((read.pelvis ?? 0) - 45) < 1, "a clean swing reads what it turned")
+    check(!read.oneBlock, "and is not taken for the one-block mistake")
+
+    // One picture misread at the very top: the single picture is wrong, the whole backswing is not.
+    let topAt: Double = plain.frames[plain.index(nearest: 0.9) ?? 0].t
+    let dipped: Pose3DTrack = turning(pelvis: swung(45), chest: { t in abs(t - topAt) < 1e-6 ? 30 : swung(100)(t) })
+    print("  with the top picture misread as 30: one picture says \(fmt(single(dipped), 0)), the whole backswing \(fmt(top(dipped).chest ?? -1, 0))")
+    check(single(dipped) < 40, "the picture at the top moment alone gives the misreading")
+    check(abs((top(dipped).chest ?? 0) - 100) < 3, "the whole backswing still gives the turn")
+
+    // One wild picture half-way back does not become the answer.
+    let wildAt: Double = plain.frames[10].t
+    let wild: Pose3DTrack = turning(pelvis: swung(45), chest: { t in abs(t - wildAt) < 1e-6 ? 170 : swung(100)(t) })
+    check((top(wild).chest ?? 999) < 103, "one wild picture is not taken for the most turn")
+
+    // The 2D tracking's top a tenth of a second late: the chest is already on its way back.
+    print("  with the top moment a tenth late: one picture says \(fmt(single(plain, topTime: 1.0), 0)), the whole backswing \(fmt(top(plain, topTime: 1.0).chest ?? -1, 0))")
+    check(single(plain, topTime: 1.0) < 70, "a late top moment costs the single picture a third of the turn")
+    check(abs((top(plain, topTime: 1.0).chest ?? 0) - 100) < 2, "and costs the whole backswing nothing")
+
+    // The same swing made the other way round (a left-hander's) reads the same.
+    let other: Pose3DTrack = turning(pelvis: { -swung(45)($0) }, chest: { -swung(100)($0) })
+    check(abs((top(other).chest ?? 0) - (read.chest ?? 99)) < 1e-6 && abs((top(other).pelvis ?? 0) - (read.pelvis ?? 99)) < 1e-6,
+          "a swing turned the other way reads the same")
+
+    // Chest and hips as one block: the models' known mistake, so no turn is to be shown.
+    let block: Kinematics.TopTurn = top(turning(pelvis: swung(40), chest: swung(48)))
+    check(block.oneBlock, "a chest only 8 degrees further round than the hips is the one-block mistake")
+    let narrow: Kinematics.TopTurn = top(turning(pelvis: swung(45), chest: swung(75)))
+    check(!narrow.oneBlock, "a chest 30 further round than the hips is a reading")
+    check(Kinematics.oneBlockBelow == 25, "the line between them is 25 degrees")
+
+    let few: Kinematics.TopTurn = top(turning(pelvis: swung(45), chest: swung(100), sparse: true))
+    check(few.chest == nil && few.pelvis == nil && !few.oneBlock, "two pictures are not a backswing: no turn, and no verdict on it")
+}
+
 print("\n== A picture that moves part-way, and club steepening shown without a verdict ==")
 do {
     /// The same clip with everything after `time` made bigger about the middle of the picture,
