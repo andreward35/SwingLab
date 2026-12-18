@@ -251,6 +251,16 @@ func measure() throws {
             }
         }
         print("ROWBM\t" + names.map { row[$0] ?? "" }.joined(separator: "\t"))
+        // The whole run of turns, picture by picture (time since address, chest, pelvis), so
+        // other ways of taking "the turn at the top" from it can be tried without the clips.
+        let chestRun = track.turns("leftShoulder", "rightShoulder"), pelvisRun = track.turns("leftHip", "rightHip")
+        var run: [String] = []
+        for k in track.frames.indices {
+            guard let chest = chestRun[k], let pelvis = pelvisRun[k] else { continue }
+            run.append(String(format: "%.3f:%.1f:%.1f", track.frames[k].t - clip.address, chest, pelvis))
+        }
+        print(String(format: "ROWTURN\t%d\t%.3f\t%.3f\t", clip.id, clip.top - clip.address, clip.impact - clip.address)
+              + run.joined(separator: " "))
     }
     print(String(format: "APP'S WAY: %d pictures read, %d with one look only; second square against the app's own sums in %d: at most %.4f pixels and %.5f radians apart",
                  pictures, oneLook, secondSquares, worstMiddle, worstAngle))
