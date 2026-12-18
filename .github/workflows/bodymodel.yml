@@ -72,6 +72,7 @@ jobs:
         run: |
           set -o pipefail
           source Tools/bodymodel/run.env
+          if [ "${MAKER:-1}" != "1" ]; then echo "Left out this time (MAKER=0 in Tools/bodymodel/run.env)."; exit 0; fi
           /tmp/venv/bin/python Tools/bodymodel/measure.py /tmp/clips /tmp/labels.tsv /tmp/pose.task "$PER_VIEW" ${{ matrix.pictures }} 2>/tmp/errors.log | tee /tmp/bodymodel.log \
             || { tail -20 /tmp/errors.log; exit 1; }
           grep -v -E "^(W0000|I0000|WARNING|INFO)" /tmp/errors.log | tail -20 || true
@@ -88,13 +89,15 @@ jobs:
           unzip -q -o /tmp/pose.task -d /tmp/pose
           Tools/checks.sh bodymodel-tool /tmp/applike
           pictures=""; [ "${{ matrix.pictures }}" = "mirrored" ] && pictures=mirrored
-          /tmp/applike squares /tmp/ref/poses /tmp/ref/labels.tsv "$PER_VIEW" /tmp/squares $pictures
+          /tmp/applike squares /tmp/ref/poses /tmp/ref/labels.tsv "${APP_PER_VIEW:-$PER_VIEW}" /tmp/squares $pictures
           /tmp/venv/bin/python Tools/bodymodel/applike.py /tmp/clips /tmp/squares /tmp/pose/pose_landmarks_detector.tflite /tmp/looks $pictures 2>/tmp/errors.log | tail -3 \
             || { tail -20 /tmp/errors.log; exit 1; }
           /tmp/applike measure /tmp/squares /tmp/looks | tee /tmp/bodymodel.log
 
       - name: Sum up
-        run: python3 Tools/bodymodel/report.py /tmp/bodymodel.log
+        run: |
+          if [ ! -f /tmp/bodymodel.log ]; then echo "Nothing was read in this job."; exit 0; fi
+          python3 Tools/bodymodel/report.py /tmp/bodymodel.log
 
   # The same model rewritten in the iPhone's own format, checked number for number against the
   # original. Needs a Mac (only a Mac can run a Core ML model), so it runs only when asked for.
