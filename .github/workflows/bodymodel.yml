@@ -10,12 +10,18 @@ on:
     branches: ['claude/**']
     paths: ['Tools/bodymodel/**', '.github/workflows/bodymodel.yml']
   workflow_dispatch:
+    inputs:
+      copy_check:
+        description: "Also rewrite the model for the iPhone (Core ML) and check the copy on a Mac"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   check:
+    if: github.event_name != 'workflow_dispatch' || !inputs.copy_check
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
@@ -65,3 +71,28 @@ jobs:
 
       - name: Sum up
         run: python3 Tools/bodymodel/report.py /tmp/bodymodel.log
+
+  # The same model rewritten in the iPhone's own format, checked number for number against the
+  # original. Needs a Mac (only a Mac can run a Core ML model), so it runs only when asked for.
+  copy:
+    if: github.event_name == 'workflow_dispatch' && inputs.copy_check
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch the model and a test clip
+        run: |
+          python -m pip -q install coremltools tflite ai-edge-litert opencv-python-headless pillow numpy
+          curl -sS -L --fail -o /tmp/pose.task \
+            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task"
+          unzip -q -o /tmp/pose.task -d /tmp/pose
+          git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
+      - name: Rewrite the model for the iPhone
+        run: |
+          python Tools/bodymodel/convert.py /tmp/pose/pose_landmarks_detector.tflite /tmp/PoseLandmarks.mlpackage 2>&1 | grep -v "passes/s" || true
+          du -sh /tmp/PoseLandmarks.mlpackage
+      - name: Check the copy against the original
+        run: python Tools/bodymodel/verify.py /tmp/pose/pose_landmarks_detector.tflite /tmp/PoseLandmarks.mlpackage /tmp/golfdb/test_video.mp4
