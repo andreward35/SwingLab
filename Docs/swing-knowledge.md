@@ -541,9 +541,18 @@ phone-shaped and mirrored copies):
 | Face-on, clip 14 (no number shown) | 43 | 26 | 33 and 18 |
 
 Every picture of every clip was read, in 7 to 19 seconds a clip (the phone's own model took
-18 to 30 there). The same sums in a first try on Linux, on the four sharp phone clips, gave
-what the model's own maker's code gives (chest 120, 103, 95, 78 against 117, 102, 94, 83)
-and the same again when the clips were mirrored and shown flipped (115, 108, 94, 79).
+18 to 30 there). The four sharp phone clips went through the same code on a cloud Mac:
+
+| Phone clip (one golfer) | Second model: chest, pelvis at the top | The phone's own model |
+|---|---|---|
+| 1 | 110, 43 | 44, 39 |
+| 2 | 97, 39 | 45, 40 |
+| 3 | 93, 41 | 46, 29 |
+| 4 | 84, 34 | 46, 34 |
+
+That is what the model's own maker's code gives on them (117, 102, 94, 83 for the chest),
+in 12 to 15 seconds a clip. Mirrored and shown flipped, in a first try of the same sums on
+Linux, they read the same again (115, 108, 94, 79).
 
 So the 3D screen now shows chest turn at the top beside hip turn, both as "about", down the
 line only, and says under the figure that one swing's number can be well out. Nothing is

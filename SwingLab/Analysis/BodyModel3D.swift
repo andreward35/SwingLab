@@ -22,9 +22,6 @@ enum BodyModel3D {
     /// Where the model is, when it is not in the app itself (the command-line tools).
     static var packageURL: URL?
 
-    private static let lock = NSLock()
-    private static var loaded: MLModel?
-
     /// Whether the model came with the app.
     static var isAvailable: Bool {
         packageURL != nil
@@ -32,24 +29,20 @@ enum BodyModel3D {
             || Bundle.main.url(forResource: "PoseLandmarks", withExtension: "mlpackage") != nil
     }
 
+    /// The model, loaded afresh: it is big in memory, so it is held only while one swing is
+    /// read and let go after (range mode needs the room for the camera).
     static func model() throws -> MLModel {
-        lock.lock()
-        defer { lock.unlock() }
-        if let loaded { return loaded }
         let settings = MLModelConfiguration()
         // Whole-number sums only: the copy that works in half-size numbers (the Neural
         // Engine's kind) put joints up to ten pixels from the original's.
         settings.computeUnits = .cpuAndGPU
-        let made: MLModel
         if let compiled = Bundle.main.url(forResource: "PoseLandmarks", withExtension: "mlmodelc") {
-            made = try MLModel(contentsOf: compiled, configuration: settings)
-        } else if let package = packageURL ?? Bundle.main.url(forResource: "PoseLandmarks", withExtension: "mlpackage") {
-            made = try MLModel(contentsOf: try MLModel.compileModel(at: package), configuration: settings)
-        } else {
-            throw Failure.noModel
+            return try MLModel(contentsOf: compiled, configuration: settings)
         }
-        loaded = made
-        return made
+        if let package = packageURL ?? Bundle.main.url(forResource: "PoseLandmarks", withExtension: "mlpackage") {
+            return try MLModel(contentsOf: try MLModel.compileModel(at: package), configuration: settings)
+        }
+        throw Failure.noModel
     }
 
     /// The square of the picture the model is to look at, drawn upright at 256 x 256, flipped

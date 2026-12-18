@@ -677,8 +677,9 @@ figure as before. A figure saved by the older model is made again the next time 
 Checked: the sums around the model by the Swift tests on Linux (the square it is shown, a
 left-hander flipped and flipped back, the figure's directions); the copy in the app against
 the original on a cloud Mac (the same joints to a hundredth of a pixel); the app built with
-the model inside; and the model run as the app runs it in the cloud rehearsal. Not checked:
-anything on a phone, including how long it takes there, and a real left-hander.
+the model inside; and the model run as the app runs it in the cloud rehearsal and on four
+real phone clips (chest 84 to 110 at the top, where the phone's own model reads 44 to 46).
+Not checked: anything on a phone, including how long it takes there, and a real left-hander.
 
 ## A picture that moves, and a club reading without a verdict
 

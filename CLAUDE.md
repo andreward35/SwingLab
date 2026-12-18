@@ -344,6 +344,9 @@ video is still to come.
    it inside, and the dress rehearsal runs it as the app does: every picture read, the two
    down-the-line clips chest 97 and 105 against pelvis 49 and 44 at the top, and each
    mirrored (left-handed) copy reading like its original, with the figure the left-hander.
+   The four private phone clips through the same code (private repo, `app_ref`): chest 110,
+   97, 93, 84 and pelvis 43, 39, 41, 34 at the top, where the phone's own model has the
+   chest at 44 to 46; 12 to 15 s a clip on a cloud Mac.
    Not proven: one swing's reading (wide spread on the small reference clips; four sharp
    phone clips of one golfer differ by more than one golfer should), so no number from it
    is judged until the owner has filmed one swing several times from one spot. Never run:
