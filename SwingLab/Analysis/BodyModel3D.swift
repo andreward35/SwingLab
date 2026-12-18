@@ -29,13 +29,17 @@ enum BodyModel3D {
             || Bundle.main.url(forResource: "PoseLandmarks", withExtension: "mlpackage") != nil
     }
 
+    /// Which chip the model is trusted on, settled the first time a swing is read after the
+    /// app starts (`extract`): nil until then.
+    private static var trustedChip: MLComputeUnits?
+
     /// The model, loaded afresh: it is big in memory, so it is held only while one swing is
     /// read and let go after (range mode needs the room for the camera).
-    static func model() throws -> MLModel {
+    static func model(on chip: MLComputeUnits = .cpuAndGPU) throws -> MLModel {
         let settings = MLModelConfiguration()
-        // Whole-number sums only: the copy that works in half-size numbers (the Neural
-        // Engine's kind) put joints up to ten pixels from the original's.
-        settings.computeUnits = .cpuAndGPU
+        // Never the Neural Engine: it works in half-size numbers, and a copy of the model
+        // that does put joints up to ten pixels from the original's.
+        settings.computeUnits = chip
         if let compiled = Bundle.main.url(forResource: "PoseLandmarks", withExtension: "mlmodelc") {
             return try MLModel(contentsOf: compiled, configuration: settings)
         }
@@ -105,9 +109,16 @@ enum BodyModel3D {
 
     /// The body in 3D at each of `times`. `pose` is the 2D tracking of the same clip, which
     /// says where the golfer is; `leftHanded` has the golfer shown to the model flipped.
+    ///
+    /// The graphics chip is quicker than the plain processor, and should give the same joints;
+    /// only the plain processor has been checked against the original (on a cloud Mac). So
+    /// the first picture read after the app starts is read on both, and if they differ by
+    /// more than a pixel of the model's square the plain processor is used from then on.
+    /// `note` is told which, in words fit for the Diagnostics text.
     static func extract(url: URL, times requested: [Double], pose: PoseTrack, leftHanded: Bool,
+                        note: (@Sendable (String) -> Void)? = nil,
                         progress: @escaping @Sendable (Double) -> Void) async throws -> Pose3DTrack {
-        let net = try Self.model()
+        var net = try Self.model(on: trustedChip ?? .cpuAndGPU)
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
         let times = requested.filter { $0 >= 0 && $0 <= duration - 0.02 }
@@ -137,7 +148,24 @@ enum BodyModel3D {
             // the model itself asks for, which is the one it was taught on.
             if let joints = pose.frame(nearest: at)?.joints,
                let first = BodyModelMaths.square(around: joints, width: Double(image.width), height: Double(image.height)),
-               let rough = look(net, image: image, square: first, flipped: leftHanded), rough.sure > 0.5 {
+               var rough = look(net, image: image, square: first, flipped: leftHanded), rough.sure > 0.5 {
+                if trustedChip == nil {
+                    trustedChip = .cpuAndGPU
+                    if let plain = try? Self.model(on: .cpuOnly),
+                       let same = look(plain, image: image, square: first, flipped: leftHanded) {
+                        let apart = BodyModelMaths.apart(rough.reading, same.reading, squareSize: first.size)
+                        if apart > 1 {
+                            trustedChip = .cpuOnly
+                            net = plain
+                            rough = same
+                            note?(String(format: "3D body model: the graphics chip put joints %.1f pixels from the processor's, so the processor is used", apart))
+                        } else {
+                            note?(String(format: "3D body model: graphics chip and processor agree (%.2f pixels apart)", apart))
+                        }
+                    } else {
+                        note?("3D body model: could not be read on the processor alone, so the graphics chip is not checked")
+                    }
+                }
                 var best = rough.reading
                 if let own = rough.reading.next, let again = look(net, image: image, square: own, flipped: leftHanded), again.sure > 0.5 {
                     best = again.reading

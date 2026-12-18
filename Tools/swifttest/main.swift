@@ -1812,6 +1812,19 @@ do {
     check(Maths.read(landmarks: [Float](marks.dropLast()), world: metres, in: plain, flipped: false) == nil
           && Maths.read(landmarks: marks, world: [Float](metres.dropLast()), in: plain, flipped: false) == nil, "an answer of the wrong length is not read")
 
+    // Two chips' readings of one square, compared in the square's own pixels.
+    var nudged: [Float] = marks
+    nudged[12 * 5] += 3
+    nudged[20 * 5 + 1] -= 4
+    nudged[36 * 5] += 50
+    let other: Maths.Reading? = Maths.read(landmarks: nudged, world: metres, in: plain, flipped: false)
+    if let one = asIs, let two = other {
+        check(Maths.apart(one, one, squareSize: plain.size) == 0, "a reading is no distance from itself")
+        check(abs(Maths.apart(one, two, squareSize: plain.size) - 4) < 1e-6, "two readings are as far apart as their worst body point, in the square's pixels, whatever the square's size in the picture")
+        let short: Maths.Reading = Maths.Reading(pictured: [], world: [], next: nil)
+        check(Maths.apart(one, short, squareSize: plain.size) > 1e9, "a reading with points missing is as far apart as can be")
+    } else { check(false, "the two readings should exist") }
+
     // A left-hander is shown flipped: the answer comes back flipped, with left and right changed over.
     let back: Maths.Reading? = Maths.read(landmarks: marks, world: metres, in: plain, flipped: true)
     let eleven: (x: Double, y: Double) = back?.pictured[11] ?? (0, 0)

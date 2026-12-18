@@ -212,6 +212,9 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
     }
 }
 
+/// What the second body model said about the chips it ran on.
+final class ChipNote: @unchecked Sendable { var said: String? }
+
 // 4b. The second 3D body model (MediaPipe's, in the app as PoseLandmarks), run exactly as the
 // app's 3D view runs it: shown the golfer in a square the 2D tracking gives, a left-hander
 // flipped side to side on the way in and back on the way out.
@@ -230,7 +233,10 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
         let began = Date()
         let times = Pose3DExtractor.sampleTimes(address: a, top: t, impact: i)
         do {
-            let second = try await BodyModel3D.extract(url: videoURL, times: times, pose: pose, leftHanded: lefty, progress: { _ in })
+            let chips = ChipNote()
+            let second = try await BodyModel3D.extract(url: videoURL, times: times, pose: pose, leftHanded: lefty,
+                                                       note: { chips.said = $0 }, progress: { _ in })
+            if let said = chips.said { say(said) }
             let took = Date().timeIntervalSince(began)
             say(String(format: "SECOND 3D MODEL: %d of %d frames, %.1f s to run%@", second.frames.count, times.count, took,
                        lefty ? ", shown flipped (left-handed)" : ""))

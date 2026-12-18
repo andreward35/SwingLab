@@ -97,7 +97,8 @@ struct Body3DSheet: View {
         let job = Task.detached(priority: .userInitiated) { () async throws -> Pose3DTrack in
             if let pose2D {
                 do {
-                    let made = try await BodyModel3D.extract(url: url, times: times, pose: pose2D, leftHanded: lefty) { p in
+                    let made = try await BodyModel3D.extract(url: url, times: times, pose: pose2D, leftHanded: lefty,
+                                                             note: { Diagnostics.note($0) }) { p in
                         Task { @MainActor in self.progress = p }
                     }
                     if Self.fits(made, address: a, impact: i) { return made }

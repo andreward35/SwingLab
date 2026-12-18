@@ -103,6 +103,18 @@ enum BodyModelMaths {
         return Reading(pictured: pictured, world: metres, next: self.square(middle: pictured[33], rim: pictured[34]))
     }
 
+    /// How far apart two readings of the same square put the body's 33 points, at worst, in
+    /// pixels of the model's 256-pixel square. Used to compare one chip's sums with another's.
+    static func apart(_ a: Reading, _ b: Reading, squareSize: Double) -> Double {
+        guard a.pictured.count >= 33, b.pictured.count >= 33, squareSize > 0 else { return .infinity }
+        var worst = 0.0
+        for k in 0..<33 {
+            let dx = a.pictured[k].x - b.pictured[k].x, dy = a.pictured[k].y - b.pictured[k].y
+            worst = max(worst, (dx * dx + dy * dy).squareRoot())
+        }
+        return worst * side / squareSize
+    }
+
     /// The model's points that come in a left and a right.
     static let mirrorPairs: [(Int, Int)] = [(1, 4), (2, 5), (3, 6), (7, 8), (9, 10), (11, 12), (13, 14), (15, 16),
                                             (17, 18), (19, 20), (21, 22), (23, 24), (25, 26), (27, 28), (29, 30), (31, 32)]

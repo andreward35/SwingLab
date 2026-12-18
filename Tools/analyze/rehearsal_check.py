@@ -252,9 +252,14 @@ for name in sorted(measured):
     # only so many to give (these are 30 a second). The phone's own 3D model is asked at the
     # same moments, so it says how many pictures there were.
     try:
-        own = re.search(r"^3D MODEL: (\d+) of", open(os.path.join(results, name, "summary.txt")).read(), re.M)
+        text = open(os.path.join(results, name, "summary.txt")).read()
     except OSError:
-        own = None
+        text = ""
+    own = re.search(r"^3D MODEL: (\d+) of", text, re.M)
+    # The app reads its first picture on the graphics chip and on the plain processor, and
+    # keeps to the processor if they differ. Either answer is the app working; say which.
+    chips = re.search(r"^3D body model: (.*)$", text, re.M)
+    check(chips is not None, "%s: the two chips were compared (%s)" % (name, chips.group(1) if chips else "no word of it"))
     there = int(own.group(1)) if own else b.get("asked", 1)
     whole = b.get("frames", 0) >= 0.9 * there and abs(b.get("startsLate", 9)) <= 0.1 and b.get("reachesImpact") is True
     top, start = b.get("top", {}), b.get("address", {})

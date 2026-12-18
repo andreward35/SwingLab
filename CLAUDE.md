@@ -148,7 +148,8 @@ to a member who upgrades, but a restored second phone is invited too).
 The second 3D body model (item 1c) runs in the same dress rehearsal, from the app's own
 files: read "the second 3D body model" lines of `rehearsal_check.py`'s output. On a phone it
 has never run; look for "3D body view: built by the second body model, N pictures in S s"
-in the first Diagnostics text, or "the second body model failed" / "not the whole swing".
+in the first Diagnostics text, or "the second body model failed" / "not the whole swing",
+and for "3D body model: graphics chip and processor agree" (or "the processor is used").
 
 Three pieces of phone-only code have run outside a simulator, on a cloud Mac in the dress
 rehearsal (`Tools/analyze/main.swift`, two of them under `REHEARSE_EXPORT`, checked by
@@ -353,8 +354,11 @@ video is still to come.
    Not proven: one swing's reading (wide spread on the small reference clips; four sharp
    phone clips of one golfer differ by more than one golfer should), so no number from it
    is judged until the owner has filmed one swing several times from one spot. Never run:
-   on a phone (how long it takes there, and whether the phone's graphics chip gives the
-   same numbers as a Mac's), and a real left-hander.
+   on a phone (how long it takes there), and a real left-hander. Only the plain processor's
+   sums were checked against the original, and the phone's graphics chip is quicker, so the
+   first picture read after the app starts is read on both and the processor is kept if
+   they differ by more than a pixel (`BodyModel3D.extract`; the Diagnostics text says
+   "3D body model: graphics chip and processor agree" or that the processor is used).
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,

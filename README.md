@@ -686,6 +686,11 @@ the model inside; and the model run as the app runs it in the cloud rehearsal an
 real phone clips (chest 84 to 110 at the top, where the phone's own model reads 44 to 46).
 Not checked: anything on a phone, including how long it takes there, and a real left-hander.
 
+One guard for the phone: only the plain processor's sums have been checked against the
+original, and a phone's graphics chip is quicker. So the first picture read after the app
+starts is read on both, and if the joints land more than a pixel apart the app keeps to the
+processor and says so in the Diagnostics text.
+
 ## A picture that moves, and a club reading without a verdict
 
 Two wrong remarks came out of the first real phone clips, and both are gone.
