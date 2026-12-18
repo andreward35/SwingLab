@@ -103,24 +103,36 @@ enum Kinematics {
     struct TopTurn: Equatable {
         var pelvis: Double?
         var chest: Double?
-        /// The chest read as turning hardly further than the hips: the body models' known
-        /// mistake (both turning as one block), so neither turn is worth showing.
-        var oneBlock: Bool
+        /// Why neither turn is worth showing, when the reading cannot be right.
+        var doubt: Doubt?
+
+        enum Doubt: Equatable {
+            /// The chest read as turning hardly further than the hips: the body models' known
+            /// mistake (both turning as one block).
+            case oneBlock
+            /// A turn further than a body goes: the model lost the golfer part-way.
+            case beyondABody
+        }
     }
 
     /// Below this many degrees between chest and pelvis at the top, the reading is taken for
-    /// the one-block mistake. Motion capture has tour players 35 to 55 apart; on the reference
-    /// swings every reading under 25 came with a chest turn of 50 or less, half of what a
-    /// professional has (`Tools/bodymodel`, the "app" jobs).
+    /// the one-block mistake. Motion capture has tour players 35 to 55 apart; on the 585
+    /// down-the-line reference swings, 32 of the 34 readings under 25 came with a chest turn
+    /// of 62 or less, far short of any professional (`Tools/bodymodel`, the "app" jobs).
     static let oneBlockBelow = 25.0
+    /// Past these no golfer turns (motion capture has tour players' chests at 90 to 105 and
+    /// pelvises at 45 to 55): 23 more of those readings, some of several hundred degrees.
+    static let chestBeyond = 140.0
+    static let pelvisBeyond = 80.0
 
     /// The turn at the top for the second body model: the most each line turns between
     /// address and half-way down, after each reading is replaced by the middle one of the five
     /// around it. One picture at the 2D tracking's "top" moment is at the mercy of that one
-    /// reading and of the moment being a little out; on the reference swings this way read
-    /// the same player's swings more alike (chest: 21 degrees apart against 27; pelvis: 8
-    /// against 10) with the middle professional unchanged, and on sharp phone clips it gave
-    /// what the single picture gave, to within 3 degrees.
+    /// reading and of the moment being a little out. Chosen on 150 reference swings and
+    /// tried on 435 others: a swing lands nearer its own player's other swings (typically 7
+    /// degrees from their middle against 9, nine in ten within 29 against 36), far fewer
+    /// read under 60 (37 against 62), and the middle professional reads 5 higher (107). On
+    /// sharp phone clips it gave what the single picture gave, to within 3 degrees.
     static func topTurn(_ track: Pose3DTrack, topTime: Double, impactTime: Double?, sign: Double) -> TopTurn {
         let until = topTime + 0.5 * max(0, (impactTime ?? topTime) - topTime)
         func most(_ a: String, _ b: String) -> Double? {
@@ -139,9 +151,15 @@ enum Kinematics {
             return best
         }
         let pelvis = most("leftHip", "rightHip"), chest = most("leftShoulder", "rightShoulder")
-        var oneBlock = false
-        if let pelvis, let chest { oneBlock = chest - pelvis < oneBlockBelow }
-        return TopTurn(pelvis: pelvis, chest: chest, oneBlock: oneBlock)
+        var doubt: TopTurn.Doubt?
+        if let pelvis, let chest {
+            if chest > chestBeyond || pelvis > pelvisBeyond {
+                doubt = .beyondABody
+            } else if chest - pelvis < oneBlockBelow {
+                doubt = .oneBlock
+            }
+        }
+        return TopTurn(pelvis: pelvis, chest: chest, doubt: doubt)
     }
 
     /// The angles at any moment, for numbers that change as a clip is dragged through: slid

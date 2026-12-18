@@ -133,8 +133,10 @@ struct Body3DSheet: View {
                 Diagnostics.note("3D body view: built by \(result.model == Pose3DTrack.secondModel ? "the second body model" : "the phone's own model"), \(result.frames.count) pictures in \(Int(Date().timeIntervalSince(began))) s")
                 if result.model == Pose3DTrack.secondModel {
                     let sign = Kinematics.turnSign(result, topIndex: result.index(nearest: t))
-                    if Kinematics.topTurn(result, topTime: t, impactTime: i, sign: sign).oneBlock {
-                        Diagnostics.note("3D body view: chest and hips read as one block, no turn shown")
+                    switch Kinematics.topTurn(result, topTime: t, impactTime: i, sign: sign).doubt {
+                    case .oneBlock: Diagnostics.note("3D body view: chest and hips read as one block, no turn shown")
+                    case .beyondABody: Diagnostics.note("3D body view: turn read further than a body goes, no turn shown")
+                    case nil: break
                     }
                 }
                 show(result)
@@ -213,12 +215,13 @@ struct Body3DSheet: View {
         let second = track.model == Pose3DTrack.secondModel
         // The second model's turn at the top is taken from the whole backswing, and not
         // shown at all when chest and hips read as one block (`Kinematics.topTurn`).
-        let turn: (hips: Double?, chest: Double?, oneBlock: Bool) = {
+        let turn: (hips: Double?, chest: Double?, doubt: Kinematics.TopTurn.Doubt?) = {
             if second, let topTime = m?.topTime {
                 let steady = Kinematics.topTurn(track, topTime: topTime, impactTime: m?.impactTime, sign: sign)
-                return steady.oneBlock ? (nil, nil, true) : (steady.pelvis, steady.chest, false)
+                if let doubt = steady.doubt { return (nil, nil, doubt) }
+                return (steady.pelvis, steady.chest, nil)
             }
-            return (top?.pelvisTurn.map { abs($0) }, top?.chestTurn.map { abs($0) }, false)
+            return (top?.pelvisTurn.map { abs($0) }, top?.chestTurn.map { abs($0) }, nil)
         }()
         let pose = track.frame(at: now) ?? track.frames[0]
         // Seen from behind the ball a right-hander faces one side of the picture and a
@@ -276,8 +279,10 @@ struct Body3DSheet: View {
                         tile("Chest turn at the top", turn.chest, rough: true, narrow: numbers.count > 2)
                     }
                 }
-                if turn.oneBlock {
-                    Text("On this swing the model read the chest and hips turning almost as one, which is its known mistake, so no turn is given. The figure may be out as well.")
+                if let doubt = turn.doubt {
+                    Text(doubt == .oneBlock
+                         ? "On this swing the model read the chest and hips turning almost as one, which is its known mistake, so no turn is given. The figure may be out as well."
+                         : "On this swing the model read a turn further than a body goes, so no turn is given. The figure may be out as well.")
                         .font(.caption).foregroundStyle(Theme.secondaryText)
                 }
                 if numbers.contains(.forwardBend) {

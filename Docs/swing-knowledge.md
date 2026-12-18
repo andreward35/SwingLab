@@ -555,32 +555,61 @@ That is what the model's own maker's code gives on them (117, 102, 94, 83 for th
 in 12 to 15 seconds a clip. Mirrored and shown flipped, in a first try of the same sums on
 Linux, they read the same again (115, 108, 94, 79).
 
-**The app's way over 150 professional swings** (the Linux "Body model check", jobs marked
-"app": `Tools/bodymodel/applike`). The table at the top of this section came through the
-model's maker's own code, which finds the golfer itself. The app's way is different (its
-own 2D tracking says where to look, and which hand the golfer plays), so the same 150
-down-the-line clips were read that way too, with the app's own Swift files doing the sums:
+**The app's way over every down-the-line reference swing** (the Linux "Body model check",
+jobs marked "app": `Tools/bodymodel/applike`). The table at the top of this section came
+through the model's maker's own code, which finds the golfer itself. The app's way is
+different (its own 2D tracking says where to look, and which hand the golfer plays), so the
+585 down-the-line clips were read that way too, with the app's own Swift files doing the
+sums. One picture at the top moment, as the first version of the screen took it:
 
 | | Chest at the top | Pelvis at the top | Forward bend at address |
 |---|---|---|---|
 | Motion capture of tour players | 90 to 105 | 45 to 55 | 30 to 40 |
-| The model through its maker's code | 103 | 44 | |
-| The app's way, middle professional (10th to 90th) | 105 (61 to 131) | 44 (27 to 58) | 32 (25 to 39) |
-| The app's way, the 7 left-handers among them (shown flipped) | 98 (81 to 118) | 44 (29 to 54) | 31 |
-| The app's way, every clip mirrored | 105 | 44 | 32 |
+| The model through its maker's code (150 clips) | 103 | 44 | |
+| The app's way, middle professional (10th to 90th) | 103 (52 to 129) | 44 (25 to 59) | 32 (25 to 39) |
+| The app's way, the 20 it read as left-handed (shown flipped) | 100 (82 to 118) | 43 (33 to 56) | 31 |
+| The app's way, every clip mirrored | 103 | 44 | 32 |
 
-All 7,999 pictures asked for were read, each with both looks. The seven clips the app read
-as left-handed are the ones shown flipped, and they read like everyone else (through the
-maker's code, as filmed, they read 56). Mirrored, every swing reads the same to a tenth of a
-degree, because the flip puts the very same picture in front of the model: a left-hander
-gets exactly what a right-hander gets. The spread from swing to swing is as wide as before
-(102 of 150 between 70 and 120), so the caution about one swing's number stands. Impact is
-as wrong as before (pelvis -2 where motion capture has -40). The same tool on the four phone
-clips on Linux gave what the cloud Mac gave with the app itself (chest 111, 101, 93, 86
-against 110, 97, 93, 84), so the Linux check is a fair stand-in for the app.
+All 32,241 pictures asked for were read. The swings the app read as left-handed are the
+ones shown flipped, and they read like everyone else (through the maker's code, as filmed,
+left-handers read 56). Mirrored, every swing reads the same to a tenth of a degree, because
+the flip puts the very same picture in front of the model: a left-hander gets exactly what
+a right-hander gets. Impact is as wrong as before (pelvis -2 where motion capture has -40).
+The same tool on the four phone clips on Linux gave what the cloud Mac gave with the app
+itself (chest 111, 101, 93, 86 against 110, 97, 93, 84), so the Linux check is a fair
+stand-in for the app.
+
+**What the screen makes of a reading** (`Kinematics.topTurn`). One swing in ten read under
+52 at the chest, which no professional turns, so three things were changed and measured on
+the same readings:
+
+- *The turn is taken from the whole backswing*: the most each line turns between address
+  and half-way down, after each reading is replaced by the middle one of the five around
+  it. Chosen on 150 swings and tried on the other 435: a swing lands nearer its own
+  player's other swings (typically 7 degrees from their middle against 9; nine in ten
+  within 29 against 36) and far fewer read under 60 (37 against 62). The price: the middle
+  professional reads 5 higher (107 against 102) and more read over 130 (52 against 39). On
+  the four sharp phone clips it gave what the single picture gave, to within 3 degrees.
+- *No turn is shown for a one-block reading*: chest less than 25 further round than the
+  hips, the models' known mistake. Chosen on 150 swings (9 caught, none with a chest over
+  50); on all 585 it caught 34, of which 32 had a chest turn of 62 or less and 2 were
+  believable readings thrown away (79 and 103).
+- *No turn is shown for one further than a body goes*: chest over 140 or pelvis over 80.
+  That caught 23 more, among them readings of 198 to 390 where the model lost the golfer.
+
+| On the 585 swings | Chest at the top | Pelvis at the top |
+|---|---|---|
+| One picture, every swing | 103 (52 to 129) | 44 (25 to 59) |
+| Whole backswing, the 528 swings still shown | 107 (78 to 129) | 45 (31 to 59) |
+
+Nine swings in ten are shown. Among them a swing is typically 6.5 degrees from the middle
+of its own player's swings and nine in ten are within 24, on these small pictures and with
+different clubs and camera spots mixed in; 17 poor readings (chest under 60) are still
+shown. So "about" is honest and one swing's number is still not to be judged.
 
 So the 3D screen now shows chest turn at the top beside hip turn, both as "about", down the
-line only, and says under the figure that one swing's number can be well out. Nothing is
+line only, says under the figure that one swing's number can be well out, and shows a dash
+and the reason where the reading cannot be right. Nothing is
 judged or advised from it: the three cautions above stand until one swing has been filmed
 several times from one spot. Never run on a phone.
 

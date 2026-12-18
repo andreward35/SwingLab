@@ -173,7 +173,7 @@ func measure() throws {
     let squaresFolder = args[2], looksFolder = args[3]
     let names = ["id", "view", "found", "addressBend", "topPelvis", "topChest", "topDifference", "topBend", "topSide",
                  "impactPelvis", "impactChest", "impactDifference", "impactBend", "impactSide", "jitter", "flipped",
-                 "topPelvisSteady", "topChestSteady", "oneBlock"]
+                 "topPelvisSteady", "topChestSteady", "oneBlock", "beyond"]
     print("ROWBM\t" + names.joined(separator: "\t"))
     let files = try FileManager.default.contentsOfDirectory(atPath: squaresFolder).filter { $0.hasSuffix(".json") }
     var secondSquares = 0, worstMiddle = 0.0, worstAngle = 0.0, oneLook = 0, pictures = 0
@@ -235,7 +235,8 @@ func measure() throws {
             let steady = Kinematics.topTurn(track, topTime: clip.top, impactTime: clip.impact, sign: sign)
             put("topPelvisSteady", steady.pelvis)
             put("topChestSteady", steady.chest)
-            row["oneBlock"] = steady.oneBlock ? "1" : "0"
+            row["oneBlock"] = steady.doubt == .oneBlock ? "1" : "0"
+            row["beyond"] = steady.doubt == .beyondABody ? "1" : "0"
             if let last = track.frames.last, last.t >= clip.impact - 0.02, let impactIndex = track.index(nearest: clip.impact) {
                 let impact = Kinematics.angles(track, at: impactIndex, sign: sign)
                 put("impactPelvis", impact.pelvisTurn)

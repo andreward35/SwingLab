@@ -1991,7 +1991,7 @@ do {
     let read: Kinematics.TopTurn = top(plain)
     print("  a swing turned 100 and 45 at the top reads \(fmt(read.chest ?? -1, 1)) and \(fmt(read.pelvis ?? -1, 1))")
     check(abs((read.chest ?? 0) - 100) < 2 && abs((read.pelvis ?? 0) - 45) < 1, "a clean swing reads what it turned")
-    check(!read.oneBlock, "and is not taken for the one-block mistake")
+    check(read.doubt == nil, "and is not doubted")
 
     // One picture misread at the very top: the single picture is wrong, the whole backswing is not.
     let topAt: Double = plain.frames[plain.index(nearest: 0.9) ?? 0].t
@@ -2017,10 +2017,16 @@ do {
 
     // Chest and hips as one block: the models' known mistake, so no turn is to be shown.
     let block: Kinematics.TopTurn = top(turning(pelvis: swung(40), chest: swung(48)))
-    check(block.oneBlock, "a chest only 8 degrees further round than the hips is the one-block mistake")
+    check(block.doubt == .oneBlock, "a chest only 8 degrees further round than the hips is the one-block mistake")
     let narrow: Kinematics.TopTurn = top(turning(pelvis: swung(45), chest: swung(75)))
-    check(!narrow.oneBlock, "a chest 30 further round than the hips is a reading")
+    check(narrow.doubt == nil, "a chest 30 further round than the hips is a reading")
     check(Kinematics.oneBlockBelow == 25, "the line between them is 25 degrees")
+
+    // A turn further than a body goes: the model lost the golfer, so no turn either.
+    check(top(turning(pelvis: swung(50), chest: swung(160))).doubt == .beyondABody, "a chest turned 160 is further than a body goes")
+    check(top(turning(pelvis: swung(95), chest: swung(125))).doubt == .beyondABody, "so are hips turned 95")
+    check(top(turning(pelvis: swung(300), chest: swung(310))).doubt == .beyondABody, "a reading that ran away is that, not one block")
+    check(top(turning(pelvis: swung(60), chest: swung(125))).doubt == nil, "a big turn a flexible golfer can make is a reading")
 
     // The made-up figure of the demo swings (screenshot 18) must show its turn.
     let demo: Pose3DTrack = Synthetic3D.track(address: 1.0, top: 1.9, impact: 2.2)
@@ -2028,10 +2034,10 @@ do {
     let demoTurn: Kinematics.TopTurn = Kinematics.topTurn(demo, topTime: 1.9, impactTime: 2.2, sign: demoSign)
     let demoSingle: BodyAngles = Kinematics.angles(demo, at: demo.index(nearest: 1.9) ?? 0, sign: demoSign)
     print("  the demo figure: chest \(fmt(demoTurn.chest ?? -1, 0)), hips \(fmt(demoTurn.pelvis ?? -1, 0)) (one picture: \(fmt(demoSingle.chestTurn ?? -1, 0)) and \(fmt(demoSingle.pelvisTurn ?? -1, 0)))")
-    check(!demoTurn.oneBlock && abs((demoTurn.chest ?? 0) - (demoSingle.chestTurn ?? 99)) < 3, "the demo figure's turn is shown, and is what its top picture has")
+    check(demoTurn.doubt == nil && abs((demoTurn.chest ?? 0) - (demoSingle.chestTurn ?? 99)) < 3, "the demo figure's turn is shown, and is what its top picture has")
 
     let few: Kinematics.TopTurn = top(turning(pelvis: swung(45), chest: swung(100), sparse: true))
-    check(few.chest == nil && few.pelvis == nil && !few.oneBlock, "two pictures are not a backswing: no turn, and no verdict on it")
+    check(few.chest == nil && few.pelvis == nil && few.doubt == nil, "two pictures are not a backswing: no turn, and no verdict on it")
 }
 
 print("\n== A picture that moves part-way, and club steepening shown without a verdict ==")

@@ -75,16 +75,19 @@ if any(r.get("flipped") for r in rows):
                 print("  %-17s %s" % (key, spread([number(r, key) for r in some])))
             if len(some) <= 12:
                 print("  clips: " + ", ".join("%s (chest %s, pelvis %s)" % (r["id"], r["topChest"], r["topPelvis"]) for r in some))
-# The 3D screen's rule for a reading it will not show: chest hardly further round than the
-# hips (Kinematics.topTurn). It should catch readings that are plainly wrong and few others.
+# The 3D screen's rules for a reading it will not show (Kinematics.topTurn): chest hardly
+# further round than the hips, or a turn further than a body goes. They should catch
+# readings that are plainly wrong and few others.
 if any(r.get("oneBlock") for r in rows):
     read = [r for r in rows if number(r, "topChestSteady") is not None]
-    block = [r for r in read if r.get("oneBlock") == "1"]
-    rest = [r for r in read if r.get("oneBlock") == "0"]
-    print("\nread as one block (no turn shown): %d of %d swings" % (len(block), len(read)))
-    print("  their chest turn: " + ", ".join(sorted((r["topChestSteady"] for r in block), key=float)))
-    print("  of them, chest 70 or more (a believable reading thrown away): %d" % sum(1 for r in block if number(r, "topChestSteady") >= 70))
-    print("the rest, whose turn is shown: %d swings" % len(rest))
+    rest = [r for r in read if r.get("oneBlock") == "0" and r.get("beyond", "0") == "0"]
+    for mark, what in (("oneBlock", "read as one block"), ("beyond", "read further than a body goes")):
+        caught = [r for r in read if r.get(mark) == "1"]
+        print("\n%s (no turn shown): %d of %d swings" % (what, len(caught), len(read)))
+        print("  their chest turn: " + ", ".join(sorted((r["topChestSteady"] for r in caught), key=float)))
+        if mark == "oneBlock":
+            print("  of them, chest 70 or more (a believable reading thrown away): %d" % sum(1 for r in caught if number(r, "topChestSteady") >= 70))
+    print("\nthe rest, whose turn is shown: %d of %d swings" % (len(rest), len(read)))
     for key in ("topPelvisSteady", "topChestSteady"):
         print("  %-17s %s" % (key, spread([number(r, key) for r in rest])))
     print("  of them, chest under 60 (a poor reading shown): %d" % sum(1 for r in rest if number(r, "topChestSteady") < 60))

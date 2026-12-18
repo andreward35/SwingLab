@@ -354,11 +354,17 @@ video is still to come.
    The four private phone clips through the same code (private repo, `app_ref`): chest 110,
    97, 93, 84 and pelvis 43, 39, 41, 34 at the top, where the phone's own model has the
    chest at 44 to 46; 12 to 15 s a clip on a cloud Mac.
-   The app's way over 150 down-the-line reference swings on Linux (the "app" jobs of the
-   body model check): every picture read, middle chest 105 and pelvis 44 at the top, the
-   seven left-handers (shown flipped) 98 and 44, every clip mirrored the same to a tenth of
-   a degree; the same Linux tool on the four phone clips agrees with the cloud Mac's
-   reading of them to within 4 degrees.
+   The app's way over all 585 down-the-line reference swings on Linux (the "app" jobs of
+   the body model check; `Tools/bodymodel/run.env` says how many it reads): every picture
+   read, middle chest 103 and pelvis 44 at the top, the 20 read as left-handed (shown
+   flipped) 100 and 43, every clip mirrored the same to a tenth of a degree; the same Linux
+   tool on the four phone clips agrees with the cloud Mac's reading of them to within 4
+   degrees. From that run: the screen's turn at the top is the most turn in the whole
+   backswing (`Kinematics.topTurn`, chosen on 150 swings and tried on the other 435), and
+   it shows a dash and the reason for a one-block reading (chest under 25 more than
+   pelvis) or one further than a body goes (chest over 140, pelvis over 80): nine swings
+   in ten are shown, chest 107 (78 to 129). Numbers and what each change cost are in
+   `Docs/swing-knowledge.md`, "What the screen makes of a reading".
    Not proven: one swing's reading (wide spread on the small reference clips; four sharp
    phone clips of one golfer differ by more than one golfer should), so no number from it
    is judged until the owner has filmed one swing several times from one spot. Never run:
