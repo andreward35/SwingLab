@@ -173,7 +173,11 @@ func measure() throws {
     let squaresFolder = args[2], looksFolder = args[3]
     let names = ["id", "view", "found", "addressBend", "topPelvis", "topChest", "topDifference", "topBend", "topSide",
                  "impactPelvis", "impactChest", "impactDifference", "impactBend", "impactSide", "jitter", "flipped",
-                 "topPelvisSteady", "topChestSteady", "oneBlock", "beyond"]
+                 "topPelvisSteady", "topChestSteady", "oneBlock", "beyond",
+                 // Cheaper ways of running the model, to see what each would cost the reading:
+                 // one look at each picture instead of two, and every other picture.
+                 "oneLookPelvis", "oneLookChest", "oneLookDoubt", "thinPelvis", "thinChest", "thinDoubt",
+                 "bothPelvis", "bothChest", "bothDoubt", "squareRatio", "squareShift"]
     print("ROWBM\t" + names.joined(separator: "\t"))
     let files = try FileManager.default.contentsOfDirectory(atPath: squaresFolder).filter { $0.hasSuffix(".json") }
     var secondSquares = 0, worstMiddle = 0.0, worstAngle = 0.0, oneLook = 0, pictures = 0
@@ -182,6 +186,8 @@ func measure() throws {
               let clip = try? JSONDecoder().decode(ClipSquares.self, from: data) else { continue }
         var row: [String: String] = ["id": String(clip.id), "view": clip.view, "flipped": clip.flipped ? "1" : "0"]
         var frames: [Pose3DFrame] = []
+        var firstFrames: [Pose3DFrame] = []         // from the first look alone
+        var ratios: [Double] = [], shifts: [Double] = []
         if let data = FileManager.default.contents(atPath: looksFolder + "/" + name),
            let said = try? JSONDecoder().decode(ClipLooks.self, from: data) {
             var pairs: [Int: LookPair] = [:]
@@ -194,7 +200,13 @@ func measure() throws {
                 else { continue }
                 var best = rough
                 pictures += 1
+                let alone = BodyModelMaths.joints(rough.world)
+                if alone.count >= 10 { firstFrames.append(Pose3DFrame(t: look.t, joints: alone)) }
                 if let own = rough.next, let second = pair.second, second.square.count == 4 {
+                    // How far the model's own square is from the one the 2D tracking gave.
+                    ratios.append(own.size / square.size)
+                    let dx: Double = own.cx - square.cx, dy: Double = own.cy - square.cy
+                    shifts.append((dx * dx + dy * dy).squareRoot() / square.size)
                     // applike.py worked the second square out with its own copy of these
                     // sums: the two must agree, or it looked somewhere the app would not.
                     secondSquares += 1
@@ -237,6 +249,25 @@ func measure() throws {
             put("topChestSteady", steady.chest)
             row["oneBlock"] = steady.doubt == .oneBlock ? "1" : "0"
             row["beyond"] = steady.doubt == .beyondABody ? "1" : "0"
+            func cheaper(_ key: String, _ pictures: [Pose3DFrame]) {
+                let made = Pose3DTrack(frames: BodyModelMaths.steadied(pictures), model: Pose3DTrack.secondModel)
+                guard let index = made.index(nearest: clip.top) else { return }
+                let turn = Kinematics.topTurn(made, topTime: clip.top, impactTime: clip.impact,
+                                              sign: Kinematics.turnSign(made, topIndex: index))
+                put(key + "Pelvis", turn.pelvis)
+                put(key + "Chest", turn.chest)
+                row[key + "Doubt"] = turn.doubt == .oneBlock ? "block" : turn.doubt == .beyondABody ? "beyond" : "none"
+            }
+            func everyOther(_ pictures: [Pose3DFrame]) -> [Pose3DFrame] {
+                pictures.enumerated().filter { $0.offset % 2 == 0 }.map { $0.element }
+            }
+            cheaper("oneLook", firstFrames)
+            cheaper("thin", everyOther(frames))
+            cheaper("both", everyOther(firstFrames))
+            if !ratios.isEmpty {
+                row["squareRatio"] = String(format: "%.3f", ratios.sorted()[ratios.count / 2])
+                row["squareShift"] = String(format: "%.3f", shifts.sorted()[shifts.count / 2])
+            }
             if let last = track.frames.last, last.t >= clip.impact - 0.02, let impactIndex = track.index(nearest: clip.impact) {
                 let impact = Kinematics.angles(track, at: impactIndex, sign: sign)
                 put("impactPelvis", impact.pelvisTurn)
