@@ -607,6 +607,28 @@ of its own player's swings and nine in ten are within 24, on these small picture
 different clubs and camera spots mixed in; 17 poor readings (chest under 60) are still
 shown. So "about" is honest and one swing's number is still not to be judged.
 
+**Cheaper ways of running it, tried and not taken.** Building the figure costs two looks at
+every picture (10 to 26 s a clip on a cloud Mac), so three shortcuts and one refinement
+were measured on the same 585 swings, by how far a swing lands from the middle of its own
+player's swings among those still shown:
+
+| Way of running it | Chest at the top | Read under 60 | From own player's middle |
+|---|---|---|---|
+| Two looks, every picture, the second look kept (the app) | 107 | 17 | typically 6.5 |
+| One look only | 108 | 18 | 8.1 |
+| Every other picture | 102 | 26 | 8.2 |
+| One look, every other picture | 103 | 24 | 7.7 |
+| Two looks, their answers averaged | 107 | 15 | 6.9 |
+
+Neither shortcut is free: each moves one swing's chest turn by about 5 degrees and leaves
+it further from the same player's other swings, and half the pictures also reads the turn
+5 lower and lets more poor readings through. Averaging the two looks is no steadier than
+keeping the second (it changes a reading by 2 degrees typically), so the app stays as it
+is. Worth knowing: the square the model asks for is only 4% smaller and 1.4% to one side
+of the one the 2D tracking gives, and that alone moves a reading by 5 degrees. On these
+small pictures the model is that touchy about where the golfer sits in the square; whether
+sharp phone video is calmer is for the owner's own clips to show.
+
 So the 3D screen now shows chest turn at the top beside hip turn, both as "about", down the
 line only, says under the figure that one swing's number can be well out, and shows a dash
 and the reason where the reading cannot be right. Nothing is

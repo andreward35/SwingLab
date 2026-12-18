@@ -345,7 +345,9 @@ video is still to come.
    (`SwingLab/Analysis/BodyModel3D.swift`): the golfer in a square the 2D tracking gives,
    then again in the square the model itself asks for (one look alone read the four phone
    clips up to 10 degrees differently at the pelvis, neither nearer the maker's own code, so
-   two were kept); the phone's own model is the fallback. Its figure has feet and hands
+   two were kept; on all 585 reference swings one look, every other picture, and the two
+   looks averaged were each measured and none taken: table in `Docs/swing-knowledge.md`,
+   "Cheaper ways of running it"); the phone's own model is the fallback. Its figure has feet and hands
    (`Pose3DTrack.endings`), drawn when they are there.
    The screen shows chest turn at the top as well, as "about", never judged
    (`Kinematics.shown(faceOn:model:)`); impact and face-on fail as before and show nothing.
