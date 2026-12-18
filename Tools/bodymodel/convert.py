@@ -11,10 +11,15 @@ Out: "landmarks"  195 numbers: 39 points x (x, y, z in picture pixels, visibilit
      "world"      117 numbers: 39 points x (x, y, z in metres, hips at the centre)
      "presence"   1 number: how sure the model is that a person is there
 
-"float16" works in half-size numbers (what the iPhone's Neural Engine uses), "float32" in
-whole ones (processor or graphics chip only, and a file twice the size).
+How the copy works its sums:
+  "float32"  in whole numbers, and keeps the model's numbers as whole numbers too (53 MB);
+  "compact"  in whole numbers, but keeps the model's numbers in the half-size form they came
+             in and widens them as the model is loaded (27 MB, and nothing is lost: the
+             original file holds them half-size too);
+  "float16"  in half-size numbers throughout, which is what the Neural Engine runs (27 MB).
+             On a cloud Mac this one put joints up to 10 pixels from the original's.
 
-usage: convert.py <pose_landmarks_detector.tflite> <out.mlpackage> [float32 | float16]
+usage: convert.py <pose_landmarks_detector.tflite> <out.mlpackage> [compact | float32 | float16]
 """
 import sys
 
@@ -24,7 +29,8 @@ import coremltools as ct
 from coremltools.converters.mil import Builder as mb
 
 source, out_path = sys.argv[1], sys.argv[2]
-half = len(sys.argv) > 3 and sys.argv[3] == "float16"
+how = sys.argv[3] if len(sys.argv) > 3 else "compact"
+half, compact = how == "float16", how == "compact"
 buffer = open(source, "rb").read()
 model = tflite.Model.GetRootAsModel(buffer, 0)
 graph = model.Subgraphs(0)
@@ -88,6 +94,17 @@ while queue:
         op = graph.Operators(makes[tensor])
         queue += [op.Inputs(j) for j in range(op.InputsLength()) if op.Inputs(j) >= 0]
 counts = {}
+# A convolution's numbers are kept in the file the other way round from how Core ML wants
+# them. They are turned as they are read, before being stored, so nothing has to turn them
+# when the model runs.
+turn_for = {}
+for i in needed:
+    op = graph.Operators(i)
+    if kind(op) == "CONV_2D":
+        turn_for[op.Inputs(1)] = (0, 3, 1, 2)
+    elif kind(op) == "DEPTHWISE_CONV_2D":
+        turn_for[op.Inputs(1)] = (3, 0, 1, 2)
+pipeline = ct.PassPipeline.DEFAULT
 
 
 @mb.program(input_specs=[mb.TensorSpec(shape=(1, 3, 256, 256))], opset_version=ct.target.iOS17)
@@ -107,7 +124,13 @@ def program(image):
         ins = [op.Inputs(j) for j in range(op.InputsLength())]
         out = op.Outputs(0)
         if name == "DEQUANTIZE":
-            values[out] = stored(ins[0]).astype(np.float32)
+            kept = stored(ins[0])
+            if out in turn_for:
+                kept = np.ascontiguousarray(np.transpose(kept, turn_for[out]))
+            if compact and kept.dtype == np.float16 and kept.size > 64:
+                values[out] = mb.constexpr_cast(source_val=kept, output_dtype="fp32")
+            else:
+                values[out] = kept.astype(np.float32)
         elif name == "PAD":
             pads = stored(ins[1])           # rows: batch, height, width, channels
             order = [pads[0], pads[3], pads[1], pads[2]]        # as the picture is kept here
@@ -117,18 +140,18 @@ def program(image):
             weight, bias = const(ins[1]), const(ins[2]) if len(ins) > 2 and ins[2] >= 0 else None
             if name == "CONV_2D":
                 o = options(op, tflite.Conv2DOptions)
-                weight, groups = np.transpose(weight, (0, 3, 1, 2)), 1
+                groups = 1
             else:
                 o = options(op, tflite.DepthwiseConv2DOptions)
-                weight, groups = np.transpose(weight, (3, 0, 1, 2)), int(x.shape[1])
-                assert weight.shape[0] == groups, "a depth multiplier other than 1"
+                groups = int(x.shape[1])
+                assert int(weight.shape[0]) == groups, "a depth multiplier other than 1"
             strides, dilations = [o.StrideH(), o.StrideW()], [o.DilationHFactor(), o.DilationWFactor()]
             if o.Padding() == tflite.Padding.SAME:
-                pad = list(same_pads(int(x.shape[2]), weight.shape[2], strides[0], dilations[0])) \
-                    + list(same_pads(int(x.shape[3]), weight.shape[3], strides[1], dilations[1]))
+                pad = list(same_pads(int(x.shape[2]), int(weight.shape[2]), strides[0], dilations[0])) \
+                    + list(same_pads(int(x.shape[3]), int(weight.shape[3]), strides[1], dilations[1]))
             else:
                 pad = [0, 0, 0, 0]
-            y = mb.conv(x=x, weight=weight.astype(np.float32), bias=None if bias is None else bias.astype(np.float32),
+            y = mb.conv(x=x, weight=weight, bias=bias,
                         strides=strides, dilations=dilations, groups=groups, pad_type="custom", pad=pad)
             values[out] = activate(y, o.FusedActivationFunction())
         elif name == "ADD":
@@ -172,9 +195,10 @@ print("steps kept:", ", ".join("%s %d" % item for item in sorted(counts.items())
 converted = ct.convert(
     program, convert_to="mlprogram", minimum_deployment_target=ct.target.iOS17,
     compute_precision=ct.precision.FLOAT16 if half else ct.precision.FLOAT32,
+    pass_pipeline=pipeline,
     inputs=[ct.ImageType(name="image", shape=(1, 3, 256, 256), scale=1 / 255.0, color_layout=ct.colorlayout.RGB)])
 converted.short_description = "MediaPipe BlazePose GHUM pose landmarks, rewritten for Core ML"
 converted.author = "Google (MediaPipe); converted for SwingLab"
 converted.license = "Apache License 2.0"
 converted.save(out_path)
-print("saved", out_path, "working in", "half-size numbers" if half else "whole numbers")
+print("saved", out_path, "as", how)

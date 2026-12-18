@@ -92,12 +92,23 @@ jobs:
           git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
       - name: Rewrite the model for the iPhone
         run: |
-          for kind in float32 float16; do
+          # "compact" keeps the model's numbers in the half-size form they came in and does
+          # its sums in whole numbers: half the file of "float32", and it should give the same.
+          for kind in compact float32; do
             python Tools/bodymodel/convert.py /tmp/pose/pose_landmarks_detector.tflite /tmp/PoseLandmarks-$kind.mlpackage $kind 2>&1 | grep -v "passes/s" || true
             du -sh /tmp/PoseLandmarks-$kind.mlpackage
           done
-      - name: Check the copy that works in whole numbers against the original
-        run: python Tools/bodymodel/verify.py /tmp/pose/pose_landmarks_detector.tflite /tmp/PoseLandmarks-float32.mlpackage /tmp/golfdb/test_video.mp4
-      - name: The copy that works in half-size numbers, for comparison (it may differ more)
+      - name: Check the compact copy against the original
+        run: python Tools/bodymodel/verify.py /tmp/pose/pose_landmarks_detector.tflite /tmp/PoseLandmarks-compact.mlpackage /tmp/golfdb/test_video.mp4
+      - name: Check the copy that is in the app against the original
         if: always()
-        run: python Tools/bodymodel/verify.py /tmp/pose/pose_landmarks_detector.tflite /tmp/PoseLandmarks-float16.mlpackage /tmp/golfdb/test_video.mp4 || true
+        run: |
+          if [ -d SwingLab/Resources/PoseLandmarks.mlpackage ]; then
+            du -sh SwingLab/Resources/PoseLandmarks.mlpackage
+            python Tools/bodymodel/verify.py /tmp/pose/pose_landmarks_detector.tflite SwingLab/Resources/PoseLandmarks.mlpackage /tmp/golfdb/test_video.mp4
+          else
+            echo "The app has no copy of the model yet."
+          fi
+      - name: The copy that keeps whole numbers throughout, for comparison
+        if: always()
+        run: python Tools/bodymodel/verify.py /tmp/pose/pose_landmarks_detector.tflite /tmp/PoseLandmarks-float32.mlpackage /tmp/golfdb/test_video.mp4 || true
