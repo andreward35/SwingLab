@@ -555,6 +555,30 @@ That is what the model's own maker's code gives on them (117, 102, 94, 83 for th
 in 12 to 15 seconds a clip. Mirrored and shown flipped, in a first try of the same sums on
 Linux, they read the same again (115, 108, 94, 79).
 
+**The app's way over 150 professional swings** (the Linux "Body model check", jobs marked
+"app": `Tools/bodymodel/applike`). The table at the top of this section came through the
+model's maker's own code, which finds the golfer itself. The app's way is different (its
+own 2D tracking says where to look, and which hand the golfer plays), so the same 150
+down-the-line clips were read that way too, with the app's own Swift files doing the sums:
+
+| | Chest at the top | Pelvis at the top | Forward bend at address |
+|---|---|---|---|
+| Motion capture of tour players | 90 to 105 | 45 to 55 | 30 to 40 |
+| The model through its maker's code | 103 | 44 | |
+| The app's way, middle professional (10th to 90th) | 105 (61 to 131) | 44 (27 to 58) | 32 (25 to 39) |
+| The app's way, the 7 left-handers among them (shown flipped) | 98 (81 to 118) | 44 (29 to 54) | 31 |
+| The app's way, every clip mirrored | 105 | 44 | 32 |
+
+All 7,999 pictures asked for were read, each with both looks. The seven clips the app read
+as left-handed are the ones shown flipped, and they read like everyone else (through the
+maker's code, as filmed, they read 56). Mirrored, every swing reads the same to a tenth of a
+degree, because the flip puts the very same picture in front of the model: a left-hander
+gets exactly what a right-hander gets. The spread from swing to swing is as wide as before
+(102 of 150 between 70 and 120), so the caution about one swing's number stands. Impact is
+as wrong as before (pelvis -2 where motion capture has -40). The same tool on the four phone
+clips on Linux gave what the cloud Mac gave with the app itself (chest 111, 101, 93, 86
+against 110, 97, 93, 84), so the Linux check is a fair stand-in for the app.
+
 So the 3D screen now shows chest turn at the top beside hip turn, both as "about", down the
 line only, and says under the figure that one swing's number can be well out. Nothing is
 judged or advised from it: the three cautions above stand until one swing has been filmed

@@ -664,7 +664,9 @@ Two things to know about it:
   left-hander's pictures to it flipped side to side and flips its answer back. The cloud
   rehearsal runs three clips as mirror images (left-handed copies) and fails if one reads
   differently from its original: 100 and 52 against 99 and 50 on one, 95 and 38 against 105
-  and 44 on another.
+  and 44 on another. Run the app's way over 150 professional swings on Linux, the seven
+  left-handers among them read like the rest (chest 98, pelvis 44, against 105 and 44),
+  and every swing mirrored reads the same to a tenth of a degree.
 - **One swing's number is not proven.** On the small reference clips the readings spread
   far wider than golfers do, and four sharp phone clips of one golfer read 84 to 118. The
   screen says so. Look for a change across several swings.

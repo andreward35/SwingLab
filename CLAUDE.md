@@ -50,7 +50,10 @@ feature list by version, and its Accuracy and Privacy sections.
 - `.github/workflows/bodymodel.yml` ("Body model check") reads another 3D body model
   (MediaPipe's, the one behind the app's 3D figure) on the same sample of reference clips,
   on Linux, and starts on any push that touches `Tools/bodymodel/**` on a `claude/**`
-  branch. Run by hand with `copy_check` on, it does one thing on a Mac instead: rewrites
+  branch. Its jobs marked "app" read the same clips the app's way (`Tools/bodymodel/applike`:
+  the app's Swift files choose the square, the hand and the sums; `applike.py` cuts the
+  pictures and runs the model in between, and the tool fails if that script's copy of the
+  next-square sums drifts from `BodyModelMaths`). Run by hand with `copy_check` on, it does one thing on a Mac instead: rewrites
   that model in Core ML (`convert.py`) and checks the fresh copy, and the copy inside the
   app, against the original (`verify.py`).
 - Downloading Actions artifacts may be blocked; read results from logs (`gh run view --log`) and
@@ -351,6 +354,11 @@ video is still to come.
    The four private phone clips through the same code (private repo, `app_ref`): chest 110,
    97, 93, 84 and pelvis 43, 39, 41, 34 at the top, where the phone's own model has the
    chest at 44 to 46; 12 to 15 s a clip on a cloud Mac.
+   The app's way over 150 down-the-line reference swings on Linux (the "app" jobs of the
+   body model check): every picture read, middle chest 105 and pelvis 44 at the top, the
+   seven left-handers (shown flipped) 98 and 44, every clip mirrored the same to a tenth of
+   a degree; the same Linux tool on the four phone clips agrees with the cloud Mac's
+   reading of them to within 4 degrees.
    Not proven: one swing's reading (wide spread on the small reference clips; four sharp
    phone clips of one golfer differ by more than one golfer should), so no number from it
    is judged until the owner has filmed one swing several times from one spot. Never run:
