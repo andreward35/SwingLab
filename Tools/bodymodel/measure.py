@@ -12,7 +12,7 @@ at impact, pelvis about 40 open, chest about 25 to 30 open, and about 30 of side
 (McTeigue et al. 1994; Myers et al. 2008).
 
 Runs on Linux. The clips are never kept: only these numbers are printed.
-usage: measure.py <folder of clips named <id>.mp4> <labels.tsv> <model.task> [clips per view, 0 = all]
+usage: measure.py <folder of clips named <id>.mp4> <labels.tsv> <model.task> [clips per view, 0 = all] [mirrored]
 """
 import math
 import os
@@ -25,6 +25,9 @@ from mediapipe.tasks.python import vision
 
 clips, labels_path, model_path = sys.argv[1], sys.argv[2], sys.argv[3]
 per_view = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+# "mirrored": every picture flipped side to side, which is the same swing made left-handed (or
+# right-handed, for the set's left-handers). A model with no favourite side reads the same turn.
+mirrored = len(sys.argv) > 5 and sys.argv[5] == "mirrored"
 
 L_SHOULDER, R_SHOULDER, L_HIP, R_HIP = 11, 12, 23, 24
 
@@ -52,6 +55,8 @@ def read(path, first, last):
             if not ok or index > last:
                 break
             if index >= first:
+                if mirrored:
+                    frame = cv2.flip(frame, 1)
                 # The reference clips are small (160 pixels); the model looks at 256, so give
                 # it a picture at least that big.
                 h, w = frame.shape[:2]

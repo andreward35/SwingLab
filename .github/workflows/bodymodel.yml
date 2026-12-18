@@ -21,7 +21,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [heavy, full]
+        # The model comes in sizes; "heavy" read the swings best, "full" is a fifth of its size.
+        # "mirrored" flips every picture side to side: the same swings made with the other hand.
+        include:
+          - {size: heavy, pictures: as-is}
+          - {size: heavy, pictures: mirrored}
+          - {size: full, pictures: as-is}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,7 +59,7 @@ jobs:
         run: |
           set -o pipefail
           source Tools/bodymodel/run.env
-          /tmp/venv/bin/python Tools/bodymodel/measure.py /tmp/clips /tmp/labels.tsv /tmp/pose.task "$PER_VIEW" 2>/tmp/errors.log | tee /tmp/bodymodel.log \
+          /tmp/venv/bin/python Tools/bodymodel/measure.py /tmp/clips /tmp/labels.tsv /tmp/pose.task "$PER_VIEW" ${{ matrix.pictures }} 2>/tmp/errors.log | tee /tmp/bodymodel.log \
             || { tail -20 /tmp/errors.log; exit 1; }
           grep -v -E "^(W0000|I0000|WARNING|INFO)" /tmp/errors.log | tail -20 || true
 
