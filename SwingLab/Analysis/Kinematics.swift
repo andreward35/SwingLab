@@ -52,8 +52,15 @@ enum Kinematics {
     /// pelvis), reads the hips square at impact (-1 where they are about 40 open) and side
     /// bend at impact as 3 (about 30). Face-on, on those small pictures, forward bend changes
     /// sign and turn at impact runs from -66 to 66, so nothing is shown.
-    static func shown(faceOn: Bool) -> [BodyNumber] {
-        faceOn ? [] : [.forwardBend, .pelvisTurnAtTop]
+    ///
+    /// The second body model (`BodyModel3D`, MediaPipe's) was read on the same swings
+    /// (`Tools/bodymodel`): down the line its middle professional has the chest turned 103 at
+    /// the top and the pelvis 44, where motion capture has them, so chest turn at the top is
+    /// shown too, as "about" and never judged: one swing's reading is not proven. At impact
+    /// and face-on it does no better than the phone's own.
+    static func shown(faceOn: Bool, model: String? = nil) -> [BodyNumber] {
+        if faceOn { return [] }
+        return model == Pose3DTrack.secondModel ? [.forwardBend, .pelvisTurnAtTop, .chestTurn] : [.forwardBend, .pelvisTurnAtTop]
     }
 
     /// +1 or -1 so that turning away from the target comes out positive whichever way the golfer faces.

@@ -34,7 +34,10 @@ enum DemoData {
             swing.metricsData = try? JSONEncoder().encode(metrics)
             // A made-up 3D swing too, so the 3D body view has something to show.
             if let address = metrics.addressTime, let top = metrics.topTime, let impact = metrics.impactTime {
-                swing.pose3DData = try? JSONEncoder().encode(Synthetic3D.track(address: address, top: top, impact: impact))
+                // Marked as the second body model's, so the demo shows the screen a real swing gets.
+                var figure = Synthetic3D.track(address: address, top: top, impact: impact)
+                figure.model = Pose3DTrack.secondModel
+                swing.pose3DData = try? JSONEncoder().encode(figure)
             }
             context.insert(swing)
         }

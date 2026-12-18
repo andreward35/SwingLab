@@ -212,6 +212,68 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
     }
 }
 
+// 4b. The second 3D body model (MediaPipe's, in the app as PoseLandmarks), run exactly as the
+// app's 3D view runs it: shown the golfer in a square the 2D tracking gives, a left-hander
+// flipped side to side on the way in and back on the way out.
+if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactTime {
+    let beside = URL(fileURLWithPath: CommandLine.arguments[0] + ".PoseLandmarks.mlpackage")
+    if let named = ProcessInfo.processInfo.environment["POSE_MODEL"], !named.isEmpty {
+        BodyModel3D.packageURL = URL(fileURLWithPath: named)
+    } else if FileManager.default.fileExists(atPath: beside.path) {
+        BodyModel3D.packageURL = beside
+    }
+    say("")
+    if !BodyModel3D.isAvailable {
+        say("SECOND 3D MODEL: not beside this tool, so not run")
+    } else {
+        let lefty = metrics.detectedLeftHanded == true
+        let began = Date()
+        let times = Pose3DExtractor.sampleTimes(address: a, top: t, impact: i)
+        do {
+            let second = try await BodyModel3D.extract(url: videoURL, times: times, pose: pose, leftHanded: lefty, progress: { _ in })
+            let took = Date().timeIntervalSince(began)
+            say(String(format: "SECOND 3D MODEL: %d of %d frames, %.1f s to run%@", second.frames.count, times.count, took,
+                       lefty ? ", shown flipped (left-handed)" : ""))
+            var report: [String: Any] = ["frames": second.frames.count, "asked": times.count, "seconds": took, "flipped": lefty]
+            if let first = second.frames.first, let last = second.frames.last {
+                report["startsLate"] = first.t - a
+                report["reachesImpact"] = last.t >= i - 0.02
+                let topIndex = second.index(nearest: t)
+                let impactIndex = second.index(nearest: i)
+                let sign = Kinematics.turnSign(second, topIndex: topIndex)
+                func describe(_ label: String, _ key: String, _ index: Int?) {
+                    guard let index else { return }
+                    let angles = Kinematics.angles(second, at: index, sign: sign)
+                    say("\(label): pelvis turn \(fmt(angles.pelvisTurn, 0))°, chest turn \(fmt(angles.chestTurn, 0))°, difference \(fmt(angles.xFactor, 0))°, forward bend \(fmt(angles.chestBend, 0))°, side bend \(fmt(angles.sideBend, 0))°")
+                    var row: [String: Double] = [:]
+                    if let v = angles.pelvisTurn { row["pelvisTurn"] = v }
+                    if let v = angles.chestTurn { row["chestTurn"] = v }
+                    if let v = angles.chestBend { row["forwardBend"] = v }
+                    if let v = angles.sideBend { row["sideBend"] = v }
+                    report[key] = row
+                }
+                describe("Address", "address", 0)
+                describe("Top", "top", topIndex)
+                describe("Impact", "impact", impactIndex)
+                // The line from the right shoulder to the left at address, across the picture
+                // and toward the camera: a flipped left-hander must come back as a
+                // left-hander (the mirror image of the swing), not as the picture shown.
+                if let l = first.joints["leftShoulder"], let r = first.joints["rightShoulder"], l.count == 3, r.count == 3 {
+                    report["shoulderLine"] = [Double(l[0] - r[0]), Double(l[2] - r[2])]
+                }
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: outURL.appendingPathComponent("body3d.json"))
+            }
+            if let data = try? JSONEncoder().encode(second) {
+                try? data.write(to: outURL.appendingPathComponent("body3d-track.json"))
+            }
+        } catch {
+            say("SECOND 3D MODEL: failed (\(error))")
+        }
+    }
+}
+
 // 5. Pictures
 let generator = AVAssetImageGenerator(asset: asset)
 generator.appliesPreferredTrackTransform = true

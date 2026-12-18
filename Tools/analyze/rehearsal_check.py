@@ -235,5 +235,51 @@ for name in sorted(measured):
 if not heard_any:
     check(False, "no clip with a strike in its sound was rehearsed")
 
+# The second 3D body model, run as the app's 3D view runs it. It has to read the whole swing
+# (the app keeps a model only if it starts at address and reaches impact), and a left-hander,
+# who is shown to it flipped, has to come back reading like the same swing right-handed: on
+# the reference swings the model read a left-handed picture as chest and hips in one block.
+print("the second 3D body model")
+body = {}
+for name in sorted(measured):
+    path = os.path.join(results, name, "body3d.json")
+    if not os.path.exists(path):
+        check(measured[name].get("tempoRatio") is None, "%s: the second 3D body model was run" % name)
+        continue
+    b = json.load(open(path))
+    body[name] = b
+    whole = b.get("frames", 0) >= 0.8 * b.get("asked", 1) and abs(b.get("startsLate", 9)) <= 0.1 and b.get("reachesImpact") is True
+    top, start = b.get("top", {}), b.get("address", {})
+    check(whole and "chestTurn" in top and "pelvisTurn" in top,
+          "%s: %d of %d pictures read, from address to impact, in %.0f s%s"
+          % (name, b.get("frames", 0), b.get("asked", 0), b.get("seconds", 0), " (shown flipped)" if b.get("flipped") else ""))
+    if "chestTurn" in top and "pelvisTurn" in top:
+        print("        at the top: chest %.0f, pelvis %.0f, so chest %.0f further; forward bend at address %.0f"
+              % (top["chestTurn"], top["pelvisTurn"], top["chestTurn"] - top["pelvisTurn"], start.get("forwardBend", 0)))
+        if "faceon" not in name and top["chestTurn"] - top["pelvisTurn"] < 15:
+            print("  note  %s: chest and pelvis read as nearly one block (small pictures can do this)" % name)
+check(len(body) >= 5, "%d clips read by the second 3D body model" % len(body))
+for name in mirrors:
+    upright = re.match(r"(pro-\d+)", name).group(1) + "-upright"
+    against = upright if upright in body else name.replace("-mirror", "")
+    a, b = body.get(against), body.get(name)
+    if not a or not b or "chestTurn" not in a.get("top", {}) or "chestTurn" not in b.get("top", {}):
+        check(False, "%s: nothing to compare" % name)
+        continue
+    check(b.get("flipped") is True and a.get("flipped") is False, "%s: shown to the model flipped (%s: as filmed)" % (name, against))
+    # A mirror image keeps "left" on the body: its shoulder line is the original's with the
+    # distance from the camera changed over, and the same across the picture.
+    la, lb = a.get("shoulderLine"), b.get("shoulderLine")
+    check(bool(la) and bool(lb) and la[0] * lb[0] - la[1] * lb[1] > 0,
+          "%s: the figure that comes back is the left-hander, not the flipped picture" % name)
+    chest = abs(a["top"]["chestTurn"] - b["top"]["chestTurn"])
+    pelvis = abs(a["top"]["pelvisTurn"] - b["top"]["pelvisTurn"])
+    bend = abs(a.get("address", {}).get("forwardBend", 0) - b.get("address", {}).get("forwardBend", 99))
+    check(chest <= 15 and pelvis <= 15,
+          "%s: at the top chest %.0f and pelvis %.0f (%s: %.0f and %.0f)"
+          % (name, b["top"]["chestTurn"], b["top"]["pelvisTurn"], against, a["top"]["chestTurn"], a["top"]["pelvisTurn"]))
+    check(bend <= 8, "%s: forward bend at address %.0f (%s: %.0f)"
+          % (name, b.get("address", {}).get("forwardBend", 0), against, a.get("address", {}).get("forwardBend", 0)))
+
 print("REHEARSAL: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

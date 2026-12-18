@@ -1753,6 +1753,179 @@ do {
     }
 }
 
+print("\n== The second 3D body model: its square, its answer, and a left-hander flipped ==")
+do {
+    typealias Maths = BodyModelMaths
+    // Which numbers its screen shows: the older model's, and chest turn at the top.
+    let second: [BodyNumber] = Kinematics.shown(faceOn: false, model: Pose3DTrack.secondModel)
+    check(second == [.forwardBend, .pelvisTurnAtTop, .chestTurn], "down the line the second model also shows chest turn at the top")
+    check(!second.contains(.pelvisTurnAtImpact) && !second.contains(.sideBend) && !second.contains(.sequence) && !second.contains(.chestMinusPelvis),
+          "nothing at impact, no side bend and no sequence from it either")
+    check(Kinematics.shown(faceOn: true, model: Pose3DTrack.secondModel).isEmpty, "face-on it shows no number")
+    check(Kinematics.shown(faceOn: false, model: nil) == Kinematics.shown(faceOn: false), "a model saved before there were two is the phone's own")
+    let old: Pose3DTrack? = try? JSONDecoder().decode(Pose3DTrack.self, from: Data("{\"frames\":[]}".utf8))
+    check(old != nil && old?.model == nil, "a 3D model saved by an earlier version still opens")
+    let kept: Data = (try? JSONEncoder().encode(Pose3DTrack(frames: [], model: Pose3DTrack.secondModel))) ?? Data()
+    let again: Pose3DTrack? = try? JSONDecoder().decode(Pose3DTrack.self, from: kept)
+    check(again?.model == Pose3DTrack.secondModel, "which model made it is saved with it")
+
+    // The square the model is shown: around the hips, upright along the spine.
+    func joint(_ x: Double, _ y: Double) -> JointPoint { JointPoint(x: x, y: y, c: 0.9) }
+    var standing: [String: JointPoint] = [
+        "leftHip": joint(0.48, 0.5), "rightHip": joint(0.52, 0.5), "leftShoulder": joint(0.46, 0.3), "rightShoulder": joint(0.54, 0.3),
+        "leftAnkle": joint(0.47, 0.9), "rightAnkle": joint(0.53, 0.9), "nose": joint(0.5, 0.2)
+    ]
+    let upright: Maths.Square? = Maths.square(around: standing, width: 1000, height: 1000)
+    let farthest: Double = (30.0 * 30.0 + 400.0 * 400.0).squareRoot()
+    check(abs((upright?.cx ?? 0) - 500) < 1e-6 && abs((upright?.cy ?? 0) - 500) < 1e-6, "the square is centred on the hips")
+    check(abs((upright?.angle ?? 9)) < 1e-9, "a golfer standing straight is shown as filmed")
+    check(abs((upright?.size ?? 0) - 2 * farthest * 1.15 * 1.25) < 1e-6, "it reaches past the farthest joint, with room to spare")
+    standing["leftShoulder"] = joint(0.66, 0.5 - 0.04)
+    standing["rightShoulder"] = joint(0.74, 0.5 + 0.04)
+    let lying: Maths.Square? = Maths.square(around: standing, width: 1000, height: 1000)
+    check(abs((lying?.angle ?? 0) - Double.pi / 2) < 1e-9, "a spine lying toward one side has the square turned a quarter to stand it up")
+    let top: (x: Double, y: Double) = lying?.pictured(u: 128, v: 0) ?? (0, 0)
+    check(top.x > 500 + 100 && abs(top.y - 500) < 1e-6, "the top of the square is where the shoulders are")
+    standing["leftHip"] = nil
+    check(Maths.square(around: standing, width: 1000, height: 1000) == nil, "no hips, no square")
+    let wide: Maths.Square? = Maths.square(around: ["leftHip": joint(0.4, 0.5), "rightHip": joint(0.6, 0.5), "leftShoulder": joint(0.4, 0.25),
+                                                    "rightShoulder": joint(0.6, 0.25)], width: 1920, height: 1080)
+    check(abs((wide?.cx ?? 0) - 960) < 1e-6 && abs((wide?.cy ?? 0) - 540) < 1e-6 && abs(wide?.angle ?? 9) < 1e-9, "a wide picture is counted in its own pixels")
+
+    // Reading the answer. A made-up answer: every point at its own place, in the square and in metres.
+    var marks: [Float] = [Float](repeating: 0, count: 39 * 5), metres: [Float] = [Float](repeating: 0, count: 39 * 3)
+    for k in 0..<39 {
+        marks[k * 5] = Float(40 + k * 4)
+        marks[k * 5 + 1] = Float(200 - k * 3)
+        metres[k * 3] = Float(k) * 0.01 - 0.2
+        metres[k * 3 + 1] = Float(k) * 0.02 - 0.3
+        metres[k * 3 + 2] = Float(k) * -0.005
+    }
+    let plain: Maths.Square = Maths.Square(cx: 600, cy: 800, size: 512, angle: 0)
+    let asIs: Maths.Reading? = Maths.read(landmarks: marks, world: metres, in: plain, flipped: false)
+    check(asIs?.pictured.count == 39 && asIs?.world.count == 39, "all 39 points are read")
+    let twelve: (x: Double, y: Double) = asIs?.pictured[12] ?? (0, 0)
+    check(abs(twelve.x - (600 + (88.0 - 128) * 2)) < 1e-6 && abs(twelve.y - (800 + (164.0 - 128) * 2)) < 1e-6, "a point in the square lands at its place in the picture")
+    check(abs((asIs?.world[12][0] ?? 9) - (-0.08)) < 1e-6 && abs((asIs?.world[12][1] ?? 9) - (-0.06)) < 1e-6, "an upright square leaves the metres as they are")
+    let wanted: Maths.Square? = Maths.square(middle: asIs?.pictured[33] ?? (0, 0), rim: asIs?.pictured[34] ?? (0, 0))
+    check(asIs?.next != nil && asIs?.next == wanted, "the square for a second look comes from the model's own two marks")
+    check(Maths.read(landmarks: [Float](marks.dropLast()), world: metres, in: plain, flipped: false) == nil
+          && Maths.read(landmarks: marks, world: [Float](metres.dropLast()), in: plain, flipped: false) == nil, "an answer of the wrong length is not read")
+
+    // A left-hander is shown flipped: the answer comes back flipped, with left and right changed over.
+    let back: Maths.Reading? = Maths.read(landmarks: marks, world: metres, in: plain, flipped: true)
+    let eleven: (x: Double, y: Double) = back?.pictured[11] ?? (0, 0)
+    check(abs(eleven.x - (600 + ((256.0 - 88) - 128) * 2)) < 1e-6 && abs(eleven.y - twelve.y) < 1e-6,
+          "flipped: what the model called the right shoulder is the left one, on the other side of the square")
+    check(abs((back?.world[11][0] ?? 9) - 0.08) < 1e-6 && abs((back?.world[11][1] ?? 9) - (-0.06)) < 1e-6 && abs((back?.world[11][2] ?? 9) - (-0.06)) < 1e-6,
+          "flipped: its metres are mirrored across, not up or away")
+    check(abs((back?.pictured[0].x ?? 0) - (600 + ((256.0 - 40) - 128) * 2)) < 1e-6, "flipped: the nose has no pair and only changes side")
+    var paired: Set<Int> = []
+    for (l, r) in Maths.mirrorPairs { paired.insert(l); paired.insert(r) }
+    check(paired.count == 32 && paired.allSatisfy { $0 >= 1 && $0 <= 32 }, "every point of the body but the nose has its pair")
+
+    // A leaning square: the model's across and down are the square's, so they are turned back.
+    let quarter: Maths.Square = Maths.Square(cx: 600, cy: 800, size: 512, angle: Double.pi / 2)
+    var one: [Float] = [Float](repeating: 0, count: 39 * 3)
+    one[0] = 1
+    let turned: Maths.Reading? = Maths.read(landmarks: marks, world: one, in: quarter, flipped: false)
+    check(abs(turned?.world[0][0] ?? 9) < 1e-6 && abs((turned?.world[0][1] ?? 9) - 1) < 1e-6, "in a square turned a quarter, the model's across is the picture's down")
+
+    // The whole way, with a made-up swing: the figure the app would draw from the model's
+    // answer measures like the swing itself, and a left-hander's (shown flipped) like its mirror image.
+    let swing: Pose3DTrack = Synthetic3D.track(address: 1.0, top: 1.9, impact: 2.2)
+    let order: [(Int, String)] = [(11, "leftShoulder"), (12, "rightShoulder"), (13, "leftElbow"), (14, "rightElbow"), (15, "leftWrist"),
+                                  (16, "rightWrist"), (23, "leftHip"), (24, "rightHip"), (25, "leftKnee"), (26, "rightKnee"),
+                                  (27, "leftAnkle"), (28, "rightAnkle")]
+    func through(_ track: Pose3DTrack, flipped: Bool) -> Pose3DTrack {
+        var frames: [Pose3DFrame] = []
+        for frame in track.frames {
+            // What the model would say: its own directions (y down, z away), and for a
+            // left-hander the mirror image, because that is what it was shown.
+            var said: [Float] = [Float](repeating: 0, count: 39 * 3)
+            for (index, name) in order {
+                guard let p = frame.joints[name] else { continue }
+                var slot: Int = index
+                if flipped, let pair = Maths.mirrorPairs.first(where: { $0.0 == index || $0.1 == index }) { slot = pair.0 == index ? pair.1 : pair.0 }
+                said[slot * 3] = flipped ? -p[0] : p[0]
+                said[slot * 3 + 1] = -p[1]
+                said[slot * 3 + 2] = -p[2]
+            }
+            // Ears either side of the head, for the figure's head.
+            if let head = frame.joints["centerHead"] {
+                for ear in [7, 8] {
+                    said[ear * 3] = flipped ? -head[0] : head[0]
+                    said[ear * 3 + 1] = -head[1]
+                    said[ear * 3 + 2] = -head[2]
+                }
+            }
+            guard let reading = Maths.read(landmarks: marks, world: said, in: plain, flipped: flipped) else { continue }
+            frames.append(Pose3DFrame(t: frame.t, joints: Maths.joints(reading.world)))
+        }
+        return Pose3DTrack(frames: frames, model: Pose3DTrack.secondModel)
+    }
+    func atTop(_ track: Pose3DTrack) -> BodyAngles {
+        let index: Int? = track.index(nearest: 1.9)
+        return Kinematics.angles(track, at: index ?? 0, sign: Kinematics.turnSign(track, topIndex: index))
+    }
+    let straight: Pose3DTrack = through(swing, flipped: false)
+    let real: BodyAngles = atTop(swing), read: BodyAngles = atTop(straight)
+    print("  through the model's directions and back: chest \(fmt(read.chestTurn ?? -1, 1))°, pelvis \(fmt(read.pelvisTurn ?? -1, 1))°, bend \(fmt(read.chestBend ?? -1, 1))° (the swing itself: \(fmt(real.chestTurn ?? -1, 1)), \(fmt(real.pelvisTurn ?? -1, 1)), \(fmt(real.chestBend ?? -1, 1)))")
+    check(straight.frames.count == swing.frames.count, "every picture gives a figure")
+    check(abs((read.chestTurn ?? 0) - (real.chestTurn ?? 99)) < 0.01 && abs((read.pelvisTurn ?? 0) - (real.pelvisTurn ?? 99)) < 0.01
+          && abs((read.chestBend ?? 0) - (real.chestBend ?? 99)) < 0.01, "the figure from the model's answer measures like the swing")
+    var whole: Bool = true
+    for frame in straight.frames {
+        for (from, to) in Pose3DTrack.bones where frame.joints[from]?.count != 3 || frame.joints[to]?.count != 3 { whole = false }
+    }
+    check(whole, "every line of the figure has both its joints")
+    let crown: Float = straight.frames[0].joints["topHead"]?[1] ?? 0, head: Float = straight.frames[0].joints["centerHead"]?[1] ?? 0
+    check(crown > head && head > (straight.frames[0].joints["centerShoulder"]?[1] ?? 9), "the top of the head is above the ears, and the ears above the shoulders")
+    let shoulder: [Float] = straight.frames[10].joints["leftShoulder"] ?? [], given: [Float] = swing.frames[10].joints["leftShoulder"] ?? []
+    check(shoulder.count == 3 && given.count == 3 && abs(shoulder[0] - given[0]) < 1e-5 && abs(shoulder[1] - given[1]) < 1e-5 && abs(shoulder[2] - given[2]) < 1e-5,
+          "up is up and toward the camera is toward the camera again")
+
+    // The left-hander: the same swing as its mirror image. Shown flipped, the model sees the
+    // swing above; flipped back, it has to be the mirror image again.
+    var mirror: Pose3DTrack = swing
+    for i in mirror.frames.indices {
+        var joints: [String: [Float]] = [:]
+        for (name, p) in swing.frames[i].joints {
+            var other: String = name
+            if name.hasPrefix("left") { other = "right" + name.dropFirst(4) } else if name.hasPrefix("right") { other = "left" + name.dropFirst(5) }
+            joints[other] = [-p[0], p[1], p[2]]
+        }
+        mirror.frames[i].joints = joints
+    }
+    let flippedBack: Pose3DTrack = through(mirror, flipped: true)
+    // What the model was shown for the left-hander is the right-hander's swing itself.
+    let lefty: BodyAngles = atTop(flippedBack), leftyTrue: BodyAngles = atTop(mirror)
+    print("  the same swing left-handed: chest \(fmt(lefty.chestTurn ?? -1, 1))°, pelvis \(fmt(lefty.pelvisTurn ?? -1, 1))°, bend \(fmt(lefty.chestBend ?? -1, 1))°")
+    check(abs((lefty.chestTurn ?? 0) - (real.chestTurn ?? 99)) < 0.01 && abs((lefty.pelvisTurn ?? 0) - (real.pelvisTurn ?? 99)) < 0.01
+          && abs((lefty.chestBend ?? 0) - (real.chestBend ?? 99)) < 0.01, "a left-hander's swing reads the same turn and bend as its right-handed image")
+    check(abs((leftyTrue.chestTurn ?? 0) - (lefty.chestTurn ?? 99)) < 0.01, "and as the left-handed swing itself")
+    let lead: [Float] = flippedBack.frames[20].joints["leftShoulder"] ?? [], was: [Float] = mirror.frames[20].joints["leftShoulder"] ?? []
+    check(lead.count == 3 && was.count == 3 && abs(lead[0] - was[0]) < 1e-5 && abs(lead[2] - was[2]) < 1e-5,
+          "the left-hander's figure is the left-hander, not the flipped picture")
+
+    // Steadying: half-way to the line between the pictures either side.
+    func still(_ t: Double, _ x: Float) -> Pose3DFrame { Pose3DFrame(t: t, joints: ["leftWrist": [x, 0, 0], "root": [0, 0, 0]]) }
+    let shaky: [Pose3DFrame] = [still(0, 0), still(0.1, 1), still(0.2, 0), still(0.3, 1), still(0.4, 0)]
+    let calmer: [Pose3DFrame] = Maths.steadied(shaky)
+    check(abs((calmer[1].joints["leftWrist"]?[0] ?? 9) - 0.5) < 1e-6 && abs((calmer[2].joints["leftWrist"]?[0] ?? 9) - 0.5) < 1e-6, "a joint that shakes is moved half-way to its neighbours' line")
+    check(calmer[0].joints["leftWrist"]?[0] == 0 && calmer[4].joints["leftWrist"]?[0] == 0 && calmer.count == 5, "the first and last pictures are left alone")
+    let even: [Pose3DFrame] = [still(0, 0), still(0.1, 1), still(0.3, 3), still(0.4, 4)]
+    let same: [Pose3DFrame] = Maths.steadied(even)
+    check(abs((same[1].joints["leftWrist"]?[0] ?? 9) - 1) < 1e-5 && abs((same[2].joints["leftWrist"]?[0] ?? 9) - 3) < 1e-5, "a joint moving steadily is not held back, even when the pictures are unevenly spaced")
+    var gap: [Pose3DFrame] = shaky
+    gap[2].joints["leftWrist"] = nil
+    check(Maths.steadied(gap)[1].joints["leftWrist"]?[0] == 1, "a joint a neighbour lacks is left as it is")
+    check(Maths.steadied([still(0, 0), still(0.1, 1)]).count == 2, "two pictures are too few to steady")
+    let steadySwing: Pose3DTrack = Pose3DTrack(frames: Maths.steadied(straight.frames), model: Pose3DTrack.secondModel)
+    let after: BodyAngles = atTop(steadySwing)
+    check(abs((after.chestTurn ?? 0) - (real.chestTurn ?? 99)) < 2 && abs((after.pelvisTurn ?? 0) - (real.pelvisTurn ?? 99)) < 2, "steadying a smooth swing changes its turn at the top by under 2 degrees")
+}
+
 print("\n== A picture that moves part-way, and club steepening shown without a verdict ==")
 do {
     /// The same clip with everything after `time` made bigger about the middle of the picture,

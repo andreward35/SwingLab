@@ -125,6 +125,15 @@ struct Pose3DFrame: Codable, Sendable {
 
 struct Pose3DTrack: Codable, Sendable {
     var frames: [Pose3DFrame]
+    /// Which body model made it: nil for the phone's own, which is also every track saved
+    /// before there was a second one. What is worth showing differs (`Kinematics.shown`).
+    var model: String? = nil
+
+    /// The second body model (`BodyModel3D`): it sees the chest out-turn the hips.
+    static let secondModel = "pose-landmarks"
+    /// The phone's own model, used because the second one could not read this swing: saved so
+    /// that the second one is not tried again each time the swing's 3D view is opened.
+    static let ownModelAfterSecond = "phone-after-second"
 
     /// The lines of the figure, each between two joints.
     static let bones: [(String, String)] = [

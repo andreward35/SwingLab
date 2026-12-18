@@ -56,7 +56,7 @@ struct Body3DSheet: View {
     /// Whether a model starts at this swing's address and reaches its impact. Its first picture
     /// is read as "Address" and is where hip turn is counted from, so a model that starts late
     /// (no body found at address, or the swing measured again since) would mislabel both.
-    private static func fits(_ model: Pose3DTrack, address: Double, impact: Double) -> Bool {
+    nonisolated private static func fits(_ model: Pose3DTrack, address: Double, impact: Double) -> Bool {
         guard let first = model.frames.first?.t, let last = model.frames.last?.t else { return false }
         return abs(first - address) <= 0.1 && last >= impact - 0.02
     }
@@ -70,11 +70,15 @@ struct Body3DSheet: View {
             // without the clip it is all there is.
             var fitsNow = true
             if let a = m?.addressTime, let i = m?.impactTime { fitsNow = Self.fits(saved, address: a, impact: i) }
-            if fitsNow || !canBuild {
+            // One made by the phone's own body model is made again by the second one, which
+            // sees the chest turn, when that can be done.
+            let older = saved.model == nil && BodyModel3D.isAvailable && swing.decodePoseTrack() != nil
+            if (fitsNow && !older) || !canBuild {
                 show(saved)
                 return
             }
-            Diagnostics.note("3D body view: saved model no longer fits the swing, building again")
+            Diagnostics.note(fitsNow ? "3D body view: saved model is the older kind, building again"
+                                     : "3D body view: saved model no longer fits the swing, building again")
         }
         guard let m, let a = m.addressTime, let t = m.topTime, let i = m.impactTime else {
             failed = true
@@ -86,10 +90,30 @@ struct Body3DSheet: View {
         ScreenAwake.hold()
         defer { ScreenAwake.release() }
         // Closing the sheet stops the work instead of leaving it running unseen.
-        let job = Task.detached(priority: .userInitiated) {
-            try await Pose3DExtractor.extract(url: url, times: times) { p in
+        // The second body model when it is there and the 2D tracking can say where the golfer
+        // is; the phone's own model otherwise, and when the second one fails.
+        let pose2D = BodyModel3D.isAvailable ? swing.decodePoseTrack() : nil
+        let lefty = m.detectedLeftHanded ?? swing.isLeftHanded
+        let job = Task.detached(priority: .userInitiated) { () async throws -> Pose3DTrack in
+            if let pose2D {
+                do {
+                    let made = try await BodyModel3D.extract(url: url, times: times, pose: pose2D, leftHanded: lefty) { p in
+                        Task { @MainActor in self.progress = p }
+                    }
+                    if Self.fits(made, address: a, impact: i) { return made }
+                    Diagnostics.note("3D body view: the second body model read \(made.frames.count) pictures, not the whole swing; using the phone's own")
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    let reason = error as NSError
+                    Diagnostics.note("3D body view: the second body model failed (\(reason.domain) \(reason.code)); using the phone's own")
+                }
+            }
+            var own = try await Pose3DExtractor.extract(url: url, times: times) { p in
                 Task { @MainActor in self.progress = p }
             }
+            if pose2D != nil { own.model = Pose3DTrack.ownModelAfterSecond }
+            return own
         }
         let began = Date()
         let outcome = await withTaskCancellationHandler {
@@ -105,7 +129,7 @@ struct Body3DSheet: View {
             // position as "Address" or "Impact".
             if Self.fits(result, address: a, impact: i) {
                 swing.pose3DData = try? JSONEncoder().encode(result)
-                Diagnostics.note("3D body view: built, \(result.frames.count) pictures in \(Int(Date().timeIntervalSince(began))) s")
+                Diagnostics.note("3D body view: built by \(result.model == Pose3DTrack.secondModel ? "the second body model" : "the phone's own model"), \(result.frames.count) pictures in \(Int(Date().timeIntervalSince(began))) s")
                 show(result)
             } else {
                 let late = Int((((result.frames.first?.t ?? a) - a) * 1000).rounded())
@@ -178,7 +202,8 @@ struct Body3DSheet: View {
         let address = Kinematics.angles(track, at: 0, sign: sign)
         let top = topIndex.map { Kinematics.angles(track, at: $0, sign: sign) }
         let impact = impactIndex.map { Kinematics.angles(track, at: $0, sign: sign) }
-        let numbers = Kinematics.shown(faceOn: swing.isFaceOn)
+        let numbers = Kinematics.shown(faceOn: swing.isFaceOn, model: track.model)
+        let second = track.model == Pose3DTrack.secondModel
         let pose = track.frame(at: now) ?? track.frames[0]
         // Seen from behind the ball a right-hander faces one side of the picture and a
         // left-hander the other, so the quarter turn that shows the golfer's front differs.
@@ -226,10 +251,13 @@ struct Body3DSheet: View {
             if !numbers.isEmpty {
                 HStack(spacing: 10) {
                     if numbers.contains(.forwardBend) {
-                        tile("Forward bend now", live.chestBend)
+                        tile("Forward bend now", live.chestBend, narrow: numbers.count > 2)
                     }
                     if numbers.contains(.pelvisTurnAtTop) {
-                        tile("Hip turn at the top", top?.pelvisTurn.map { abs($0) }, rough: true)
+                        tile("Hip turn at the top", top?.pelvisTurn.map { abs($0) }, rough: true, narrow: numbers.count > 2)
+                    }
+                    if numbers.contains(.chestTurn) {
+                        tile("Chest turn at the top", top?.chestTurn.map { abs($0) }, rough: true, narrow: numbers.count > 2)
                     }
                 }
                 if numbers.contains(.forwardBend) {
@@ -237,7 +265,11 @@ struct Body3DSheet: View {
                 }
             }
 
-            Text(numbers.isEmpty
+            Text(second
+                 ? (numbers.isEmpty
+                    ? "Drag the figure to turn it. The figure is an estimate of the body from one camera, made on this phone. Filmed face-on, its numbers did not hold up when checked on tour players' swings, so none are shown."
+                    : "Drag the figure to turn it. The figure is an estimate of the body from one camera, made on this phone. Checked on tour players' swings, its forward bend holds up, and its hip turn and chest turn at the top sit where theirs are measured on the whole, so those are shown as \"about\": for one swing a number can be well out. It shows the hips square at impact when they are open, so no number is given there. Look for a change across several swings, not at one.")
+                 : numbers.isEmpty
                  ? "Drag the figure to turn it. The figure is the phone's own estimate of the body from one camera. Filmed face-on, its numbers did not hold up when checked on tour players' swings, so none are shown."
                  : "Drag the figure to turn it. The figure is the phone's own estimate of the body from one camera. Checked on tour players' swings, its forward bend holds up and its hip turn at the top is roughly where theirs is measured, so those are shown. It shows the shoulders turning only about half as far as they really do, and the hips square at impact when they are open, so no number is given for those. Compare your own swings with each other.")
                 .font(.caption2).foregroundStyle(Theme.secondaryText)
@@ -293,12 +325,18 @@ struct Body3DSheet: View {
         .card()
     }
 
-    private func tile(_ title: String, _ value: Double?, rough: Bool = false) -> some View {
+    /// `narrow`: one of three in a row, so its title may take two lines and its number shrink a
+    /// little, and all three keep their numbers on one level.
+    private func tile(_ title: String, _ value: Double?, rough: Bool = false, narrow: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(Theme.secondaryText)
+                .lineLimit(narrow ? 2 : 1, reservesSpace: narrow)
+                .fixedSize(horizontal: false, vertical: true)
             Text((rough && value != nil ? "about " : "") + (value.map { String(format: "%.0f°", $0) } ?? "–"))
                 .font(.title3.monospacedDigit().bold())
                 .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .card(padding: 12)
     }

@@ -19,7 +19,13 @@ xcrun swiftc -O -o "$out" $measure \
   SwingLab/Analysis/LumaReader.swift SwingLab/Analysis/ClubTracker.swift \
   SwingLab/Analysis/ClubDetector.swift \
   SwingLab/Analysis/Pose3D.swift SwingLab/Analysis/Kinematics.swift \
+  SwingLab/Models/BodyModelMaths.swift SwingLab/Analysis/BodyModel3D.swift \
   SwingLab/Models/OverlayGeometry.swift SwingLab/Analysis/OverlayExport.swift \
   SwingLab/Analysis/SoundStrip.swift SwingLab/Analysis/ImpactSound.swift \
   "$main"
+# The second 3D body model goes beside the tool, which looks for it there.
+if [ -d SwingLab/Resources/PoseLandmarks.mlpackage ]; then
+  rm -rf "$out.PoseLandmarks.mlpackage"
+  cp -R SwingLab/Resources/PoseLandmarks.mlpackage "$out.PoseLandmarks.mlpackage"
+fi
 echo "tool built: $out"

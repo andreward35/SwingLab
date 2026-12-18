@@ -54,6 +54,15 @@ jobs:
           grep -E "\.swift:[0-9]+:[0-9]+: warning:" build.log | sed 's#.*/SwingLab/##' | sort -u | cut -c1-260 | head -150 || true
           echo "===== RESULT ====="
           grep -E "BUILD (SUCCEEDED|FAILED)" build.log || true
+          # The second 3D body model has to be inside the app, made ready for the phone.
+          if [ "$status" = 0 ]; then
+            model=build/dd/Build/Products/Debug-iphonesimulator/SwingLab.app/PoseLandmarks.mlmodelc
+            if [ -d "$model" ]; then
+              echo "body model in the app: $(du -sh "$model" | cut -f1)"
+            else
+              echo "error: the 3D body model (PoseLandmarks) is not inside the app"; status=1
+            fi
+          fi
           exit $status
 
       - name: Privacy check (the app may only contact apple.com, and only from one file)

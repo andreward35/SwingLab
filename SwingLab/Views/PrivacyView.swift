@@ -120,6 +120,14 @@ struct PrivacyView: View {
             }
 
             Section {
+                fact("The 3D figure's body model",
+                     "The figure in the 3D view is worked out on this iPhone by a body model from Google's MediaPipe project, used under the Apache License 2.0 and rewritten to run here. Nothing is sent to Google or to anyone else.",
+                     "figure.stand")
+            } header: {
+                Text("Built with")
+            }
+
+            Section {
                 Button("Delete all swings and videos", role: .destructive) { confirmDelete = true }
                     .disabled(swings.isEmpty)
             } footer: {
