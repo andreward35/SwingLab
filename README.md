@@ -96,7 +96,9 @@ filter (arXiv 2012.09393).
   to fix (step into frame, prop the phone, dim light).
 - **Impact by sound.** The strike is found in the clip's soundtrack, which times impact far
   more finely than video frames. No strike means a practice swing; "Keep real shots only"
-  skips those.
+  skips those. Rehearsed on a cloud Mac with a click added to a clip at the known moment of
+  impact (heard within a thousandth of a second) and a clip with sound but no click (read as
+  a practice swing); never yet with a real strike through a phone's microphone.
 - **Apple Watch app (experimental).** Wear the watch on your lead wrist, tap Start on the
   watch and start range mode on the phone. The watch feels each swing, measures a wrist
   tempo, and shows the phone's verdict with a tap on the wrist. The club can be changed and

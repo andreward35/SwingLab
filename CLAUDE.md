@@ -139,10 +139,18 @@ re-made copy. Seen and left, for the owner or the first phone session: the invit
 phone's code live in the Keychain in a way that travels with a backup to a new phone (kind
 to a member who upgrades, but a restored second phone is invited too).
 
-Two pieces of phone-only code have run outside a simulator, on a cloud Mac in the dress
-rehearsal (`REHEARSE_EXPORT` in `Tools/analyze/main.swift`, checked by `rehearsal_check.py`):
-the clip with body lines (`OverlayExport`) and the removal of sound (`SoundStrip`, the core
-of `SoundRemover`). Sound removal, on a clip given a sound track (a tone, not a microphone
+Three pieces of phone-only code have run outside a simulator, on a cloud Mac in the dress
+rehearsal (`Tools/analyze/main.swift`, two of them under `REHEARSE_EXPORT`, checked by
+`rehearsal_check.py`): the clip with body lines (`OverlayExport`), the removal of sound
+(`SoundStrip`, the core of `SoundRemover`) and timing impact by the sound of the strike
+(`ImpactSound.find(url:near:)`, which the tool calls in the importer's order: listen, then
+club tracking, keeping the sound's time and `ballStruck` through it). Impact by sound, on a
+clip given a click where the hand labels have impact: heard within a thousandth of a second
+of where it was put (so reading a phone's kind of sound file adds no delay of its own),
+the swing timed from it and counted as a real shot; a clip with a plain tone and no click
+read as no strike (a practice swing); clips without sound said nothing. Not seen: a real
+strike through a real microphone, wind, a neighbour's shot, or how late the sound really
+arrives (`soundTravelDelay` assumes the phone is 3 m from the ball). Sound removal, on a clip given a sound track (a tone, not a microphone
 recording): the copy had no sound track, the same 111 pictures with the first and last shown
 at the same times, and the same turn note. The clip with body lines, made from every
 rehearsal clip: all
