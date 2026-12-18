@@ -33,6 +33,8 @@ jobs:
 
       - name: Fetch the reference clips, their labels and the body model
         run: |
+          # The model's library asks for these two even when it draws nothing.
+          sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgles2
           git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip -q install gdown scipy mediapipe
@@ -50,8 +52,10 @@ jobs:
 
       - name: Read the swings in 3D
         run: |
+          set -o pipefail
           source Tools/bodymodel/run.env
-          /tmp/venv/bin/python Tools/bodymodel/measure.py /tmp/clips /tmp/labels.tsv /tmp/pose.task "$PER_VIEW" 2>/tmp/errors.log | tee /tmp/bodymodel.log
+          /tmp/venv/bin/python Tools/bodymodel/measure.py /tmp/clips /tmp/labels.tsv /tmp/pose.task "$PER_VIEW" 2>/tmp/errors.log | tee /tmp/bodymodel.log \
+            || { tail -20 /tmp/errors.log; exit 1; }
           grep -v -E "^(W0000|I0000|WARNING|INFO)" /tmp/errors.log | tail -20 || true
 
       - name: Sum up

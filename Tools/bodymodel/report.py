@@ -63,3 +63,5 @@ for view in ["down-the-line", "face-on"]:
     print("  chest turned 70 to 120 at the top: %s; chest 20 to 70 more than pelvis: %s; pelvis 15 to 65 open at impact: %s"
           % (share("topChest", 70, 120), share("topDifference", 20, 70), share("impactPelvis", -65, -15)))
 print("\nBODY MODEL REPORT: %d rows" % len(rows))
+if not rows:
+    sys.exit("no swing was read: the check did not run")
