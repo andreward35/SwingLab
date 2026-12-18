@@ -177,7 +177,10 @@ func measure() throws {
                  // Cheaper ways of running the model, to see what each would cost the reading:
                  // one look at each picture instead of two, and every other picture.
                  "oneLookPelvis", "oneLookChest", "oneLookDoubt", "thinPelvis", "thinChest", "thinDoubt",
-                 "bothPelvis", "bothChest", "bothDoubt", "squareRatio", "squareShift"]
+                 "bothPelvis", "bothChest", "bothDoubt", "squareRatio", "squareShift",
+                 // And one that costs nothing more: the two looks averaged, instead of the
+                 // second taken alone.
+                 "meanPelvis", "meanChest", "meanDoubt"]
     print("ROWBM\t" + names.joined(separator: "\t"))
     let files = try FileManager.default.contentsOfDirectory(atPath: squaresFolder).filter { $0.hasSuffix(".json") }
     var secondSquares = 0, worstMiddle = 0.0, worstAngle = 0.0, oneLook = 0, pictures = 0
@@ -187,6 +190,7 @@ func measure() throws {
         var row: [String: String] = ["id": String(clip.id), "view": clip.view, "flipped": clip.flipped ? "1" : "0"]
         var frames: [Pose3DFrame] = []
         var firstFrames: [Pose3DFrame] = []         // from the first look alone
+        var meanFrames: [Pose3DFrame] = []          // from both looks, averaged
         var ratios: [Double] = [], shifts: [Double] = []
         if let data = FileManager.default.contents(atPath: looksFolder + "/" + name),
            let said = try? JSONDecoder().decode(ClipLooks.self, from: data) {
@@ -226,6 +230,15 @@ func measure() throws {
                 }
                 let made = BodyModelMaths.joints(best.world)
                 if made.count >= 10 { frames.append(Pose3DFrame(t: look.t, joints: made)) }
+                // Both looks averaged, point by point; where there was only one, that one.
+                var middle: [[Double]] = best.world
+                if best.world.count == rough.world.count {
+                    for k in middle.indices where middle[k].count == 3 && rough.world[k].count == 3 {
+                        for axis in 0..<3 { middle[k][axis] = (best.world[k][axis] + rough.world[k][axis]) / 2 }
+                    }
+                }
+                let averaged = BodyModelMaths.joints(middle)
+                if averaged.count >= 10 { meanFrames.append(Pose3DFrame(t: look.t, joints: averaged)) }
             }
         }
         let track = Pose3DTrack(frames: BodyModelMaths.steadied(frames), model: Pose3DTrack.secondModel)
@@ -264,6 +277,7 @@ func measure() throws {
             cheaper("oneLook", firstFrames)
             cheaper("thin", everyOther(frames))
             cheaper("both", everyOther(firstFrames))
+            cheaper("mean", meanFrames)
             if !ratios.isEmpty {
                 row["squareRatio"] = String(format: "%.3f", ratios.sorted()[ratios.count / 2])
                 row["squareShift"] = String(format: "%.3f", shifts.sorted()[shifts.count / 2])
