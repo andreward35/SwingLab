@@ -208,5 +208,32 @@ for name in sorted(measured):
 if silenced == 0:
     check(False, "no clip with sound was rehearsed")
 
+# Impact timed by the sound of the strike. One copy has a click put where the hand labels have
+# impact (as heard a few metres away); one has sound with no click in it, which is what a
+# practice swing sounds like; the rest have no sound at all.
+print("the strike, by sound")
+heard_any = False
+for name in sorted(measured):
+    path = os.path.join(results, name, "strike.json")
+    s = json.load(open(path)) if os.path.exists(path) else {}
+    clip = re.match(r"pro-(\d+)", name)
+    if "strike" in name:
+        heard_any = True
+        marked = labels[clip.group(1)][5] if clip and clip.group(1) in labels else None
+        ok = s.get("heard") is True and marked is not None and abs(s["time"] - marked) <= 0.010
+        check(ok, "%s: strike heard at %s (marked by hand: %s; by the pictures alone: %s), %s dB above the background"
+              % (name, "%.3f s" % s["time"] if s.get("heard") else "no time", "%.3f s" % marked if marked is not None else "?",
+                 "%.3f s" % s["pictureImpact"] if "pictureImpact" in s else "?", "%.0f" % s["strength"] if s.get("heard") else "?"))
+        check(s.get("used") is True and measured[name].get("ballStruck") is True,
+              "%s: the swing was timed from the sound and counted as a real shot" % name)
+    elif "sound" in name:
+        check(s.get("heard") is False and measured[name].get("ballStruck") is False,
+              "%s: sound with no click in it is not a strike (a practice swing)" % name)
+    else:
+        check("heard" not in s and measured[name].get("ballStruck") is None,
+              "%s: no sound, so nothing is said about a strike" % name)
+if not heard_any:
+    check(False, "no clip with a strike in its sound was rehearsed")
+
 print("REHEARSAL: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

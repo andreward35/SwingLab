@@ -71,6 +71,34 @@ say("Wrists visible in \(wristFrames) of \(pose.frames.count) frames")
 // 2. Swing analysis
 var metrics = SwingAnalyzer(track: pose, leftHanded: false, faceOn: faceOn).analyze()
 
+// The strike, by sound, exactly as the app listens for it when it saves a clip: a click near
+// impact times impact more finely than the pictures can and says a ball was hit.
+var strike: [String: Any] = [:]
+var strikeLine = "Strike sound: no swing to listen around"
+if let impact = metrics.impactTime {
+    strike["pictureImpact"] = impact
+    switch await ImpactSound.find(url: videoURL, near: impact) {
+    case .hit(let hit):
+        metrics = SwingAnalyzer(track: pose, leftHanded: false, faceOn: faceOn, impactSoundTime: hit.time).analyze()
+        metrics.ballStruck = true
+        strike["heard"] = true
+        strike["time"] = hit.time
+        strike["strength"] = hit.strength
+        strike["used"] = metrics.impactSoundTime != nil
+        strikeLine = String(format: "Strike sound: heard at %.3f s, %.0f dB above the background (impact by the pictures alone: %.3f s; used: %@)",
+                            hit.time, hit.strength, impact, metrics.impactSoundTime != nil ? "yes" : "no, too far from the pictures")
+    case .noStrike:
+        metrics.ballStruck = false
+        strike["heard"] = false
+        strikeLine = "Strike sound: not heard (the clip has sound, with no click near impact)"
+    case .noAudio:
+        strikeLine = "Strike sound: the clip has no sound"
+    }
+}
+if let data = try? JSONSerialization.data(withJSONObject: strike, options: [.prettyPrinted, .sortedKeys]) {
+    try? data.write(to: outURL.appendingPathComponent("strike.json"))
+}
+
 // 3. Club tracking (down the line only)
 var club: ClubTrack?
 if !faceOn, metrics.impactTime != nil {
@@ -95,6 +123,7 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
 } else {
     say("No full swing found.")
 }
+say(strikeLine)
 say("")
 say("FEEDBACK")
 for finding in metrics.findings {

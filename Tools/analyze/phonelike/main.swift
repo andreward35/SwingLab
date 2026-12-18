@@ -7,7 +7,7 @@ import VideoToolbox
 // Rehearsal only: turns a small reference clip into a file shaped like an iPhone recording, so
 // the analysis can be tried on that shape before the owner's own videos arrive. Same pictures
 // and timing, in a 1080 x 1920 portrait frame, HEVC in a .mov.
-// usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored | sound>
+// usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored | sound | strike> [seconds]
 //   upright: stored upright, as an editing app writes it
 //   mirrored: upright, with the picture flipped side to side, which turns a right-handed
 //            swing into a left-handed one (the nearest thing to a left-hander's phone video)
@@ -15,11 +15,14 @@ import VideoToolbox
 //   hdr:     rotated, and marked as 10-bit HDR (HLG), the iPhone camera's default
 //   sound:   rotated, with a sound track (a plain tone), as range mode records with the
 //            microphone on: for rehearsing the removal of sound from a clip
+//   strike:  rotated, with a quiet hiss and one sharp click at the time given in seconds: for
+//            rehearsing how the app times impact from the sound of the strike
 // Ends with a check that the new file, shown the right way up, matches the clip it came from.
 
 let args = CommandLine.arguments
-guard args.count >= 4, ["upright", "rotated", "hdr", "mirrored", "sound"].contains(args[3]) else {
-    print("usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored | sound>")
+guard args.count >= 4, ["upright", "rotated", "hdr", "mirrored", "sound", "strike"].contains(args[3]),
+      args[3] != "strike" || (args.count >= 5 && Double(args[4]) != nil) else {
+    print("usage: phonelike <in.mp4> <out.mov> <upright | rotated | hdr | mirrored | sound | strike> [seconds]")
     exit(2)
 }
 let sourceURL = URL(fileURLWithPath: args[1])
@@ -28,7 +31,7 @@ let mode = args[3]
 try? FileManager.default.removeItem(at: outURL)
 
 let shown = CGSize(width: 1080, height: 1920)
-let rotated = mode == "rotated" || mode == "hdr" || mode == "sound"
+let rotated = mode == "rotated" || mode == "hdr" || mode == "sound" || mode == "strike"
 let mirrored = mode == "mirrored"
 let stored = rotated ? CGSize(width: shown.height, height: shown.width) : shown
 
@@ -127,10 +130,10 @@ guard writer.status == .completed, written > 0 else {
     exit(3)
 }
 
-// A sound track beside the picture: a quiet tone as long as the clip, put in without touching
-// the pictures.
+// A sound track beside the picture, as long as the clip, put in without touching the pictures:
+// a quiet tone, or a hiss with one click in it.
 var soundTracks = 0
-if mode == "sound" {
+if mode == "sound" || mode == "strike" {
     let folder = FileManager.default.temporaryDirectory
     let toneURL = folder.appendingPathComponent("phonelike-tone-\(UUID().uuidString).m4a")
     let joinedURL = folder.appendingPathComponent("phonelike-joined-\(UUID().uuidString).mov")
@@ -144,8 +147,25 @@ if mode == "sound" {
             exit(3)
         }
         buffer.frameLength = buffer.frameCapacity
-        for i in 0..<Int(buffer.frameLength) {
-            samples[i] = Float(sin(2 * Double.pi * 440 * Double(i) / 44_100) * 0.2)
+        if mode == "strike", let clickAt = Double(args[4]) {
+            // A faint hiss, as a quiet range would be, and a click of a few thousandths of a
+            // second that starts sharply and dies away, as club on ball does.
+            var seed: UInt64 = 0x2545F4914F6CDD1D
+            let begins = Int(clickAt * 44_100)
+            for i in 0..<Int(buffer.frameLength) {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let hiss = (Double(seed >> 40) / Double(1 << 24) - 0.5) * 0.004
+                var click = 0.0
+                if i >= begins, i < begins + 441 {
+                    let since = Double(i - begins) / 44_100
+                    click = sin(2 * Double.pi * 3_000 * since) * exp(-since * 600) * 0.8
+                }
+                samples[i] = Float(hiss + click)
+            }
+        } else {
+            for i in 0..<Int(buffer.frameLength) {
+                samples[i] = Float(sin(2 * Double.pi * 440 * Double(i) / 44_100) * 0.2)
+            }
         }
         // The file is finished when this goes out of use at the end of the block.
         let file = try AVAudioFile(forWriting: toneURL, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC,

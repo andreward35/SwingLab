@@ -62,6 +62,12 @@ jobs:
           # One with a sound track, as range mode records with the microphone on.
           /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-phone-sound.mov sound \
             || { echo "No copy with sound could be made on this Mac: sound removal is not rehearsed"; rm -f /tmp/rehearsal/pro-23-phone-sound.mov; }
+          # And one with a click where the hand labels put impact, heard a few metres away
+          # (9 thousandths of a second late), for timing impact by the sound of the strike.
+          click=$(python3 -c "import sys; row=[l.split('\t') for l in open('/tmp/labels.tsv').read().split('\n') if l.split('\t')[0]=='23'][0]; print('%.4f' % (int(row[6].split(',')[5]) / 29.97 + 0.009))")
+          echo "click at $click s"
+          /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-phone-strike.mov strike "$click" \
+            || { echo "No copy with a strike could be made on this Mac: impact by sound is not rehearsed"; rm -f /tmp/rehearsal/pro-23-phone-strike.mov; }
           # All three again flipped side to side: left-handed swings, as far as the body
           # tracking can tell. The app is told nothing about which hand; it has to see it.
           /tmp/phonelike /tmp/rehearsal/pro-23.mp4 /tmp/rehearsal/pro-23-mirror.mov mirrored
