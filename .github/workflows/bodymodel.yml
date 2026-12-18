@@ -1,0 +1,58 @@
+name: Body model check
+
+# Reads another 3D body model (Google's MediaPipe pose, which runs on a phone) on the
+# professional reference swings and prints what it reads, beside what the phone's own model
+# read on the same clips ("3D check"). Run by hand, or by pushing a change to Tools/bodymodel
+# on a claude/** branch (Tools/bodymodel/run.env says how many clips). Linux only, no Mac;
+# nothing is published and no video is kept.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['Tools/bodymodel/**', '.github/workflows/bodymodel.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [heavy, full]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keep one copy of the reference clips (not published)
+        uses: actions/cache@v4
+        with:
+          path: /tmp/videos.zip
+          key: golfdb-videos-160-linux-v1
+
+      - name: Fetch the reference clips, their labels and the body model
+        run: |
+          git clone -q --depth 1 https://github.com/wmcnally/golfdb.git /tmp/golfdb
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip -q install gdown scipy mediapipe
+          /tmp/venv/bin/python Tools/baseline/labels.py /tmp/golfdb/data/golfDB.mat /tmp/labels.tsv
+          if [ ! -f /tmp/videos.zip ]; then
+            for attempt in 1 2 3; do
+              /tmp/venv/bin/gdown -q 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O /tmp/videos.zip && break
+              echo "download attempt $attempt failed"; sleep 20
+            done
+          fi
+          unzip -q /tmp/videos.zip -d /tmp/clips
+          curl -sS -L --fail -o /tmp/pose.task \
+            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${{ matrix.size }}/float16/latest/pose_landmarker_${{ matrix.size }}.task"
+          ls -la /tmp/pose.task
+
+      - name: Read the swings in 3D
+        run: |
+          source Tools/bodymodel/run.env
+          /tmp/venv/bin/python Tools/bodymodel/measure.py /tmp/clips /tmp/labels.tsv /tmp/pose.task "$PER_VIEW" 2>/tmp/errors.log | tee /tmp/bodymodel.log
+          grep -v -E "^(W0000|I0000|WARNING|INFO)" /tmp/errors.log | tail -20 || true
+
+      - name: Sum up
+        run: python3 Tools/bodymodel/report.py /tmp/bodymodel.log
