@@ -2022,6 +2022,14 @@ do {
     check(!narrow.oneBlock, "a chest 30 further round than the hips is a reading")
     check(Kinematics.oneBlockBelow == 25, "the line between them is 25 degrees")
 
+    // The made-up figure of the demo swings (screenshot 18) must show its turn.
+    let demo: Pose3DTrack = Synthetic3D.track(address: 1.0, top: 1.9, impact: 2.2)
+    let demoSign: Double = Kinematics.turnSign(demo, topIndex: demo.index(nearest: 1.9))
+    let demoTurn: Kinematics.TopTurn = Kinematics.topTurn(demo, topTime: 1.9, impactTime: 2.2, sign: demoSign)
+    let demoSingle: BodyAngles = Kinematics.angles(demo, at: demo.index(nearest: 1.9) ?? 0, sign: demoSign)
+    print("  the demo figure: chest \(fmt(demoTurn.chest ?? -1, 0)), hips \(fmt(demoTurn.pelvis ?? -1, 0)) (one picture: \(fmt(demoSingle.chestTurn ?? -1, 0)) and \(fmt(demoSingle.pelvisTurn ?? -1, 0)))")
+    check(!demoTurn.oneBlock && abs((demoTurn.chest ?? 0) - (demoSingle.chestTurn ?? 99)) < 3, "the demo figure's turn is shown, and is what its top picture has")
+
     let few: Kinematics.TopTurn = top(turning(pelvis: swung(45), chest: swung(100), sparse: true))
     check(few.chest == nil && few.pelvis == nil && !few.oneBlock, "two pictures are not a backswing: no turn, and no verdict on it")
 }
