@@ -468,6 +468,57 @@ no turn at impact, no side bend and no kinematic sequence, and nothing at all fa
 "make a fuller turn" remark like the 3D apps give would need a body model trained for it,
 which is what those companies built.
 
+### A second 3D body model, tried on the same swings
+
+Google's MediaPipe pose model (BlazePose GHUM; made to run on a phone, Apache 2.0) was read
+on the same 300 reference swings, measured the same way (`Tools/bodymodel`, the "Body model
+check" job; Linux, no Mac). It is not in the app. Its "heavy" size, down the line, middle
+value with the range that holds four swings in five:
+
+| Down the line | MediaPipe, heavy | The phone's own model | Motion capture of good players |
+|---|---|---|---|
+| Forward bend at address | 32 (25 to 38) | 31 | 30 to 40 |
+| Pelvis turn at the top | 44 (25 to 61) | 45 | about 45 to 55 |
+| Chest turn at the top | 103 (56 to 129) | 48 | about 90 to 105 |
+| Chest minus pelvis at the top | 59 (25 to 76) | 2 | about 35 to 55 |
+| Pelvis turn at impact | -7 (-25 to 13) | -1 | about 35 to 45 open |
+| Side bend at impact | 6 (1 to 17) | 3 | about 25 to 35 |
+
+So this model does see the chest out-turn the hips going back, and its middle professional
+stands where motion capture has him. Three things keep it from being a measurement of one
+swing yet:
+
+- **It only reads a swing that looks right-handed.** The same 150 clips flipped side to side
+  (the same swings made with the other hand) read chest 66, pelvis 59: one block again. The
+  set's left-handers show it both ways round: as filmed, chest 56 and pelvis 69 (7 clips);
+  flipped, so that they look right-handed, chest 108 and pelvis 43. The four sharp phone
+  clips did the same (as filmed 83 to 117 for the chest, flipped 54 to 65). The cure is to
+  flip a left-hander's pictures before the model sees them and flip its answer back, which
+  gives a left-hander exactly the reading a right-hander gets. Anything built on this model
+  must do that; the app knows the hand from the 2D tracking.
+- **The spread is too wide to be the golfers.** Four in five chest readings run from 56 to
+  129, where motion capture has players within about ten degrees of each other. One player's
+  clips differ from each other by about 22 degrees, and the "full" size of the same model
+  (a fifth as big) reads the same swing a median 23 degrees differently (its middle: chest
+  86, pelvis 38). On these small broadcast pictures a single reading says little.
+- **Sharp video is steadier, but not proven.** On the four phone clips the reading hardly
+  moved when the picture was padded, cropped, brightened or shrunk to a quarter (chest
+  within about 3 degrees, pelvis within 2). The four clips, one golfer, read 118, 104, 94
+  and 84 for the chest (pelvis 46, 43, 43, 31), which is more than one golfer's swings
+  should differ; whether that is the swings, the clubs or where the camera stood is not
+  known. Filming the same swing several times from one spot would tell.
+
+Nothing at impact holds (hips read square, as with the phone's own model), and nothing
+face-on (chest 45 at the top, pelvis 28).
+
+The model can be run by the iPhone: `Tools/bodymodel/convert.py` rewrites it step by step
+in Apple's Core ML format, and on a cloud Mac the copy gave the same joints as the original
+to a hundredth of a pixel on five frames of a swing (`verify.py`). That is the copy that
+works in whole numbers (53 MB); the half-size copy (27 MB), which is what the Neural Engine
+would run, put joints up to 10 pixels and 2.5 cm away, so it is not the one to use. Not
+done: the model inside the app (finding the golfer's square in the picture, the flip for
+left-handers, reading it at the moments the 3D view wants).
+
 ## Starting from the miss
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and

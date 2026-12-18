@@ -47,6 +47,11 @@ feature list by version, and its Accuracy and Privacy sections.
   `Tools/pose3d/run.env`) and prints turn and bend at address, top and impact, as-is and with
   the small pictures enlarged. It needs a Mac and starts on any push that touches
   `Tools/pose3d/**`, so don't touch those files in passing.
+- `.github/workflows/bodymodel.yml` ("Body model check") reads another 3D body model
+  (MediaPipe's, not in the app) on the same sample of reference clips, on Linux, and starts
+  on any push that touches `Tools/bodymodel/**` on a `claude/**` branch. Run by hand with
+  `copy_check` on, it does one thing on a Mac instead: rewrites that model in Core ML
+  (`convert.py`) and checks the copy against the original (`verify.py`).
 - Downloading Actions artifacts may be blocked; read results from logs (`gh run view --log`) and
   from the `ci-screenshots` and `ci-results` branches instead.
 - The Xcode project is hand-written and uses synchronized folders (objectVersion 77): new files
@@ -311,6 +316,19 @@ video is still to come.
    opens the demo swing with remarks (`-openOldest YES`) and shows the "Look at" buttons. Not
    pictured anywhere: the clip beside the figure, and the dots above the slider (they need a
    video's length, and the simulator has no video).
+1c. A second 3D body model was measured (MediaPipe pose, "heavy"; `Tools/bodymodel`, table in
+   `Docs/swing-knowledge.md`, "A second 3D body model"). Down the line it has the middle
+   professional's chest at 103 at the top and pelvis at 44, where motion capture has them,
+   but only when the swing looks right-handed: flipped pictures, and the set's left-handers
+   as filmed, read as one block again, so a left-hander's pictures must be flipped before
+   the model and its answer flipped back (the owner is left-handed). One swing's reading is
+   not proven: wide spread on the small reference clips, steady on four sharp phone clips
+   but differing between them by more than one golfer should. Impact and face-on fail as
+   before. It converts to Core ML and the whole-number copy (53 MB) matches the original on
+   a cloud Mac. Not in the app; putting a 53 MB model by another company into the app is
+   the owner's decision (asked, not answered). If built: the model works on a square around
+   the golfer (the 2D tracking can give it), the app flips for left-handers, and no number
+   from it is judged until the owner has filmed one swing several times from one spot.
 2. Owner: add the `INVITE_PRIVATE_KEY` secret, then test the "Make invite code" job.
 3. The dark "Night" style is built (`SwingLab/Views/Theme.swift`; take colours and building
    blocks from there, not stock iOS colours). The original mockups were never in the repository,
