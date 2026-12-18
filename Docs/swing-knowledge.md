@@ -528,7 +528,8 @@ the square the model itself asks for, which is the kind it was taught on. A left
 square is flipped side to side on the way in, and the answer flipped back with left and
 right changed over, so the figure that comes back is the left-hander. Each joint is then
 moved half-way toward the line between the pictures before and after, to take the shake
-out. If the model cannot read the swing from address to impact, the phone's own model is
+out. The figure gets feet (heel and toe) and hands (the middle of the knuckles) from the
+model's own points for them. If the model cannot read the swing from address to impact, the phone's own model is
 used as before.
 
 Run that way on a cloud Mac in the dress rehearsal (three reference clips and their

@@ -332,7 +332,10 @@ video is still to come.
    one block again. So the app shows a left-hander to it flipped side to side and flips the
    answer back (`BodyModelMaths.read`; the owner is left-handed). How it is run
    (`SwingLab/Analysis/BodyModel3D.swift`): the golfer in a square the 2D tracking gives,
-   then again in the square the model itself asks for; the phone's own model is the fallback.
+   then again in the square the model itself asks for (one look alone read the four phone
+   clips up to 10 degrees differently at the pelvis, neither nearer the maker's own code, so
+   two were kept); the phone's own model is the fallback. Its figure has feet and hands
+   (`Pose3DTrack.endings`), drawn when they are there.
    The screen shows chest turn at the top as well, as "about", never judged
    (`Kinematics.shown(faceOn:model:)`); impact and face-on fail as before and show nothing.
    The model file is `SwingLab/Resources/PoseLandmarks.mlpackage` (27 MB: the model's own

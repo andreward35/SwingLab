@@ -125,7 +125,12 @@ enum BodyModelMaths {
             "leftWrist": own(world[15]), "rightWrist": own(world[16]),
             "leftHip": own(world[23]), "rightHip": own(world[24]),
             "leftKnee": own(world[25]), "rightKnee": own(world[26]),
-            "leftAnkle": own(world[27]), "rightAnkle": own(world[28])
+            "leftAnkle": own(world[27]), "rightAnkle": own(world[28]),
+            // Feet and hands, so the figure stands on something and holds something: the
+            // hand is taken as the middle of the first and last knuckles.
+            "leftHeel": own(world[29]), "rightHeel": own(world[30]),
+            "leftToe": own(world[31]), "rightToe": own(world[32]),
+            "leftHand": own(mid(world[17], world[19])), "rightHand": own(mid(world[18], world[20]))
         ]
     }
 

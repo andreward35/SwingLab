@@ -1881,6 +1881,22 @@ do {
     check(whole, "every line of the figure has both its joints")
     let crown: Float = straight.frames[0].joints["topHead"]?[1] ?? 0, head: Float = straight.frames[0].joints["centerHead"]?[1] ?? 0
     check(crown > head && head > (straight.frames[0].joints["centerShoulder"]?[1] ?? 9), "the top of the head is above the ears, and the ears above the shoulders")
+    // Feet and hands come from the model's own points for them.
+    var parts: [[Double]] = [[Double]](repeating: [0, 0, 0], count: 39)
+    parts[23] = [-0.1, 0, 0]; parts[24] = [0.1, 0, 0]
+    parts[27] = [-0.1, 0.8, 0]; parts[29] = [-0.1, 0.85, 0.05]; parts[31] = [-0.1, 0.86, -0.15]
+    parts[15] = [0.2, -0.1, -0.3]; parts[17] = [0.2, -0.02, -0.34]; parts[19] = [0.2, -0.02, -0.30]
+    let ends: [String: [Float]] = Maths.joints(parts)
+    let toe: [Float] = ends["leftToe"] ?? [], heel: [Float] = ends["leftHeel"] ?? [], palm: [Float] = ends["leftHand"] ?? []
+    check(toe.count == 3 && heel.count == 3 && abs(toe[1] - (-0.86)) < 1e-6 && abs(toe[2] - 0.15) < 1e-6 && abs(heel[2] - (-0.05)) < 1e-6,
+          "the figure has feet: heel and toe below the ankle, the toe nearer the camera when the model says so")
+    check(palm.count == 3 && abs(palm[1] - 0.02) < 1e-6 && abs(palm[2] - 0.32) < 1e-6, "and hands: the middle of the knuckles")
+    check(Pose3DTrack.endings.allSatisfy { ends[$0.0]?.count == 3 && ends[$0.1]?.count == 3 }, "every foot and hand line has both its ends")
+    let demoFrame: Pose3DFrame = swing.frames[0]
+    check(Pose3DTrack.endings.allSatisfy { demoFrame.joints[$0.0]?.count == 3 && demoFrame.joints[$0.1]?.count == 3 }, "the made-up swing has feet and hands too")
+    let demoToe: Float = demoFrame.joints["leftToe"]?[0] ?? 0, demoHeel: Float = demoFrame.joints["leftHeel"]?[0] ?? 0
+    check(demoToe > demoHeel && (demoFrame.joints["leftToe"]?[1] ?? 0) < (demoFrame.joints["leftAnkle"]?[1] ?? 0), "its toes point toward the ball, under the ankles")
+
     let shoulder: [Float] = straight.frames[10].joints["leftShoulder"] ?? [], given: [Float] = swing.frames[10].joints["leftShoulder"] ?? []
     check(shoulder.count == 3 && given.count == 3 && abs(shoulder[0] - given[0]) < 1e-5 && abs(shoulder[1] - given[1]) < 1e-5 && abs(shoulder[2] - given[2]) < 1e-5,
           "up is up and toward the camera is toward the camera again")

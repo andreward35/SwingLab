@@ -157,6 +157,11 @@ struct Pose3DTrack: Codable, Sendable {
         return times
     }
 
+    /// Feet and hands, which only the second body model gives: drawn when they are there.
+    static let endings: [(String, String)] = [
+        ("leftHeel", "leftToe"), ("rightHeel", "rightToe"), ("leftWrist", "leftHand"), ("rightWrist", "rightHand")
+    ]
+
     /// Compass heading of the line from joint `a` to joint `b`, seen from above, in degrees.
     func heading(_ a: String, _ b: String, at i: Int) -> Double? {
         guard let p = frames[i].joints[a], let q = frames[i].joints[b], p.count == 3, q.count == 3 else { return nil }

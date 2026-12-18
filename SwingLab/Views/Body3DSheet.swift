@@ -346,7 +346,8 @@ struct Body3DSheet: View {
     /// How thick each part of the figure is, in metres, by the joint at its far end.
     private static let thickness: [String: Double] = [
         "centerHead": 0.09, "leftElbow": 0.075, "rightElbow": 0.075, "leftWrist": 0.06, "rightWrist": 0.06,
-        "leftKnee": 0.11, "rightKnee": 0.11, "leftAnkle": 0.085, "rightAnkle": 0.085
+        "leftKnee": 0.11, "rightKnee": 0.11, "leftAnkle": 0.085, "rightAnkle": 0.085,
+        "leftToe": 0.07, "rightToe": 0.07, "leftHand": 0.065, "rightHand": 0.065
     ]
     private static let limbs: [(String, String)] = [
         ("centerShoulder", "centerHead"),
@@ -384,9 +385,15 @@ struct Body3DSheet: View {
         var seen: [String: (point: CGPoint, near: Double)] = [:]
         for (name, p) in frame.joints where p.count == 3 { seen[name] = place(p) }
 
-        // The ground under the feet.
+        // The ground under the feet: under the soles when the figure has feet, a little
+        // under the ankles when it does not.
         if let left = frame.joints["leftAnkle"], let right = frame.joints["rightAnkle"], left.count == 3, right.count == 3 {
-            let ground = min(left[1], right[1]) - 0.06
+            var ground = min(left[1], right[1]) - 0.06
+            let soles: [Float] = ["leftHeel", "rightHeel", "leftToe", "rightToe"].compactMap { name in
+                guard let p = frame.joints[name], p.count == 3 else { return nil }
+                return p[1]
+            }
+            if soles.count == 4, let lowest = soles.min() { ground = lowest - 0.04 }
             var ring = Path()
             for step in 0..<48 {
                 let angle = Double(step) * .pi / 24
@@ -399,7 +406,7 @@ struct Body3DSheet: View {
 
         // Every part with how near it is, farthest first.
         var parts: [(near: Double, part: Part)] = []
-        for (from, to) in Self.limbs {
+        for (from, to) in Self.limbs + Pose3DTrack.endings {
             if let a = seen[from], let b = seen[to] { parts.append((near: (a.near + b.near) / 2, part: Part.limb(from, to))) }
         }
         let corners: [(point: CGPoint, near: Double)] = ["leftShoulder", "rightShoulder", "rightHip", "leftHip"].compactMap { seen[$0] }

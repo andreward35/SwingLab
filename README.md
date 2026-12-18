@@ -669,6 +669,11 @@ Two things to know about it:
   far wider than golfers do, and four sharp phone clips of one golfer read 84 to 118. The
   screen says so. Look for a change across several swings.
 
+The figure it makes has feet and hands (the phone's own model stops at the ankles and
+wrists), so it stands on the ground. Drawn from the four phone clips' own readings and looked
+at by eye, it is a believable golfer from all three views: bent over the ball at address,
+arms up and shoulders well round at the top, upright at the finish.
+
 At impact and face-on it does no better than the phone's own model, so nothing is shown
 there. If it cannot read a swing from address to impact, the phone's own model makes the
 figure as before. A figure saved by the older model is made again the next time its swing's

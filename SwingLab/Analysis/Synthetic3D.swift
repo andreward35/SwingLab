@@ -90,6 +90,14 @@ enum Synthetic3D {
         let leftElbow = add(mix(leftShoulder, leftWrist, 0.5), (0.02, -0.06, 0))
         let rightElbow = add(mix(rightShoulder, rightWrist, 0.5), (0.02, -0.06, 0))
 
+        // Feet toward the ball, and hands a little past the wrists along the forearms.
+        func sole(_ ankle: V, _ along: Double) -> V { add(ankle, (along, -0.045, 0)) }
+        func palm(_ wrist: V, _ elbow: V) -> V {
+            let arm: V = (wrist.x - elbow.x, wrist.y - elbow.y, wrist.z - elbow.z)
+            let length = max(1e-9, dot(arm, arm).squareRoot())
+            return add(wrist, scaled(arm, 0.08 / length))
+        }
+
         func f(_ v: V) -> [Float] { [Float(v.x), Float(v.y), Float(v.z)] }
         return Pose3DFrame(t: t, joints: [
             "root": [0, 0, 0], "spine": f(scaled(spineLine, 0.25)), "centerShoulder": f(chestCentre),
@@ -99,7 +107,10 @@ enum Synthetic3D {
             "leftWrist": f(leftWrist), "rightWrist": f(rightWrist),
             "leftHip": f(leftHip), "rightHip": f(rightHip),
             "leftKnee": f(leftKnee), "rightKnee": f(rightKnee),
-            "leftAnkle": f(leftAnkle), "rightAnkle": f(rightAnkle)
+            "leftAnkle": f(leftAnkle), "rightAnkle": f(rightAnkle),
+            "leftHeel": f(sole(leftAnkle, -0.05)), "rightHeel": f(sole(rightAnkle, -0.05)),
+            "leftToe": f(sole(leftAnkle, 0.17)), "rightToe": f(sole(rightAnkle, 0.17)),
+            "leftHand": f(palm(leftWrist, leftElbow)), "rightHand": f(palm(rightWrist, rightElbow))
         ], hips: [0, 0, -3.5])
     }
 }
