@@ -13,6 +13,9 @@
 #        Tools/checks.sh evaluate-tool <where to put it>
 #        Tools/checks.sh measure-files    the list of files that turn tracking into measurements
 #                                         (Tools/analyze/build.sh builds the video tool from it)
+#        Tools/checks.sh bodymodel-tool <where to put it>
+#                                         the second 3D body model's sums as a tool
+#                                         (.github/workflows/bodymodel.yml, "the app's way")
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -53,6 +56,11 @@ case "${1:-}" in
 
   evaluate-tool)
     evaluate_tool "${2:?where should the tool go?}"
+    ;;
+
+  bodymodel-tool)
+    $SWIFTC -O -o "${2:?where should the tool go?}" $MEASURE SwingLab/Analysis/Kinematics.swift \
+      SwingLab/Models/BodyModelMaths.swift Tools/bodymodel/applike/main.swift
     ;;
 
   real-swings)

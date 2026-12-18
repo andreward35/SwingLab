@@ -5,6 +5,10 @@ name: Body model check
 # read on the same clips ("3D check"). Run by hand, or by pushing a change to Tools/bodymodel
 # on a claude/** branch (Tools/bodymodel/run.env says how many clips). Linux only, no Mac;
 # nothing is published and no video is kept.
+#
+# "way: app" reads the same clips the way the app reads a swing instead of through the model's
+# own code: the golfer in a square the app's saved 2D tracking gives, a left-hander flipped,
+# two looks, and the app's own Swift files doing the sums (Tools/bodymodel/applike).
 on:
   push:
     branches: ['claude/**']
@@ -30,9 +34,11 @@ jobs:
         # The model comes in sizes; "heavy" read the swings best, "full" is a fifth of its size.
         # "mirrored" flips every picture side to side: the same swings made with the other hand.
         include:
-          - {size: heavy, pictures: as-is}
-          - {size: heavy, pictures: mirrored}
-          - {size: full, pictures: as-is}
+          - {size: heavy, pictures: as-is, way: maker}
+          - {size: heavy, pictures: mirrored, way: maker}
+          - {size: full, pictures: as-is, way: maker}
+          - {size: heavy, pictures: as-is, way: app}
+          - {size: heavy, pictures: mirrored, way: app}
     steps:
       - uses: actions/checkout@v4
 
@@ -62,12 +68,30 @@ jobs:
           ls -la /tmp/pose.task
 
       - name: Read the swings in 3D
+        if: matrix.way == 'maker'
         run: |
           set -o pipefail
           source Tools/bodymodel/run.env
           /tmp/venv/bin/python Tools/bodymodel/measure.py /tmp/clips /tmp/labels.tsv /tmp/pose.task "$PER_VIEW" ${{ matrix.pictures }} 2>/tmp/errors.log | tee /tmp/bodymodel.log \
             || { tail -20 /tmp/errors.log; exit 1; }
           grep -v -E "^(W0000|I0000|WARNING|INFO)" /tmp/errors.log | tail -20 || true
+
+      - name: Read the swings in 3D, the app's way
+        if: matrix.way == 'app'
+        run: |
+          set -o pipefail
+          source Tools/bodymodel/run.env
+          # The app's saved 2D tracking of the same clips says where the golfer is.
+          git clone -q --depth 1 -b ci-baseline "https://github.com/${GITHUB_REPOSITORY}.git" /tmp/ref
+          tar -xzf /tmp/ref/poses.tar.gz -C /tmp/ref
+          /tmp/venv/bin/pip -q install ai-edge-litert
+          unzip -q -o /tmp/pose.task -d /tmp/pose
+          Tools/checks.sh bodymodel-tool /tmp/applike
+          pictures=""; [ "${{ matrix.pictures }}" = "mirrored" ] && pictures=mirrored
+          /tmp/applike squares /tmp/ref/poses /tmp/ref/labels.tsv "$PER_VIEW" /tmp/squares $pictures
+          /tmp/venv/bin/python Tools/bodymodel/applike.py /tmp/clips /tmp/squares /tmp/pose/pose_landmarks_detector.tflite /tmp/looks $pictures 2>/tmp/errors.log | tail -3 \
+            || { tail -20 /tmp/errors.log; exit 1; }
+          /tmp/applike measure /tmp/squares /tmp/looks | tee /tmp/bodymodel.log
 
       - name: Sum up
         run: python3 Tools/bodymodel/report.py /tmp/bodymodel.log

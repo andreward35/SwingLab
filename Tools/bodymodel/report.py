@@ -62,6 +62,17 @@ for view in ["down-the-line", "face-on"]:
         return "%d of %d" % (sum(1 for v in values if low <= v <= high), len(values))
     print("  chest turned 70 to 120 at the top: %s; chest 20 to 70 more than pelvis: %s; pelvis 15 to 65 open at impact: %s"
           % (share("topChest", 70, 120), share("topDifference", 20, 70), share("impactPelvis", -65, -15)))
+# The app's way (applike) says which swings it took for left-handed and showed the model
+# flipped: they should read like the rest.
+if any(r.get("flipped") for r in rows):
+    for mark, what in (("0", "shown as filmed"), ("1", "shown flipped (read as left-handed)")):
+        some = [r for r in rows if r.get("flipped") == mark and number(r, "topChest") is not None]
+        if some:
+            print("\n%s: %d swings" % (what, len(some)))
+            for key in ("topPelvis", "topChest", "topDifference", "addressBend"):
+                print("  %-17s %s" % (key, spread([number(r, key) for r in some])))
+            if len(some) <= 12:
+                print("  clips: " + ", ".join("%s (chest %s, pelvis %s)" % (r["id"], r["topChest"], r["topPelvis"]) for r in some))
 print("\nBODY MODEL REPORT: %d rows" % len(rows))
 if not rows:
     sys.exit("no swing was read: the check did not run")
