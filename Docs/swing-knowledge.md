@@ -788,6 +788,7 @@ real shot can have. What a real phone adds, each tried one at a time:
 | The lens, a tenth out, down the line | speed 55.5 or 68.4 of 62, launch 17.0 or 11.8 of 14 |
 | The lens, a tenth out, face-on | nothing to speak of |
 | 60 pictures a second | 60.8 of 62 from 8 pictures; a driver gives fewer |
+| The ball's width in the picture, 2 pixels in 22 (one real clip, two video readers) | speed 7% apart, angles the same |
 
 So the order of trust is: start direction and its spread (down the line, range mode), then
 launch angle (range mode, which knows the lean and the lens), then speed, and an imported

@@ -208,7 +208,9 @@ from the video", has how it works and every measured weakness; `Docs/swing-knowl
 the sums on made-up shots on Linux (every build); the phone-side reader on made-up shots
 written as phone video on a cloud Mac (`Tools/ballclip`, in the dress rehearsal); the pure
 finder on three real 60-a-second down-the-line clips on Linux, by eye (private, scratch
-only). Not checked anywhere: any number against a launch monitor; a real clip at 240 a
+only), and the same three through the Mac reader (private repo, `app_ref`): same launch and
+start direction to a tenth of a degree, speed the same on two and 7% lower on the third (the
+ball's width read 24 pixels against 22, and width is the ruler for distance). Not checked anywhere: any number against a launch monitor; a real clip at 240 a
 second; a real face-on clip; a left-hander; a mat or a net; how long it takes on a phone
 (it runs after the swing is measured: "Ball: … took N s" in the Diagnostics text, or "none
 followed" with its numbers); the signs of the phone's lean (`BallCamera.leanBack`, from

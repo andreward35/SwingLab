@@ -825,7 +825,13 @@ from the demo swings' made-up numbers.
 phone on its side, bright sun) were put through the same code on Linux. The ball was found
 without a tap in all three and the fitted path sat on the ball in the pictures looked at.
 The numbers were believable for the clubs (a driver in the high 120s mph, two irons in the
-80s) but there was nothing to compare them with. Those clips taught the finder most of what
+80s) but there was nothing to compare them with. The same clips through the app's own reader
+on a cloud Mac gave the same answers for two (driver 57.3 m/s against 57.2 on Linux, launch
+and start direction to a tenth of a degree) and, for the third, the same angles but a speed
+7% lower (36.9 against 39.8): the two machines unpack the video a little differently, the
+ball came out 24 pixels wide on one and 22 on the other, and the ball's width is the ruler
+for how far away it is. So on real video speed is good to a tenth at best, before anything
+else is counted; the angles held. Those clips taught the finder most of what
 it knows: a sunlit ball is half in shadow, white on a shoe looks like a ball, a divot throws
 up bright specks, and the ball disappears against sand and sky.
 
