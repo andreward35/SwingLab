@@ -2288,6 +2288,22 @@ do {
     print("  the same shot with the lean ignored: launch \(fmt(wrongAngle, 1))")
     check(abs(wrongAngle - 14) > 4, "which is why an imported clip, whose lean is not known, is marked rougher")
 
+    // The same pictures read with the wrong lens: an imported clip is given an ordinary one.
+    func withLens(_ shot: SyntheticBall, _ seen: [BallSighting], _ degrees: Double, faceOn: Bool) -> BallLaunch? {
+        var lens: BallCamera = shot.camera
+        lens.longSideFieldOfView = degrees
+        let wrongPicture = BallFlight.Picture(width: Double(shot.width), height: Double(shot.height), camera: lens)
+        let early: [BallSighting] = seen.filter { $0.t < shot.impact + 0.1 }
+        let fitted: BallFlight.Fit? = BallFlight.fit(rest: shot.rest, sightings: early, picture: wrongPicture, camera: lens, faceOn: faceOn,
+                                                     earliest: shot.impact - 0.01, latest: shot.impact + 0.01)
+        return fitted.flatMap { BallFlight.launch(from: $0, rest: shot.rest, picture: wrongPicture, camera: lens, faceOn: faceOn, golferSide: -1) }
+    }
+    let wideLens: BallLaunch? = withLens(big, bigSeen.path, 63 * 1.1, faceOn: false)
+    let narrowLens: BallLaunch? = withLens(big, bigSeen.path, 63 / 1.1, faceOn: false)
+    print("  down the line read with a lens a tenth too wide: speed \(fmt(wideLens?.speed ?? 0, 1)), launch \(fmt(wideLens?.launchAngle ?? 0, 1)), start \(fmt(wideLens?.startDirection ?? 0, 2)); a tenth too narrow: \(fmt(narrowLens?.speed ?? 0, 1)), \(fmt(narrowLens?.launchAngle ?? 0, 1)), \(fmt(narrowLens?.startDirection ?? 0, 2)) (true 62, 14, 2)")
+    check(wideLens != nil && narrowLens != nil, "a wrong lens still gives an answer")
+    check(abs((wideLens?.speed ?? 0) / 62 - 1) < 0.25 && abs((narrowLens?.speed ?? 0) / 62 - 1) < 0.25, "and one that is rougher, not wild")
+
     // A wrong guess at when impact was, as body tracking might give.
     let lateGuess = iron.measured(seconds: 0.2, impactGuess: iron.impact + 0.03)
     let earlyGuess = iron.measured(seconds: 0.2, impactGuess: iron.impact - 0.03)
@@ -2310,6 +2326,9 @@ do {
     let otherSide = faceOnShot(-1).measured(seconds: 0.15)
     print("  face-on iron: speed \(fmt(side.launch?.speed ?? 0, 1)) of 55, launch \(fmt(side.launch?.launchAngle ?? 0, 1)) of 17 in \(side.launch?.sightings ?? 0) pictures; the other way \(fmt(otherSide.launch?.speed ?? 0, 1)), \(fmt(otherSide.launch?.launchAngle ?? 0, 1))")
     check(abs((side.launch?.speed ?? 0) / 55 - 1) < 0.03 && abs((side.launch?.launchAngle ?? 0) - 17) < 0.7, "face-on: speed within 3%, launch angle within 0.7")
+    let faceWide: BallLaunch? = withLens(faceOnShot(1), side.path, 63 * 1.1, faceOn: true)
+    print("  face-on read with a lens a tenth too wide: speed \(fmt(faceWide?.speed ?? 0, 1)) of 55, launch \(fmt(faceWide?.launchAngle ?? 0, 1)) of 17")
+    check(abs((faceWide?.speed ?? 0) / 55 - 1) < 0.05, "face-on the lens hardly matters: the ball's own width is the ruler")
     check(abs((otherSide.launch?.speed ?? 0) - (side.launch?.speed ?? 9)) < 0.4 && abs((otherSide.launch?.launchAngle ?? 0) - (side.launch?.launchAngle ?? 9)) < 0.2,
           "face-on: a ball going the other way (a left-hander) reads the same")
     check(side.launch?.speedIsRough == true && side.launch?.startDirection == nil && side.launch?.curve == nil,

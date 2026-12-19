@@ -754,6 +754,52 @@ and the reason where the reading cannot be right. Nothing is
 judged or advised from it: the three cautions above stand until one swing has been filmed
 several times from one spot. Never run on a phone.
 
+## What the ball's numbers are, and how far to trust them
+
+The app measures the ball's first tenth of a second and shows four numbers, never judged,
+never spoken, never the reason for a remark or a drill (`SwingLab/Models/BallFlight.swift`,
+`SwingLab/Analysis/BallFinder.swift`; the README's "The ball: speed, launch and direction
+from the video" has how it works).
+
+What each number can tell a golfer, by what coaches and launch-monitor makers teach (taught,
+not measured here):
+
+- **Start direction** mostly follows where the club face points at impact (three quarters of it or more,
+  by the launch-monitor makers' figures); the club's path decides most of the
+  curve. So start direction is the nearest thing the app has to seeing the face, which no
+  body measurement shows. The app's number is against where the camera points, so it is only
+  as good as the phone's aim; what it can show honestly is the spread from shot to shot in
+  one session, with the phone left alone.
+- **Curve** is only what shows before the ball is too small to see, a few tenths of a second.
+  A slice that starts straight and bends late will read "none seen". "None seen" is not "none".
+- **Launch angle** and **ball speed** together are most of how far a shot carries. The app
+  does not turn them into a distance: spin decides the rest and it cannot see spin.
+
+Measured on made-up shots (every build): from a clean 240 pictures a second down the line
+with the phone upright, speed within about 2%, launch angle within about half a degree,
+start direction within a tenth of a degree. Those are the sums' own errors and the least a
+real shot can have. What a real phone adds, each tried one at a time:
+
+| What is not known | What it does |
+|---|---|
+| Spin (much less or much more lift than the sums assume) | speed 63.6 or 59.6 of 62, launch 13.5 or 15.0 of 14 |
+| How the phone reads its picture, ball crossing the strips | speed 84 or 67 of 74, opposite ways for opposite hands |
+| The phone's lean (8 degrees, ignored) | launch 22 of 14 |
+| The lens, a tenth out, down the line | speed 55.5 or 68.4 of 62, launch 17.0 or 11.8 of 14 |
+| The lens, a tenth out, face-on | nothing to speak of |
+| 60 pictures a second | 60.8 of 62 from 8 pictures; a driver gives fewer |
+
+So the order of trust is: start direction and its spread (down the line, range mode), then
+launch angle (range mode, which knows the lean and the lens), then speed, and an imported
+clip last of all. The card words speed as "roughly" where the picture's strips matter and
+says when the camera was assumed.
+
+Real video so far: three down-the-line phone clips at 60 pictures a second, phone on its
+side, in bright sun. The ball was found without a tap in each and the fitted path lay on the
+ball in the pictures; the speeds were believable for the clubs. Nothing was there to compare
+them with. No number here has been set against a launch monitor, and until some shots have
+been measured by both, none of them should be given a limit, a verdict or a voice.
+
 ## Starting from the miss
 
 *Taught.* The app's "My miss is…" choice leads the scorecard with these, in this order, and

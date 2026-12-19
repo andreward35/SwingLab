@@ -49,8 +49,10 @@ Everything runs on the phone: no account, no upload.
   a number, with no verdict: see "A picture that moves, and a club reading without a
   verdict"). Under 50% "Club found in", no number is given.
 - **Ball tracer (experimental)** – choose Ball, jump to address, tap the ball. The app tries
-  to follow it after impact and draws a red trace. It draws a path only; it does not measure
-  speed, carry or spin. Expect it to lose the ball against bright sky or at distance.
+  to follow it after impact and draws a red trace. Since the ball's own measuring was added
+  (see "The ball: speed, launch and direction from the video") the app looks for the ball by
+  itself first and this tap is the fallback, for the drawing only. Expect it to lose the ball
+  against bright sky or at distance.
 
 Club tracking and the ball tracer are the least proven parts of the app. If they misbehave,
 the tunable numbers are at the top of the scoring functions in their files.
@@ -738,6 +740,80 @@ never run on the professional swings, and three of the first four real clips rea
 The number is now shown without a verdict: no remark, no drill, no mark on the timeline, no
 range drawn in Trends, and it says so. Setting a real limit means running the club tracking
 over the reference clips, which has not been done.
+
+## The ball: speed, launch and direction from the video
+
+The owner asked what tracks the ball, and for it to come as close to a launch monitor as a
+phone can. Until now nothing measured the ball: the tracer drew a red line where the golfer
+tapped. The app now finds the ball by itself and works out four numbers from the first tenth
+of a second of its flight. They are shown on the swing screen in a card marked
+"Ball (experimental)", every one as "about", and nothing is judged, spoken or advised from
+them.
+
+| Number | Camera angle | How far to trust it |
+|---|---|---|
+| Start direction | down the line | against where the camera points, not against the target |
+| Curve | down the line | only what shows in the first fraction of a second |
+| Launch angle | both | needs to know how the phone leans; range mode measures that |
+| Ball speed | both | "about" when the ball crosses the picture's long side, "roughly" otherwise |
+
+**How it works** (`SwingLab/Models/BallFlight.swift`, `SwingLab/Analysis/BallFinder.swift`).
+The ball at rest is found without a tap: the ground near the feet is compared before and
+after impact, and the small bright spot that was there and is gone is the ball. Its width in
+the picture gives how far away it is, because every golf ball is 42.67 mm across. Each picture
+after impact then gives one sighting of the ball, and the flight is fitted as a straight ray
+leaving the rest spot, bent by gravity, drag and an ordinary amount of backspin. It needs
+the ball in at least five pictures down the line (four at 60 pictures a second, three
+face-on). A candidate that is seen again in
+the same place later (a shoe, a tee, a shadow) is not the ball, and if nothing leaves the
+spot (a practice swing) nothing is shown.
+
+**No side is named.** Direction reads "to your side" or "to the far side" of the camera's
+line, and curve "toward you" or "away from you", so the card reads the same for a left-hander.
+The tests measure each made-up shot again as its mirror image.
+
+**What a phone cannot get, and the app does not pretend to.** Spin, carry and total distance
+need the whole flight or a radar. A launch monitor measures spin; the app assumes an ordinary
+amount, which moves the launch angle by about a degree and the speed by about 4% for a shot
+with very little or very much.
+
+**The phone's own weaknesses, each measured on made-up shots:**
+
+- *How the phone reads a picture.* A phone reads its picture strip by strip along the long
+  side, so a ball that crosses the strips is caught a little early or late. Face-on with the
+  phone upright, and down the line with the phone on its side, a driver at 74 m/s read 84 one
+  way and 67 the other. So those speeds are worded "roughly", with a note saying about a tenth
+  fast or slow. Opposite hands read opposite ways. Launch angle is not affected. Down the
+  line with the phone upright (how range mode films) is not affected either: 61.1 of 62.
+- *A phone that leans.* Tipped back 8 degrees and ignored, a 14 degree launch read 22. Range
+  mode knows the lean; an imported clip is assumed upright and the card says so.
+- *The lens.* Range mode asks the camera for its angle of view; an imported clip gets an
+  ordinary one (63 degrees). Down the line, a lens a tenth wider or narrower than assumed
+  moved a 62 m/s shot to 55.5 or 68.4, its 14 degree launch to 17.0 or 11.8 and its 2 degree
+  start to 2.2 or 1.8. Face-on the lens hardly matters (55.3 of 55): the ball's own width is
+  the ruler.
+- *60 pictures a second.* Works on made-up shots (60.8 of 62 m/s from 8 pictures), but a
+  driver leaves the picture after a handful, so 240 is much the better footing.
+
+**Checked on made-up shots** (every build, on Linux, `Tools/swifttest/main.swift`): a 7 iron at
+62 m/s, 14 degrees up, 2 degrees off line read 61.4, 14.3 and 1.97 from pictures; the same for
+its mirror image; a sunlit ball lit on one half; a divot's debris; a bright club head passing
+through; a wrong guess at when impact was; a ball that never leaves; and face-on at 55 m/s
+read 55.3 with launch 17.0 of 17.
+
+**Seen on real video, once.** Three real down-the-line phone clips (60 pictures a second,
+phone on its side, bright sun) were put through the same code on Linux. The ball was found
+without a tap in all three and the fitted path sat on the ball in the pictures looked at.
+The numbers were believable for the clubs (a driver in the high 120s mph, two irons in the
+80s) but there was nothing to compare them with. Those clips taught the finder most of what
+it knows: a sunlit ball is half in shadow, white on a shoe looks like a ball, a divot throws
+up bright specks, and the ball disappears against sand and sky.
+
+**Not known:** how close any number is to a launch monitor's. That needs the same shots
+measured by both, and until then every number is "about". Also never seen: a real clip at
+240 pictures a second, a real face-on clip, a real left-hander, a range mat, a net a few
+metres away, and how long the ball step takes on a phone (it runs after the swing is
+measured and cannot hold a result up).
 
 ## What a session sounds like, written out
 

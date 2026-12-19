@@ -118,6 +118,7 @@ enum BallMeasure {
         var tried = 0
         var read = 0
         var chosen: (rest: BallRest, launch: BallLaunch, path: [BallSighting])?
+        var why = ""
         for rest in found.prefix(3) {
             tried += 1
             let region = BallFinder.flightRegion(rest: rest, faceOn: faceOn, focal: picture.focal, width: Int(size.w), height: Int(size.h))
@@ -134,9 +135,15 @@ enum BallMeasure {
                 chosen = (rest, solved.launch, solved.path)
                 break
             }
+            // Numbers for the Diagnostics text: how much there was to go on.
+            let moving = flight.frames.filter { !$0.seen.isEmpty }.count
+            let most = flight.frames.map { $0.seen.count }.max() ?? 0
+            why = String(format: ", the spot %@, something moving in %d of %d pictures after it, %d at most in one",
+                         flight.goneAt.map { String(format: "empty %.3f s from the guess", $0 - impactTime) } ?? "never empty",
+                         moving, flight.frames.count, most)
         }
         guard let solved = chosen else {
-            return Outcome(measured: nil, note: "\(found.count) ball-like things found at rest, none followed (\(read) pictures read)")
+            return Outcome(measured: nil, note: "\(found.count) ball-like things found at rest, none followed (\(read) pictures read\(why))")
         }
         let rest = solved.rest
         let about = String(format: "ball %.0f pixels wide, choice %d of %d, %d pictures read", rest.diameter, tried, found.count, read)

@@ -32,6 +32,9 @@ func write(_ shot: SyntheticBall, seconds: Double, to url: URL) async -> Bool {
     guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return false }
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
     input.expectsMediaDataInRealTime = false
+    // A phone's slow-motion video keeps its times to a fine tick. Left to itself the writer may
+    // round them to a 600th of a second, which moves a fast ball several widths.
+    input.mediaTimeScale = 2400
     // The iPhone's own note for portrait video: a quarter turn clockwise, moved back into view.
     input.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: CGFloat(storedHeight), ty: 0)
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -115,6 +118,17 @@ func rehearse(_ name: String, seconds: Double, expectNothing: Bool = false, _ co
     }
     let size = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? Int) ?? 0
     print(String(format: "  clip: %d pictures at %.0f a second, %.1f MB, %.1f s to draw and write", Int(seconds * shot.fps), shot.fps, Double(size) / 1e6, Date().timeIntervalSince(began)))
+    // The times the app's reader gives the pictures: a fast ball is only as well timed as they are.
+    var worst = 0.0
+    var readBack = 0
+    try? await LumaReader.read(url: url, targetFPS: 2000) { frame, _ in
+        let written: Double = (frame.t * shot.fps).rounded() / shot.fps
+        worst = max(worst, abs(frame.t - written))
+        readBack += 1
+        return true
+    }
+    print(String(format: "  read back: %d pictures, each within %.3f ms of the time it was written at", readBack, worst * 1000))
+    check(readBack == Int(seconds * shot.fps) && worst < 0.0002, "the clip keeps every picture and its time")
     let pose = golfer(for: shot, seconds: seconds)
     // The app's guess at impact is a little out, as the sound of a strike arrives late.
     let guess = expectNothing ? 0.3 : shot.impact + 0.012
@@ -145,7 +159,9 @@ func rehearse(_ name: String, seconds: Double, expectNothing: Bool = false, _ co
     }
     check(abs(launch.impactTime - shot.impact) < 0.004, "the moment of the strike within a picture")
     let first = outcome.measured?.points.first
-    check(abs((first?.x ?? 0) * Double(shot.width) - shot.rest.x) < 1.5 && abs((first?.y ?? 0) * Double(shot.height) - shot.rest.y) < 1.5,
+    // A sunlit ball is found by its lit half, so its spot sits a little off the ball's middle.
+    let off: Double = shot.sunlit ? 0.45 * shot.rest.diameter : 1.5
+    check(abs((first?.x ?? 0) * Double(shot.width) - shot.rest.x) < off && abs((first?.y ?? 0) * Double(shot.height) - shot.rest.y) < off,
           "the path starts at the resting ball, the right way up")
     return launch
 }
