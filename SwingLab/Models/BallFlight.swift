@@ -141,7 +141,8 @@ enum BallFlight {
     /// and gravity have bent the flight more than the sums allow for.
     static let launchWindow = 0.10
     /// Limits on what is believed. Outside them the app says nothing.
-    static let speedRange: ClosedRange<Double> = 4...95
+    /// The fastest tour drives leave at about 85 m/s (190 mph).
+    static let speedRange: ClosedRange<Double> = 4...88
     static let launchRange: ClosedRange<Double> = -3...60
     static let startLimit = 35.0
     /// A fit this many pixels out, counted against a picture 1920 tall, is not a ball.

@@ -198,6 +198,31 @@ the line, one face-on) were each read as left-handed without being told, and tim
 measured like the original (`Tools/analyze/rehearsal_check.py`). A real left-hander on phone
 video is still to come.
 
+The ball's numbers (the owner asked for "as close to Trackman as possible", then for both
+start direction down the line and speed face-on) are built and shown, never judged or spoken:
+`SwingLab/Models/BallFlight.swift` (the sums and the wording), `SwingLab/Analysis/BallFinder.swift`
+(finding the ball with no tap), `SwingLab/Analysis/BallMeasure.swift` (the phone-side reader),
+`SyntheticBall` (made-up shots for the tests). README, "The ball: speed, launch and direction
+from the video", has how it works and every measured weakness; `Docs/swing-knowledge.md`,
+"What the ball's numbers are, and how far to trust them", has the order of trust. Checked:
+the sums on made-up shots on Linux (every build); the phone-side reader on made-up shots
+written as phone video on a cloud Mac (`Tools/ballclip`, in the dress rehearsal); the pure
+finder on three real 60-a-second down-the-line clips on Linux, by eye (private, scratch
+only). Not checked anywhere: any number against a launch monitor; a real clip at 240 a
+second; a real face-on clip; a left-hander; a mat or a net; how long it takes on a phone
+(it runs after the swing is measured: "Ball: … took N s" in the Diagnostics text, or "none
+followed" with its numbers); the signs of the phone's lean (`BallCamera.leanBack`, from
+`SetupGuide.lean`: if launch angles on a phone read steadily high or low, look there first).
+Known from the made-up shots: speed is rough when the ball crosses the picture's strips
+(face-on upright, or down the line on its side; opposite ways for opposite hands); an
+imported clip's lens and lean are assumed; spin is assumed. Guards that must stay: nothing
+from under 50 pictures a second or a ball under 6 pixels (clutter on broadcast clips once
+read 207 mph; `rehearsal_check.py` fails if a broadcast clip gets a ball number). The impact
+time the ball fit finds is better than the sound's when the phone is further than 3 m, and
+is not yet used for the swing's timing. Do not give any ball number a limit, a verdict, a
+voice line or a place in the session summary until shots have been measured by the app and
+a launch monitor together.
+
 ## Decisions the owner has made
 
 - Films down the line; face-on is secondary. Main use is at the range, between shots.
@@ -417,6 +442,12 @@ video is still to come.
    footage away is skipped ("Missed the start"), not rescued; a real cure means recording
    through a rolling buffer instead of one movie file. Replaying a clip that kept its sound may
    pause the owner's music.
+4c. The ball: wanted from the owner, in order of worth: (1) range mode clips at 240 pictures
+   a second, down the line, phone upright; (2) a few shots hit beside any launch monitor with
+   its numbers written down per shot (a range with Toptracer or TrackMan bays would do);
+   (3) one face-on clip. Not built: start direction's spread over a session (the honest use
+   of it, since it does not depend on the phone's aim), carry distance (needs spin), and
+   using the ball's own impact time for the swing.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
 5a. Range mode decides "that was a swing" in `SwingLab/Analysis/SwingSpotter.swift` (hands low,

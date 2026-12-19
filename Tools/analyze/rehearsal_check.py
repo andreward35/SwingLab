@@ -299,5 +299,19 @@ for name in mirrors:
     check(bend <= 8, "%s: forward bend at address %.0f (%s: %.0f)"
           % (name, b.get("address", {}).get("forwardBend", 0), against, a.get("address", {}).get("forwardBend", 0)))
 
+# The ball. These clips are small broadcast pictures at thirty a second, far too few to
+# measure a ball from, and the first rehearsal with the ball step in it gave two of them a
+# speed (one 207 mph) from clutter. No number is the right answer for every one of them.
+print("the ball")
+for name in sorted(measured):
+    try:
+        text = open(os.path.join(results, name, "summary.txt")).read()
+    except OSError:
+        text = ""
+    said = re.search(r"^Ball: (.*)$", text, re.M)
+    check(said is not None, "%s: the ball step ran (%s)" % (name, said.group(1)[:90] if said else "no word of it"))
+    check(not os.path.exists(os.path.join(results, name, "ball.json")) and "Ball speed" not in text,
+          "%s: no ball is measured from thirty pictures a second" % name)
+
 print("REHEARSAL: " + ("passed" if failures == 0 else "%d FAILED" % failures))
 sys.exit(0 if failures == 0 else 1)

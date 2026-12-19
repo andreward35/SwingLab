@@ -50,10 +50,16 @@ enum BallFinder {
                    pictureWidth: width, pictureHeight: height)
     }
 
+    /// Fewer pictures a second than this and the ball is in too few of them: on small
+    /// broadcast clips at thirty a second the fit took clutter for a ball and gave it a speed.
+    static let leastPicturesPerSecond = 50.0
+    /// A ball narrower than this in the picture cannot say how far away it is.
+    static let leastBallWidth = 6.0
+
     /// How wide a ball could look, from the golfer's size: a torso is about half a metre.
     static func ballWidths(torso: Double) -> ClosedRange<Double> {
         let like = torso * BallFlight.ballDiameter / 0.5
-        return max(3, like * 0.45)...max(8, like * 2.4)
+        return max(leastBallWidth, like * 0.45)...max(leastBallWidth + 2, like * 2.4)
     }
 
     /// The part of the picture the ball can fly through. Down the line that is everything
@@ -345,13 +351,19 @@ enum BallFinder {
             frames.append((t: p.t, seen: Array(found.prefix(60))))
         }
 
+        /// How fast the pictures came, from their own times.
+        var picturesPerSecond: Double {
+            guard frames.count >= 2 else { return 240 }
+            return Double(frames.count - 1) / max(1e-4 * Double(frames.count - 1), frames[frames.count - 1].t - frames[0].t)
+        }
+
         /// Makes the launch of what was seen, or nil when no ball's flight is in it.
         /// `golferSide` is -1 when the golfer stands to the picture's left of the ball, +1
         /// to its right.
         func solve(picture: BallFlight.Picture, camera: BallCamera, golferSide: Double,
                    scan: BallScan? = nil) -> (launch: BallLaunch, path: [BallSighting])? {
-            guard let goneAt, frames.count >= 3 else { return nil }
-            let step = frames.count >= 2 ? max(1e-4, (frames[frames.count - 1].t - frames[0].t) / Double(frames.count - 1)) : 1.0 / 240
+            guard let goneAt, frames.count >= 3, picturesPerSecond >= BallFinder.leastPicturesPerSecond else { return nil }
+            let step = 1 / picturesPerSecond
             let earliest = (lastStill ?? goneAt - step) - step
             let scale = max(picture.width, picture.height) / 1920
             // A real picture is full of things that changed and then stayed changed: a

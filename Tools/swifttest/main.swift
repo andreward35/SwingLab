@@ -2304,6 +2304,17 @@ do {
     check(wideLens != nil && narrowLens != nil, "a wrong lens still gives an answer")
     check(abs((wideLens?.speed ?? 0) / 62 - 1) < 0.25 && abs((narrowLens?.speed ?? 0) / 62 - 1) < 0.25, "and one that is rougher, not wild")
 
+    // Too little to go on is no answer, not a guess: thirty pictures a second, or a ball
+    // only a few pixels wide. (Small broadcast clips at thirty a second once read 207 mph.)
+    let thirty: SyntheticBall = madeUpShot { $0.fps = 30 }
+    check(thirty.measured(seconds: 0.5).launch == nil, "thirty pictures a second is too few to measure the ball")
+    var tiny = SyntheticBall()
+    tiny.width = 216
+    tiny.height = 384
+    tiny.fly()
+    check(tiny.measured(seconds: 0.2).launch == nil, "a ball four pixels wide is not measured (it read \(fmt(tiny.rest.diameter, 1)) wide)")
+    check(BallFinder.ballWidths(torso: 30).lowerBound >= BallFinder.leastBallWidth, "however small the golfer, a ball under six pixels is not looked for")
+
     // A wrong guess at when impact was, as body tracking might give.
     let lateGuess = iron.measured(seconds: 0.2, impactGuess: iron.impact + 0.03)
     let earlyGuess = iron.measured(seconds: 0.2, impactGuess: iron.impact - 0.03)

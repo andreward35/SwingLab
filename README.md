@@ -794,12 +794,32 @@ with very little or very much.
   the ruler.
 - *60 pictures a second.* Works on made-up shots (60.8 of 62 m/s from 8 pictures), but a
   driver leaves the picture after a handful, so 240 is much the better footing.
+- *The pictures' times.* Face-on the ball is in only three or four pictures and moves five
+  ball-widths between them, so everything hangs on when each picture was taken. One picture
+  timed 0.8 thousandths of a second out read 46.5 of 55 m/s.
+
+**Too little to go on is no answer.** The first cloud Mac run of this showed the fit being
+too willing: on two small broadcast clips at thirty pictures a second it took clutter for a
+ball and gave it a speed, one of them 207 mph. So nothing is measured from fewer than 50
+pictures a second or from a ball under 6 pixels wide, no speed over 88 m/s (197 mph) is
+believed, and the dress rehearsal fails if any of its broadcast clips is given a ball
+number. On the three real clips, pointed at nine wrong moments (mid-backswing, after the
+shot), no ball was invented. That is nine tries, not proof: a wrong reading from a busy
+picture at 60 a second remains possible, which is one more reason nothing is judged from it.
 
 **Checked on made-up shots** (every build, on Linux, `Tools/swifttest/main.swift`): a 7 iron at
 62 m/s, 14 degrees up, 2 degrees off line read 61.4, 14.3 and 1.97 from pictures; the same for
 its mirror image; a sunlit ball lit on one half; a divot's debris; a bright club head passing
 through; a wrong guess at when impact was; a ball that never leaves; and face-on at 55 m/s
 read 55.3 with launch 17.0 of 17.
+
+**Run on a cloud Mac** (the dress rehearsal, `Tools/ballclip/main.swift`): made-up shots are
+written as a phone writes slow-motion video (upright, 240 pictures a second) and measured by
+the app's own code through the app's own video reader. Down the line 62.0 of 62 m/s, launch
+14.3 of 14, start 1.97 of 2, in about two seconds a clip; the left-hander's mirror image the
+same (61.9, 1.98); a sunlit ball with a bright club head and a divot 73.2 of 72; face-on 55.5
+of 55 with launch 17.0 of 17; a practice swing, nothing. The card itself is screenshot 20,
+from the demo swings' made-up numbers.
 
 **Seen on real video, once.** Three real down-the-line phone clips (60 pictures a second,
 phone on its side, bright sun) were put through the same code on Linux. The ball was found

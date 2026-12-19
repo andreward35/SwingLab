@@ -130,6 +130,9 @@ enum BallMeasure {
                 flight.add(mapper.upright(frame, region: region)) { x, y in onBody(x, y, frame.t) }
                 return true
             }
+            if flight.picturesPerSecond < BallFinder.leastPicturesPerSecond {
+                return Outcome(measured: nil, note: String(format: "only %.0f pictures a second, too few to measure the ball", flight.picturesPerSecond))
+            }
             let golferSide: Double = stance.hipX * size.w < rest.x ? -1 : 1
             if let solved = flight.solve(picture: picture, camera: camera, golferSide: golferSide) {
                 chosen = (rest, solved.launch, solved.path)
