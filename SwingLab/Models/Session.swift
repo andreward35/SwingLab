@@ -155,7 +155,10 @@ extension FocusArea {
         case .weightShift:
             text = "Step-through drill: hit half shots and let your trail foot step toward the target right after contact, like walking after the ball."
         case .overTheTop, .clubPlane:
-            text = "Pump drill: from the top, rehearse dropping your hands with your trail elbow toward your hip twice, then swing through on the third."
+            // Worded about the club's path, not a body part: in the one study of golfers changing
+            // their swing path, a cue about the trail elbow did worst and a picture of the
+            // club's path did best (Docs/swing-fundamentals.md).
+            text = "Pump drill: from the top, rehearse the start down twice, letting the club head drop so it would reach the ball from your side of the target line, then swing through on the third."
         }
         return Advice.drill(text)
     }

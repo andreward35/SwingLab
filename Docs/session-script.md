@@ -112,7 +112,7 @@ When the session ends, the summary screen says:
 >
 > Typical: +58%. How far your hands come down outside (+) the path they went back on. Tour players average 9% and are nearly always under 40%. The hands are only a rough guide to the club. One swing can read 10 either way, so judge it over several.
 >
-> A drill coaches commonly use for this: Pump drill: from the top, rehearse dropping your hands with your trail elbow toward your hip twice, then swing through on the third.
+> A drill coaches commonly use for this: Pump drill: from the top, rehearse the start down twice, letting the club head drop so it would reach the ball from your side of the target line, then swing through on the third.
 
 Said aloud at the end, only if you end it from the watch or have headphones in: "Session over. 8 swings. Hands came down outside in 5 of 8 swings."
 

@@ -161,7 +161,9 @@ the fence to stand, and no study shows that moving an amateur inside one improve
    club head speed, pressure under the feet, the order of the body's parts, the wrists.
    These are the best-supported fundamentals, and "My miss is…" already leads with them.
 5. **One pointer at a time, about the club, the ground or the ball.** A cue about a body
-   part was the worst option, or no better than none, in both full-swing experiments. The
+   part was the worst option, or no better than none, in both full-swing experiments. So
+   the drill for hands coming down outside is worded about the club head's path (it used
+   to name the trail elbow, the very cue that did worst in the study of changing path). The
    gain from the outward cue is modest or nil once publishing bias is allowed for. For an
    established golfer two small putting studies found saying nothing did best, which fits
    the quiet default; a beginner did better with any single cue than with none.

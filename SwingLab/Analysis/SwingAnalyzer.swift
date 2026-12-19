@@ -1017,7 +1017,7 @@ struct SwingAnalyzer {
                 out.append(Finding(title: "Hands coming down outside (over the top)",
                                    detail: "On the way down your hands travel about \(f(shift))% of your torso length farther from you than they did going back. Tour players average about \(f(Reference.handPathOutside.typical))% and are nearly always under \(f(Reference.handPathOutside.watchAbove ?? 0))%. Coaches commonly link hands thrown outward from the top with the club cutting across the ball (slices and pulls), though the hands' path is only a rough guide to the club's. One swing's reading can be off by 10, so look for it across several.",
                                    severity: .watch,
-                                   drill: Advice.drill("Pump drill: from the top, rehearse dropping your hands with your trail elbow moving toward your hip, twice, before swinging through on the third.")))
+                                   drill: Advice.drill("Pump drill: from the top, rehearse the start of the downswing twice, letting the club head drop so it would reach the ball from your side of the target line, then swing through on the third.")))
             } else {
                 out.append(Finding(title: "Hands come down on path",
                                    detail: "Your hands come down no farther outside their backswing path than a tour player's do.",
