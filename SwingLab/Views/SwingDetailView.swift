@@ -8,6 +8,7 @@ struct SwingDetailView: View {
     @State private var track: PoseTrack?
     @State private var club: ClubTrack?
     @State private var ball: BallTrack?
+    @State private var ballLaunch: BallLaunch?
     @State private var drawings: [Drawing] = []
     @State private var loaded = false
     // What is drawn on the video is remembered from swing to swing. The swing line and the marks
@@ -88,6 +89,8 @@ struct SwingDetailView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        // For the screenshot run only: the ball's card where it can be pictured.
+                        if let ballLaunch, UserDefaults.standard.bool(forKey: "ballFirst") { BallCard(launch: ballLaunch) }
                         if let metrics {
                             let lead = focus(for: metrics)
                             ScorecardCard(metrics: metrics, focus: lead.area,
@@ -105,6 +108,7 @@ struct SwingDetailView: View {
                         } else {
                             unmeasuredCard
                         }
+                        if let ballLaunch, !UserDefaults.standard.bool(forKey: "ballFirst") { BallCard(launch: ballLaunch) }
                         if swing.hasVideo { overlayControls }
                         details
                     }
@@ -230,6 +234,7 @@ struct SwingDetailView: View {
             drawings = swing.drawings
             club = swing.decodeClubTrack()
             ball = swing.decodeBallTrack()
+            ballLaunch = swing.decodeBallLaunch()
             // Swings measured by an older version of the app get the newer measurements and drills.
             if swing.poseData != nil, swing.metrics?.version != SwingMetrics.currentVersion {
                 swing.reanalyze()
@@ -427,23 +432,50 @@ struct SwingDetailView: View {
             notice = "Ball tracing needs a clip where the app found impact."
             return
         }
-        // Start from the ball you tapped, or failing that the clubhead end of your plane line.
+        // The ball you tapped, or failing that the clubhead end of your plane line. Without
+        // either the app looks for the ball itself.
         var start = drawings.first { $0.kind == .ball }?.points.first
         if start == nil, let plane = drawings.first(where: { $0.kind == .plane })?.points, plane.count == 2 {
             start = plane[0].y > plane[1].y ? plane[0] : plane[1]
         }
-        guard let start else {
-            notice = "Choose Ball in the drawing tools, jump to address and tap the ball. The trace starts from there."
-            return
-        }
-        working = "Tracing the ball…"
+        working = "Looking for the ball…"
         let url = swing.videoURL
         let pose = track
         let faceOn = swing.isFaceOn
         let leftHanded = swing.metrics?.detectedLeftHanded ?? swing.isLeftHanded
+        let camera = swing.ballCamera
         Task {
             ScreenAwake.hold()
             defer { ScreenAwake.release() }
+            let began = Date()
+            // First the measuring kind: every picture the clip has, round impact.
+            var outcome: BallMeasure.Outcome?
+            if let pose {
+                outcome = try? await Task.detached(priority: .userInitiated) {
+                    try await BallMeasure.measure(url: url, impactTime: impact, pose: pose, faceOn: faceOn,
+                                                  camera: camera, near: start)
+                }.value
+            }
+            Diagnostics.note(String(format: "Ball, asked for on the swing's screen: %@, took %.1f s",
+                                    outcome?.note ?? "the clip could not be read", Date().timeIntervalSince(began)))
+            guard swing.modelContext != nil, !swing.isDeleted else {
+                working = nil
+                return
+            }
+            if let found = outcome?.measured {
+                working = nil
+                swing.ballData = try? JSONEncoder().encode(found)
+                ball = BallTrack(points: found.points)
+                ballLaunch = found.launch
+                return
+            }
+            // Failing that, the older way: follow whatever leaves the tapped spot, to draw
+            // its path. It measures nothing.
+            guard let start else {
+                working = nil
+                notice = "Couldn't find the ball in this clip. Choose Ball in the drawing tools, jump to address and tap the ball, and the app will look from there."
+                return
+            }
             let result = try? await Task.detached(priority: .userInitiated) {
                 try await BallTracer.trace(url: url, start: start, impactTime: impact, pose: pose,
                                            faceOn: faceOn, leftHanded: leftHanded)
@@ -453,6 +485,7 @@ struct SwingDetailView: View {
             if let result, result.points.count >= 4 {
                 swing.ballData = try? JSONEncoder().encode(result)
                 ball = result
+                ballLaunch = nil
             } else {
                 notice = "Couldn't follow the ball in this clip. It works best on a tripod, with the ball against a darker background."
             }
@@ -482,9 +515,13 @@ struct SwingDetailView: View {
                     if ball != nil {
                         Button("Clear ball trace") {
                             ball = nil
+                            ballLaunch = nil
                             swing.ballData = nil
                         }
                         .buttonStyle(ChipButtonStyle())
+                    } else if swing.metrics?.impactTime != nil, track != nil {
+                        Button("Find the ball") { traceBall() }
+                            .buttonStyle(ChipButtonStyle())
                     }
                 }
                 .toggleStyle(ChipToggleStyle())
@@ -591,6 +628,34 @@ struct FindingsList: View {
                     }
                 }
             }
+        }
+        .card()
+    }
+}
+
+/// The ball's launch as the app estimated it from the video.
+struct BallCard: View {
+    let launch: BallLaunch
+
+    var body: some View {
+        let lines = BallFlight.lines(launch)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Ball (experimental)").eyebrow()
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(lines, id: \.title) { line in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(line.title).font(.caption).foregroundStyle(Theme.secondaryText)
+                        Text(line.value).font(.headline.monospacedDigit()).foregroundStyle(Theme.text)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+            ForEach(lines.filter { $0.note != nil }, id: \.title) { line in
+                Text(line.note ?? "").font(.caption2).foregroundStyle(Theme.secondaryText)
+            }
+            Text(BallFlight.caution(launch)).font(.caption2).foregroundStyle(Theme.secondaryText)
         }
         .card()
     }

@@ -2126,5 +2126,271 @@ do {
     check(FocusArea.clubPlane.row(club)?.headline == "Club shallower coming down", "a shallower shaft is described as such")
 }
 
+// MARK: The ball's launch, on made-up shots
+//
+// A ball of known speed and direction is flown as a real one flies and drawn into pictures
+// as a phone would record it; the app's finder and sums must give the shot back. This shows
+// the sums are right. It does not show a phone's video is good enough for them: no real
+// shot has been measured.
+
+func madeUpShot(_ configure: (inout SyntheticBall) -> Void) -> SyntheticBall {
+    var shot = SyntheticBall()
+    shot.width = 540
+    shot.height = 960
+    configure(&shot)
+    shot.fly()
+    return shot
+}
+
+do {
+    print("\nThe ball's launch")
+
+    // The sums alone, given exactly where the ball is in each picture.
+    let exact: SyntheticBall = madeUpShot { $0.lift = BallFlight.lift * 62 * 62 }
+    var seenAt: [BallSighting] = []
+    for frame in 73...96 {
+        let t: Double = Double(frame) / exact.fps
+        if let s = exact.seen(exact.position(after: t - exact.impact)) { seenAt.append(BallSighting(t: t, x: s.x, y: s.y)) }
+    }
+    let exactFit: BallFlight.Fit? = BallFlight.fit(rest: exact.rest, sightings: seenAt, picture: exact.picture, camera: exact.camera,
+                                                   faceOn: false, earliest: 0.29, latest: seenAt[0].t)
+    let exactLaunch: BallLaunch? = exactFit.flatMap { BallFlight.launch(from: $0, rest: exact.rest, picture: exact.picture, camera: exact.camera, faceOn: false, golferSide: -1) }
+    check(exactLaunch != nil, "the sums find a flight in exact sightings")
+    if let l = exactLaunch {
+        print("  exact sightings: speed \(fmt(l.speed ?? 0, 1)) of 62, launch \(fmt(l.launchAngle ?? 0)) of 14, start \(fmt(l.startDirection ?? 0)) of 2, impact \(fmt(l.impactTime, 4)) of 0.3")
+        check(abs((l.speed ?? 0) - 62) < 0.6, "exact sightings give the speed back within 1%")
+        check(abs((l.launchAngle ?? 0) - 14) < 0.2, "and the launch angle within a fifth of a degree")
+        check(abs((l.startDirection ?? 0) - 2) < 0.1, "and the start direction within a tenth")
+        check(abs(l.impactTime - 0.3) < 0.0006, "and the moment of the strike within a thousandth of a second")
+        check(abs(l.distance - 4.2) < 0.15, "and how far away the ball is")
+    }
+
+    // Down the line, from pictures.
+    let iron: SyntheticBall = madeUpShot { _ in }
+    let ironSeen = iron.measured(seconds: 0.45)
+    check(ironSeen.rest != nil, "the ball at rest is found without a tap")
+    if let r = ironSeen.rest {
+        let off: Double = ((r.x - iron.rest.x) * (r.x - iron.rest.x) + (r.y - iron.rest.y) * (r.y - iron.rest.y)).squareRoot()
+        check(off < 0.5, "to within half a pixel (\(fmt(off)))")
+        check(abs(r.diameter / iron.rest.diameter - 1) < 0.04, "and its width within 4% (\(fmt(r.diameter)) of \(fmt(iron.rest.diameter)))")
+    }
+    check(ironSeen.launch != nil, "down the line: the launch is measured from pictures")
+    if let l = ironSeen.launch {
+        print("  down the line, 7 iron: speed \(fmt(l.speed ?? 0, 1)) of 62, launch \(fmt(l.launchAngle ?? 0, 1)) of 14, start \(fmt(l.startDirection ?? 0)) of 2, curve \(fmt(l.curve ?? 0)), followed \(fmt(l.followedFor)) s in \(l.sightings) pictures")
+        check(abs((l.speed ?? 0) / 62 - 1) < 0.04, "speed within 4%")
+        check(abs((l.launchAngle ?? 0) - 14) < 1.2, "launch angle within 1.2 degrees")
+        check(abs((l.startDirection ?? 0) - 2) < 0.4, "start direction within 0.4 of a degree, to the far side")
+        check(abs(l.curve ?? 9) < 0.4, "a straight shot shows no curve")
+        check(l.sightings >= 20 && !l.speedIsRough && l.cameraMeasured, "from twenty or more pictures, not marked rough")
+    }
+
+    // The same shot by a left-hander: the mirror image. Every number must read the same.
+    let lefty: SyntheticBall = madeUpShot {
+        $0.golferSide = 1
+        $0.startDirection = -2
+        $0.ball = BallFlight.V3(-0.45, -1.1, 4.2)
+    }
+    let leftySeen = lefty.measured(seconds: 0.45)
+    check(leftySeen.launch != nil, "a left-hander's shot is measured")
+    if let l = leftySeen.launch, let r = ironSeen.launch {
+        check(abs((l.speed ?? 0) - (r.speed ?? 9)) < 0.5, "left-hander: the same speed (\(fmt(l.speed ?? 0, 1)) and \(fmt(r.speed ?? 0, 1)))")
+        check(abs((l.startDirection ?? 0) - (r.startDirection ?? 9)) < 0.15, "left-hander: the far side is still positive (\(fmt(l.startDirection ?? 0)) and \(fmt(r.startDirection ?? 0)))")
+        check(abs((l.launchAngle ?? 0) - (r.launchAngle ?? 9)) < 0.2, "left-hander: the same launch angle")
+    }
+
+    // Spin the sums do not know about: more lift than they allow for, and less.
+    for spin in [9.0, 24.0] {
+        let spun: SyntheticBall = madeUpShot { $0.lift = spin }
+        let seen = spun.measured(seconds: 0.2)
+        let speed: Double = seen.launch?.speed ?? 0
+        let angle: Double = seen.launch?.launchAngle ?? 0
+        print("  lift \(Int(spin)) m/s2 (the sums assume \(fmt(BallFlight.lift * 62 * 62, 0))): speed \(fmt(speed, 1)) of 62, launch \(fmt(angle, 1)) of 14")
+        check(abs(speed / 62 - 1) < 0.06 && abs(angle - 14) < 1.6, "a ball with unusual spin still reads within 6% and 1.6 degrees")
+    }
+
+    // A ball that curves away from the golfer, for either hand.
+    let slice: SyntheticBall = madeUpShot { $0.sideways = 7; $0.startDirection = 1 }
+    let sliceSeen = slice.measured(seconds: 0.5)
+    let sliceLeft: SyntheticBall = madeUpShot {
+        $0.sideways = -7
+        $0.startDirection = -1
+        $0.golferSide = 1
+        $0.ball = BallFlight.V3(-0.45, -1.1, 4.2)
+    }
+    let sliceLeftSeen = sliceLeft.measured(seconds: 0.5)
+    print("  curving away: \(fmt(sliceSeen.launch?.curve ?? 0)) degrees in \(fmt(sliceSeen.launch?.followedFor ?? 0)) s; left-hander \(fmt(sliceLeftSeen.launch?.curve ?? 0))")
+    check((sliceSeen.launch?.curve ?? 0) > 0.6, "a ball curving away from the golfer reads as away")
+    check(abs((sliceLeftSeen.launch?.curve ?? 0) - (sliceSeen.launch?.curve ?? 9)) < 0.15, "and the same for a left-hander")
+    check(abs((sliceSeen.launch?.startDirection ?? 9) - 1) < 0.5, "its start direction is still read from before it curved")
+    let curveLine: String = sliceSeen.launch.map { BallFlight.lines($0).first { $0.title == "Curve" }?.value ?? "" } ?? ""
+    check(curveLine == "away from you", "the curve is worded 'away from you' (\(curveLine))")
+    let hook: SyntheticBall = madeUpShot { $0.sideways = -7 }
+    let hookLine: String = hook.measured(seconds: 0.5).launch.map { BallFlight.lines($0).first { $0.title == "Curve" }?.value ?? "" } ?? ""
+    check(hookLine == "toward you", "and the other way 'toward you' (\(hookLine))")
+
+    // Sunshine, as on the first real clips: only part of the ball is lit, the rest darker
+    // than the grass. Its width must still come out right, or every speed would be wrong.
+    let sunny: SyntheticBall = madeUpShot { $0.sunlit = true }
+    let sunnySeen = sunny.measured(seconds: 0.2)
+    print("  a sunlit ball: width \(fmt(sunnySeen.rest?.diameter ?? 0)) of \(fmt(sunny.rest.diameter)), speed \(fmt(sunnySeen.launch?.speed ?? 0, 1)) of 62, launch \(fmt(sunnySeen.launch?.launchAngle ?? 0, 1)) of 14, start \(fmt(sunnySeen.launch?.startDirection ?? 0)) of 2")
+    check(abs((sunnySeen.rest?.diameter ?? 0) / sunny.rest.diameter - 1) < 0.07, "a half-lit ball's width is within 7%")
+    check(abs((sunnySeen.launch?.speed ?? 0) / 62 - 1) < 0.07 && abs((sunnySeen.launch?.launchAngle ?? 0) - 14) < 1.2
+          && abs((sunnySeen.launch?.startDirection ?? 0) - 2) < 0.4, "and its launch is measured as in flat light")
+
+    // Things knocked about at impact that then lie still (a tee, a divot) are not the ball.
+    let messy: SyntheticBall = madeUpShot { $0.debris = 6 }
+    let messySeen = messy.measured(seconds: 0.2)
+    print("  with six specks left lying after impact: speed \(fmt(messySeen.launch?.speed ?? 0, 1)) of 62, start \(fmt(messySeen.launch?.startDirection ?? 0)) of 2")
+    check(abs((messySeen.launch?.speed ?? 0) / 62 - 1) < 0.04 && abs((messySeen.launch?.startDirection ?? 0) - 2) < 0.4,
+          "what lies still after impact is not taken for the ball")
+
+    // Sixty pictures a second, as an imported clip often is: fewer sightings, still a launch.
+    let slowCamera: SyntheticBall = madeUpShot { $0.fps = 60; $0.exposure = 1.0 / 500 }
+    let slowSeen = slowCamera.measured(seconds: 0.3)
+    print("  at 60 pictures a second: speed \(fmt(slowSeen.launch?.speed ?? 0, 1)) of 62, launch \(fmt(slowSeen.launch?.launchAngle ?? 0, 1)) of 14 in \(slowSeen.launch?.sightings ?? 0) pictures")
+    check(abs((slowSeen.launch?.speed ?? 0) / 62 - 1) < 0.06 && abs((slowSeen.launch?.launchAngle ?? 0) - 14) < 1.5 && (slowSeen.launch?.sightings ?? 0) >= 4,
+          "sixty pictures a second still gives a launch, from four or more sightings")
+
+    // A clip filmed on its side, down the line: the ball crosses the strips the phone reads,
+    // so the speed is marked rough there, as it is face-on in an upright picture.
+    var sideways = SyntheticBall()
+    sideways.width = 960
+    sideways.height = 540
+    sideways.ball = BallFlight.V3(0.45, -1.1, 4.2)
+    sideways.fly()
+    let sidewaysSeen = sideways.measured(seconds: 0.2)
+    check(sidewaysSeen.launch?.speedIsRough == true && abs((sidewaysSeen.launch?.speed ?? 0) / 62 - 1) < 0.05,
+          "a down-the-line clip filmed on its side is measured, with its speed marked rough (\(fmt(sidewaysSeen.launch?.speed ?? 0, 1)))")
+
+    // A driver with a bright club head going by, a phone that leans, and a full-size picture.
+    let driver: SyntheticBall = madeUpShot {
+        $0.speed = 72; $0.launchAngle = 11; $0.startDirection = -3; $0.lift = 16; $0.clubHead = 215; $0.impact = 0.3017
+    }
+    let driverSeen = driver.measured(seconds: 0.2)
+    print("  driver, bright club head: speed \(fmt(driverSeen.launch?.speed ?? 0, 1)) of 72, launch \(fmt(driverSeen.launch?.launchAngle ?? 0, 1)) of 11, start \(fmt(driverSeen.launch?.startDirection ?? 0)) of -3")
+    check(abs((driverSeen.launch?.speed ?? 0) / 72 - 1) < 0.04 && abs((driverSeen.launch?.launchAngle ?? 0) - 11) < 1.2
+          && abs((driverSeen.launch?.startDirection ?? 0) + 3) < 0.4, "the club head going by is not taken for the ball")
+    var big = SyntheticBall()
+    big.camera = BallCamera(longSideFieldOfView: 63, leanBack: 8, leanSide: 2, measured: true)
+    big.ball = BallFlight.V3(0.6, -1.3, 3.4)
+    big.fly()
+    let bigSeen = big.measured(seconds: 0.15)
+    print("  full-size picture, phone leaning: speed \(fmt(bigSeen.launch?.speed ?? 0, 1)) of 62, launch \(fmt(bigSeen.launch?.launchAngle ?? 0, 1)) of 14, start \(fmt(bigSeen.launch?.startDirection ?? 0)) of 2")
+    check(abs((bigSeen.launch?.speed ?? 0) / 62 - 1) < 0.04 && abs((bigSeen.launch?.launchAngle ?? 0) - 14) < 1.2
+          && abs((bigSeen.launch?.startDirection ?? 0) - 2) < 0.4, "a phone tipped 8 degrees and leaning 2 is allowed for")
+    // The same pictures read as if the phone stood upright: the launch angle is out by the tip.
+    var upright = big
+    upright.camera.leanBack = 0
+    upright.camera.leanSide = 0
+    let flightFit: BallFlight.Fit? = BallFlight.fit(rest: big.rest, sightings: bigSeen.path.filter { $0.t < big.impact + 0.1 }, picture: big.picture,
+                                                    camera: upright.camera, faceOn: false, earliest: 0.29, latest: 0.305)
+    let wrongAngle: Double = flightFit.flatMap { BallFlight.launch(from: $0, rest: big.rest, picture: big.picture, camera: upright.camera, faceOn: false, golferSide: -1)?.launchAngle } ?? 0
+    print("  the same shot with the lean ignored: launch \(fmt(wrongAngle, 1))")
+    check(abs(wrongAngle - 14) > 4, "which is why an imported clip, whose lean is not known, is marked rougher")
+
+    // A wrong guess at when impact was, as body tracking might give.
+    let lateGuess = iron.measured(seconds: 0.2, impactGuess: iron.impact + 0.03)
+    let earlyGuess = iron.measured(seconds: 0.2, impactGuess: iron.impact - 0.03)
+    check(abs((lateGuess.launch?.speed ?? 0) / 62 - 1) < 0.04 && abs((earlyGuess.launch?.speed ?? 0) / 62 - 1) < 0.04,
+          "impact guessed three hundredths of a second out either way still measures")
+
+    // Face-on: speed and launch angle, the same for a ball going either way.
+    func faceOnShot(_ toward: Double, scan: BallScan? = nil, speed: Double = 55, launch: Double = 17) -> SyntheticBall {
+        madeUpShot {
+            $0.faceOn = true
+            $0.ball = BallFlight.V3(0, -1.1, 3.2)
+            $0.startDirection = 0
+            $0.speed = speed
+            $0.launchAngle = launch
+            $0.towardRight = toward
+            $0.scan = scan
+        }
+    }
+    let side = faceOnShot(1).measured(seconds: 0.15)
+    let otherSide = faceOnShot(-1).measured(seconds: 0.15)
+    print("  face-on iron: speed \(fmt(side.launch?.speed ?? 0, 1)) of 55, launch \(fmt(side.launch?.launchAngle ?? 0, 1)) of 17 in \(side.launch?.sightings ?? 0) pictures; the other way \(fmt(otherSide.launch?.speed ?? 0, 1)), \(fmt(otherSide.launch?.launchAngle ?? 0, 1))")
+    check(abs((side.launch?.speed ?? 0) / 55 - 1) < 0.03 && abs((side.launch?.launchAngle ?? 0) - 17) < 0.7, "face-on: speed within 3%, launch angle within 0.7")
+    check(abs((otherSide.launch?.speed ?? 0) - (side.launch?.speed ?? 9)) < 0.4 && abs((otherSide.launch?.launchAngle ?? 0) - (side.launch?.launchAngle ?? 9)) < 0.2,
+          "face-on: a ball going the other way (a left-hander) reads the same")
+    check(side.launch?.speedIsRough == true && side.launch?.startDirection == nil && side.launch?.curve == nil,
+          "face-on speed is marked rough, and no direction or curve is claimed")
+
+    // The strip-by-strip scan of a phone's picture, unknown: face-on speed reads fast for a
+    // ball going one way and slow the other. Known, it is right. The launch angle is right
+    // either way.
+    let scan = BallScan(seconds: 0.0035, acrossX: true)
+    let withScan = faceOnShot(1, scan: scan, speed: 74, launch: 11)
+    let against = faceOnShot(-1, scan: scan, speed: 74, launch: 11)
+    let fast: Double = withScan.measured(seconds: 0.12).launch?.speed ?? 0
+    let slow: Double = against.measured(seconds: 0.12).launch?.speed ?? 0
+    let known: Double = withScan.measured(seconds: 0.12, scanKnown: true).launch?.speed ?? 0
+    let angleWithScan: Double = against.measured(seconds: 0.12).launch?.launchAngle ?? 0
+    print("  face-on driver at 74, scan of 3.5 ms not known: \(fmt(fast, 1)) one way, \(fmt(slow, 1)) the other; known: \(fmt(known, 1)); launch \(fmt(angleWithScan, 1)) of 11")
+    check(fast > 74 * 1.05 && fast < 74 * 1.2 && slow < 74 * 0.95 && slow > 74 * 0.82, "the unknown scan moves face-on speed by between a twentieth and a fifth, opposite ways for opposite hands")
+    check(abs(known / 74 - 1) < 0.03, "with the scan known the speed is right")
+    check(abs(angleWithScan - 11) < 0.7, "the launch angle does not depend on the scan")
+    // Down the line the ball moves along the strips, not across them: the scan hardly matters.
+    let scanned: SyntheticBall = madeUpShot { $0.scan = scan }
+    let scannedSpeed: Double = scanned.measured(seconds: 0.2).launch?.speed ?? 0
+    print("  down the line with the same unknown scan: speed \(fmt(scannedSpeed, 1)) of 62")
+    check(abs(scannedSpeed / 62 - 1) < 0.04, "down the line the unknown scan costs nothing to speak of")
+
+    // Nothing to measure: no number is better than a wrong one.
+    let stays: SyntheticBall = madeUpShot { $0.impact = 10 }
+    check(stays.measured(seconds: 0.2, impactGuess: 0.3).rest == nil, "a ball that is still there afterwards (a practice swing) is not a shot")
+    let unseen: SyntheticBall = madeUpShot { $0.ballBrightness = 90 }
+    check(unseen.measured(seconds: 0.2).launch == nil, "a ball that cannot be told from the ground gives no numbers")
+    // Sightings that are not a flight: scattered at random.
+    var scattered: [BallSighting] = []
+    for i in 0..<12 {
+        scattered.append(BallSighting(t: 0.305 + Double(i) / 240, x: 300 + iron.grain(i, 1, 2) * 60, y: 500 + iron.grain(i, 5, 9) * 80))
+    }
+    let nonsense: BallLaunch? = BallFlight.fit(rest: iron.rest, sightings: scattered, picture: iron.picture, camera: iron.camera,
+                                               faceOn: false, earliest: 0.29, latest: 0.305)
+        .flatMap { BallFlight.launch(from: $0, rest: iron.rest, picture: iron.picture, camera: iron.camera, faceOn: false, golferSide: -1) }
+    check(nonsense == nil, "scattered bright spots are not a ball's flight")
+
+    // The camera: a phone tipped so the camera looks down sees the horizon above the middle.
+    let down = BallCamera(longSideFieldOfView: 63, leanBack: 10, leanSide: 0, measured: true)
+    let downPicture = BallFlight.Picture(width: 1080, height: 1920, camera: down)
+    let horizon: Double = downPicture.pixel(BallFlight.Level(camera: down).toCamera(BallFlight.V3(0, 0, 1)))?.y ?? 9999
+    check(horizon < 960 - 200 && horizon > 960 - 320, "a phone tipped 10 degrees down has the horizon about 260 pixels above the middle (\(fmt(horizon, 0)))")
+    check(BallCamera(longSideFieldOfView: 63, leanBack: 0, leanSide: 90).up == BallFlight.V3(0, 1, 0), "a phone on its side is treated as upright, not as leaning 90 degrees")
+    check(abs(downPicture.focal - 1566) < 3, "a 63 degree lens is 1566 pixels long in a 1920 picture (\(fmt(downPicture.focal, 0)))")
+
+    // Words: estimates, no side named, and what is rough or assumed is said.
+    var worded = BallLaunch()
+    worded.speed = 57.2
+    worded.launchAngle = 16.4
+    worded.startDirection = -2.6
+    worded.cameraMeasured = true
+    let lines = BallFlight.lines(worded)
+    let all: String = (lines.map { $0.title + " " + $0.value + " " + ($0.note ?? "") }.joined(separator: " ") + " " + BallFlight.caution(worded)).lowercased()
+    check(lines.first { $0.title == "Ball speed" }?.value == "about 128 mph", "57.2 m/s is shown as about 128 mph")
+    check(lines.first { $0.title == "Launch angle" }?.value == "about 16°", "launch angle is 'about'")
+    check(lines.first { $0.title == "Start direction" }?.value == "about 3° to your side", "a ball starting on the golfer's side is worded so")
+    worded.startDirection = 4.2
+    check(BallFlight.lines(worded).first { $0.title == "Start direction" }?.value == "about 4° to the far side", "and one starting the other side 'the far side'")
+    worded.startDirection = 0.3
+    check(BallFlight.lines(worded).first { $0.title == "Start direction" }?.value == "along the camera's line", "under a degree is 'along the camera's line'")
+    check(!all.contains(" left") && !all.contains(" right") && !all.contains("target"), "no side is named and no target is claimed")
+    check(all.contains("never checked against a launch monitor") && all.contains("where the camera points"), "the numbers are called estimates, against the camera's aim")
+    worded.speedIsRough = true
+    worded.cameraMeasured = false
+    let rough = BallFlight.lines(worded).first { $0.title == "Ball speed" }
+    check(rough?.value == "roughly 130 mph" && (rough?.note ?? "").contains("strip by strip"), "a rough speed is rounded to five and says why")
+    check(BallFlight.caution(worded).contains("assumed"), "a clip not filmed in range mode says the camera is assumed")
+
+    // What is saved: an older ball path reads as a path with no launch, and the new form
+    // still reads as a path.
+    let older: Data = Data(#"{"points":[{"t":1,"x":0.5,"y":0.7},{"t":1.1,"x":0.5,"y":0.6}]}"#.utf8)
+    let asNew: BallMeasured? = try? JSONDecoder().decode(BallMeasured.self, from: older)
+    check(asNew?.points.count == 2 && asNew?.launch == nil, "a ball path saved before reads as one without a launch")
+    let saved: Data = (try? JSONEncoder().encode(BallMeasured(points: [BallPoint(t: 1, x: 0.5, y: 0.7)], launch: worded))) ?? Data()
+    let asPath: BallTrack? = try? JSONDecoder().decode(BallTrack.self, from: saved)
+    let back: BallMeasured? = try? JSONDecoder().decode(BallMeasured.self, from: saved)
+    check(asPath?.points.count == 1 && back?.launch == worded, "a measured ball is saved with its launch and still draws as a path")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

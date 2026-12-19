@@ -34,6 +34,9 @@ final class Swing {
     @Attribute(.externalStorage) var pose3DData: Data?
     var metricsData: Data?
     var drawingsData: Data?
+    /// What the camera was when range mode filmed the swing (`BallCamera`): the ball's
+    /// numbers need the lens's angle and the phone's lean. Nil for an imported clip.
+    var cameraData: Data?
 
     init(club: String, videoFileName: String, isLeftHanded: Bool, cameraAngle: String = "dtl") {
         self.cameraAngle = cameraAngle
@@ -59,6 +62,18 @@ final class Swing {
     func decodeBallTrack() -> BallTrack? {
         guard let ballData else { return nil }
         return try? JSONDecoder().decode(BallTrack.self, from: ballData)
+    }
+
+    /// The ball's launch, when it was measured.
+    func decodeBallLaunch() -> BallLaunch? {
+        guard let ballData else { return nil }
+        return (try? JSONDecoder().decode(BallMeasured.self, from: ballData))?.launch
+    }
+
+    /// The camera as range mode recorded it, or a typical phone's when it did not.
+    var ballCamera: BallCamera {
+        guard let cameraData, let camera = try? JSONDecoder().decode(BallCamera.self, from: cameraData) else { return .assumed }
+        return camera
     }
 
     var metrics: SwingMetrics? {

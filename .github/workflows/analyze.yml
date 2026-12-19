@@ -111,6 +111,14 @@ jobs:
         if: inputs.rehearsal
         run: python3 Tools/analyze/rehearsal_check.py results /tmp/labels.tsv
 
+      # The ball's numbers: made-up shots written as a phone writes video, then measured by
+      # the app's own code through the app's own video reader. No real shot is in it.
+      - name: "Rehearsal: the ball's launch, from made-up shots written as phone video"
+        if: inputs.rehearsal
+        run: |
+          Tools/analyze/build.sh /tmp/ballclip Tools/ballclip/main.swift
+          /tmp/ballclip /tmp/ballclips
+
       - name: Publish results to the ci-results branch
         if: always() && !inputs.rehearsal
         env:

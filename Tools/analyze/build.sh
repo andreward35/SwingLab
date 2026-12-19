@@ -22,6 +22,8 @@ xcrun swiftc -O -o "$out" $measure \
   SwingLab/Models/BodyModelMaths.swift SwingLab/Analysis/BodyModel3D.swift \
   SwingLab/Models/OverlayGeometry.swift SwingLab/Analysis/OverlayExport.swift \
   SwingLab/Analysis/SoundStrip.swift SwingLab/Analysis/ImpactSound.swift \
+  SwingLab/Models/BallFlight.swift SwingLab/Analysis/BallFinder.swift \
+  SwingLab/Analysis/SyntheticBall.swift SwingLab/Analysis/BallMeasure.swift \
   "$main"
 # The second 3D body model goes beside the tool, which looks for it there.
 if [ -d SwingLab/Resources/PoseLandmarks.mlpackage ]; then

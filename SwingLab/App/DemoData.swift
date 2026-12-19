@@ -39,6 +39,16 @@ enum DemoData {
                 figure.model = Pose3DTrack.secondModel
                 swing.pose3DData = try? JSONEncoder().encode(figure)
             }
+            // And a made-up ball launch, so the ball's card has something to show.
+            var launch = BallLaunch()
+            launch.speed = s.club == "Driver" ? 64.8 : 52.3
+            launch.launchAngle = s.club == "Driver" ? 12.4 : 17.2
+            launch.startDirection = [-2.1, 0.4, 1.6, -0.9, 2.8, -1.2][index % 6]
+            launch.curve = 0.9
+            launch.followedFor = 0.5
+            launch.sightings = 24
+            launch.cameraMeasured = true
+            swing.ballData = try? JSONEncoder().encode(BallMeasured(points: [], launch: launch))
             context.insert(swing)
         }
         try? context.save()

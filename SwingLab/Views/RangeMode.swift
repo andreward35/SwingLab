@@ -32,6 +32,14 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     /// How far the phone leans, in degrees (see `SetupGuide.lean`).
     var leanSide = 0.0
     var leanBack = 0.0
+    /// The angle the lens sees along the picture's long side, as the phone gives it for the
+    /// format in use; nil until the camera is set up.
+    var fieldOfView: Double?
+    /// What the camera is now, for the ball's numbers.
+    var ballCamera: BallCamera? {
+        guard let fieldOfView, fieldOfView > 10 else { return nil }
+        return BallCamera(longSideFieldOfView: fieldOfView, leanBack: leanBack, leanSide: leanSide, measured: true)
+    }
     var micOn = false
     /// False until the camera's first picture arrives, and again whenever the phone takes the camera away.
     var cameraLive = false
@@ -414,7 +422,9 @@ final class RangeSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let d = CMVideoFormatDescriptionGetDimensions(best.formatDescription)
             if d.width > 0 { aspect = Double(d.height) / Double(d.width) }    // sensor is landscape; we show it upright
             let microphone = micAllowed ? "on" : "off"
-            Diagnostics.note("Range: camera set to \(d.width)x\(d.height) at \(shown) fps (asked for \(targetFPS)), microphone \(microphone)")
+            let lens = Double(best.videoFieldOfView)
+            ui { self.fieldOfView = lens }
+            Diagnostics.note("Range: camera set to \(d.width)x\(d.height) at \(shown) fps (asked for \(targetFPS)), microphone \(microphone), lens sees \(Int(lens.rounded())) degrees")
         } else {
             Diagnostics.note("Range: no suitable camera format found (asked for \(targetFPS) fps)")
         }
@@ -756,7 +766,7 @@ struct RangeModeView: View {
     @State private var session = RangeSession()
     @State private var importer = SwingImporter()
     /// Clips waiting to be measured, each with the club and camera angle chosen when it was hit.
-    @State private var pending: [(url: URL, club: String, faceOn: Bool)] = []
+    @State private var pending: [(url: URL, club: String, faceOn: Bool, camera: BallCamera?)] = []
     /// Set when the session is ended while a swing is still being measured: the summary waits.
     @State private var speakSummary = false
     @State private var concluded = false
@@ -1054,7 +1064,7 @@ struct RangeModeView: View {
 
     private func enqueue(_ url: URL) {
         // The club is the one in hand now, not the one chosen by the time measuring gets to it.
-        pending.append((url: url, club: club, faceOn: cameraAngle == "faceOn"))
+        pending.append((url: url, club: club, faceOn: cameraAngle == "faceOn", camera: session.ballCamera))
         guard !processing else { return }
         processing = true
         Task {
@@ -1064,7 +1074,8 @@ struct RangeModeView: View {
                 importer.errorMessage = nil
                 if let swing = await importer.importVideo(from: next.url, club: next.club, leftHanded: leftHanded,
                                                           faceOn: next.faceOn,
-                                                          discardsPracticeSwings: onlyShots, context: context) {
+                                                          discardsPracticeSwings: onlyShots, camera: next.camera,
+                                                          context: context) {
                     if onlyShots, swing.metrics?.ballStruck == false {
                         // No strike heard: a practice swing. Don't keep it.
                         VideoStore.delete(swing.videoFileName)

@@ -48,7 +48,8 @@ final class SwingImporter {
     /// otherwise it is kept for replay and can be measured later.
     @discardableResult
     func importVideo(from tempURL: URL, club: String, leftHanded: Bool, faceOn: Bool = false,
-                     discardsPracticeSwings: Bool = false, context: ModelContext) async -> Swing? {
+                     discardsPracticeSwings: Bool = false, camera: BallCamera? = nil,
+                     context: ModelContext) async -> Swing? {
         isWorking = true
         progress = 0
         status = "Saving video…"
@@ -62,6 +63,7 @@ final class SwingImporter {
             let fileName = try VideoStore.adopt(tempURL)
             let swing = Swing(club: club, videoFileName: fileName, isLeftHanded: leftHanded,
                               cameraAngle: faceOn ? "faceOn" : "dtl")
+            if let camera { swing.cameraData = try? JSONEncoder().encode(camera) }
             context.insert(swing)
             // The swing is in the list from here on and can be opened: its screen must not
             // offer to measure it a second time.
@@ -211,6 +213,22 @@ final class SwingImporter {
         }
         metrics.ballStruck = ballStruck
         swing.metricsData = try JSONEncoder().encode(metrics)
+
+        // Experimental: the ball's launch, from the pictures round impact. Not for a swing
+        // with no strike heard, and failure here never blocks the import either.
+        if let impact = metrics.impactTime, ballStruck != false, !metrics.pictureMoved {
+            status = "Looking for the ball…"
+            let ballBegan = Date()
+            let camera = swing.ballCamera
+            let outcome = try? await Task.detached(priority: .userInitiated) {
+                try await BallMeasure.measure(url: url, impactTime: impact, pose: track, faceOn: faceOn, camera: camera)
+            }.value
+            guard swing.modelContext != nil, !swing.isDeleted else { throw CancellationError() }
+            Diagnostics.note(String(format: "Ball: %@, took %.1f s", outcome?.note ?? "the clip could not be read", Date().timeIntervalSince(ballBegan)))
+            if let found = outcome?.measured {
+                swing.ballData = try? JSONEncoder().encode(found)
+            }
+        }
 
         // The sound has done its job (timing impact). Unless asked to keep it, drop it from the saved
         // clip, so nearby conversations aren't stored. If that fails the clip is left as it was.

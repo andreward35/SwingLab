@@ -112,6 +112,28 @@ if !faceOn, metrics.impactTime != nil {
         say("Club tracking: produced nothing for this clip")
     }
 }
+// 3b. The ball's launch (experimental), as the app measures it when it saves a clip: not for
+// a swing with no strike heard. The lens and the phone's lean are not known for a clip that
+// range mode did not film, so a typical phone's are assumed.
+var ballLines: [String] = []
+if let impact = metrics.impactTime, ballStruck != false, !metrics.pictureMoved {
+    let ballStart = Date()
+    if let outcome = try? await BallMeasure.measure(url: videoURL, impactTime: impact, pose: pose, faceOn: faceOn, camera: .assumed) {
+        ballLines.append(String(format: "Ball: %@, %.1f s to run", outcome.note, Date().timeIntervalSince(ballStart)))
+        if let found = outcome.measured, let launch = found.launch {
+            for line in BallFlight.lines(launch) { ballLines.append("  \(line.title): \(line.value)") }
+            ballLines.append(String(format: "  (speed %.1f m/s, launch %.1f°, start %@°, impact at %.3f s)", launch.speed ?? 0, launch.launchAngle ?? 0,
+                                    launch.startDirection.map { String(format: "%+.1f", $0) } ?? "-", launch.impactTime))
+            ballLines.append("  " + BallFlight.caution(launch))
+            if let data = try? JSONEncoder().encode(found) { try? data.write(to: outURL.appendingPathComponent("ball.json")) }
+        }
+    } else {
+        ballLines.append("Ball: the clip could not be read")
+    }
+} else {
+    ballLines.append("Ball: not looked for (no swing, no strike heard, or the picture moved)")
+}
+
 // As the app saves it: the strike is kept through club tracking, which measures the swing again.
 metrics.ballStruck = ballStruck
 if soundTime != nil { strike["used"] = metrics.impactSoundTime != nil }
@@ -130,6 +152,7 @@ if let a = metrics.addressTime, let t = metrics.topTime, let i = metrics.impactT
     say("No full swing found.")
 }
 say(strikeLine)
+for line in ballLines { say(line) }
 say("")
 say("FEEDBACK")
 for finding in metrics.findings {
