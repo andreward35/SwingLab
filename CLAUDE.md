@@ -318,10 +318,15 @@ a launch monitor together.
    `Tools/analyze/build.sh` and publishes to that repo's private `results` branch. Then fix what
    real footage breaks. The same steps passed a dress rehearsal here (`analyze.yml` run by hand
    with `rehearsal` on, checked by `Tools/analyze/rehearsal_check.py`, nothing published).
-   Every upload measures all clips in `videos` again. A free account gets about 200 Mac-minutes
-   a month there, so don't push to its `videos` folder needlessly (other pushes start no run).
-   That job can be started by hand with `app_ref` set to a branch of this repository, to
-   measure the same clips again with unmerged code. Its Macs are in short supply too.
+   An upload measures only the clips with no results yet (or whose file changed) and keeps
+   the results already on the `results` branch; run by hand it measures every clip again
+   unless `clips` is `new` (`again` then names one clip to measure anyway). A free account
+   gets about 200 Mac-minutes a month there, so don't push to its `videos` folder needlessly
+   (other pushes start no run). That job can be started by hand with `app_ref` set to a
+   branch of this repository, to measure the same clips again with unmerged code. Its Macs
+   are in short supply too. Its job file is changed with a clone and `git push` (the API
+   refuses writes); clone it into the scratchpad without its videos
+   (`--filter=blob:none --sparse`).
 1a. The first real phone videos have been through it (four clips, one run of about eight
    Mac-minutes). Read the results from that repo's `results` branch into the scratchpad only;
    nothing about the people or places in them belongs in this public repository. What they
