@@ -221,7 +221,9 @@ imported clip's lens and lean are assumed; spin is assumed. Guards that must sta
 from under 50 pictures a second or a ball under 6 pixels (clutter on broadcast clips once
 read 207 mph; `rehearsal_check.py` fails if a broadcast clip gets a ball number), and only a
 ball where the golfer's own can be, in front of them and within reach (`BallFinder.ownBall`:
-on a made-up range the next golfer's ball, struck during our practice swing, read as ours).
+on a made-up range the next golfer's ball, struck during our practice swing, read as ours;
+checked on Linux only: the phone-side use of it in `BallMeasure` and the two range clips
+added to `Tools/ballclip` have not been through a Mac yet, the rehearsal found none free).
 A range has only been made up (`SyntheticBall`: balls on the grass, a neighbour, a net, a
 pale sky; README has what each did); no real range clip has been through the ball step. The impact
 time the ball fit finds is better than the sound's when the phone is further than 3 m, and
