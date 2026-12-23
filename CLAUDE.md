@@ -420,7 +420,10 @@ a launch monitor together.
    `Docs/swing-knowledge.md`, "What the screen makes of a reading".
    Not proven: one swing's reading (wide spread on the small reference clips; four sharp
    phone clips of one golfer differ by more than one golfer should), so no number from it
-   is judged until the owner has filmed one swing several times from one spot. Never run:
+   is judged until the owner has filmed one swing several times from one spot
+   (`Tools/research/same_swing.py <results folder> [clips]` then prints every measure, the
+   3D turn and the ball's numbers clip by clip with their spread, beside one professional's
+   own spread; tried on the four private clips, which are not one swing). Never run:
    on a phone (how long it takes there), and a real left-hander. Only the plain processor's
    sums were checked against the original, and the phone's graphics chip is quicker, so the
    first picture read after the app starts is read on both and the processor is kept if
