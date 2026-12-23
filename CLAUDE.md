@@ -219,7 +219,11 @@ Known from the made-up shots: speed is rough when the ball crosses the picture's
 (face-on upright, or down the line on its side; opposite ways for opposite hands); an
 imported clip's lens and lean are assumed; spin is assumed. Guards that must stay: nothing
 from under 50 pictures a second or a ball under 6 pixels (clutter on broadcast clips once
-read 207 mph; `rehearsal_check.py` fails if a broadcast clip gets a ball number). The impact
+read 207 mph; `rehearsal_check.py` fails if a broadcast clip gets a ball number), and only a
+ball where the golfer's own can be, in front of them and within reach (`BallFinder.ownBall`:
+on a made-up range the next golfer's ball, struck during our practice swing, read as ours).
+A range has only been made up (`SyntheticBall`: balls on the grass, a neighbour, a net, a
+pale sky; README has what each did); no real range clip has been through the ball step. The impact
 time the ball fit finds is better than the sound's when the phone is further than 3 m, and
 is not yet used for the swing's timing. Do not give any ball number a limit, a verdict, a
 voice line or a place in the session summary until shots have been measured by the app and

@@ -89,12 +89,16 @@ func golfer(for shot: SyntheticBall, seconds: Double) -> PoseTrack {
     let hipX = shot.faceOn ? rest.x : rest.x + shot.golferSide * 1.9 * torso
     let ankleY = shot.faceOn ? rest.y - 0.45 * torso : rest.y - 0.1 * torso
     let spread = shot.faceOn ? 0.45 * torso : 0.08 * torso
+    let bend = shot.faceOn ? 0 : shot.golferSide * 0.45 * torso
+    let reach = shot.faceOn ? torso : 0.9 * torso
     func joint(_ x: Double, _ y: Double) -> JointPoint { JointPoint(x: x / w, y: y / h, c: 0.9) }
     let joints: [String: JointPoint] = [
         Joint.leftAnkle.rawValue: joint(hipX - spread, ankleY), Joint.rightAnkle.rawValue: joint(hipX + spread, ankleY),
         Joint.leftKnee.rawValue: joint(hipX - spread, ankleY - 0.85 * torso), Joint.rightKnee.rawValue: joint(hipX + spread, ankleY - 0.85 * torso),
         Joint.leftHip.rawValue: joint(hipX - spread, ankleY - 1.7 * torso), Joint.rightHip.rawValue: joint(hipX + spread, ankleY - 1.7 * torso),
-        Joint.leftShoulder.rawValue: joint(hipX - spread, ankleY - 2.7 * torso), Joint.rightShoulder.rawValue: joint(hipX + spread, ankleY - 2.7 * torso)
+        // Down the line a golfer bends toward the ball: the shoulders are on its side of
+        // the hips, which is how the app tells which way the golfer faces.
+        Joint.leftShoulder.rawValue: joint(hipX - spread - bend, ankleY - 1.7 * torso - reach), Joint.rightShoulder.rawValue: joint(hipX + spread - bend, ankleY - 1.7 * torso - reach)
     ]
     var frames: [PoseFrame] = []
     var t = 0.0
@@ -201,6 +205,21 @@ if let faceOn {
     check(faceOn.speedIsRough && faceOn.startDirection == nil, "face-on speed is marked rough and no direction is claimed")
 }
 _ = await rehearse("ball-practice-swing", seconds: 0.6, expectNothing: true) { $0.impact = 10 }
+
+// A driving range: balls lying on the grass, and the next golfer, behind ours, striking at
+// the same moment. The camera is further back so the next bay is in the picture.
+let nextBay = BallFlight.V3(0.45 - 1.9, -1.1, 6.5)
+_ = await rehearse("ball-range-next-golfer-strikes-with-us", seconds: 0.75) {
+    $0.ball = BallFlight.V3(0.45, -1.1, 6.5)
+    $0.rangeBalls = 200
+    $0.neighbour = SyntheticBall.Neighbour(ball: nextBay, after: 0)
+}
+_ = await rehearse("ball-range-practice-swing-as-next-golfer-strikes", seconds: 0.6, expectNothing: true) {
+    $0.ball = BallFlight.V3(0.45, -1.1, 6.5)
+    $0.rangeBalls = 200
+    $0.impact = 10
+    $0.neighbour = SyntheticBall.Neighbour(ball: nextBay, after: -9.7)
+}
 
 print(failures == 0 ? "\nBALL REHEARSAL: passed" : "\nBALL REHEARSAL: \(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)

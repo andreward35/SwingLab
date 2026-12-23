@@ -41,7 +41,7 @@ enum BallMeasure {
 
     /// Where the golfer stands, as shares of the picture: the middle of the hips across, the
     /// ankles down, and the torso's length as a share of the picture's height.
-    static func stance(_ pose: PoseTrack, at time: Double) -> (hipX: Double, ankleY: Double, torso: Double, ankles: [(x: Double, y: Double)])? {
+    static func stance(_ pose: PoseTrack, at time: Double) -> (hipX: Double, ankleY: Double, torso: Double, ankles: [(x: Double, y: Double)], shoulderX: Double)? {
         guard let frame = pose.frame(nearest: time) else { return nil }
         let hips = [Joint.leftHip, .rightHip].compactMap { frame.point($0) }
         let shoulders = [Joint.leftShoulder, .rightShoulder].compactMap { frame.point($0) }
@@ -53,7 +53,7 @@ enum BallMeasure {
         let sy = shoulders.map { Double($0.y) }.reduce(0, +) / Double(shoulders.count)
         let torso = (((sx - hx) * pose.aspect) * ((sx - hx) * pose.aspect) + (sy - hy) * (sy - hy)).squareRoot()
         guard torso > 0.03 else { return nil }
-        return (hx, ankles.map { Double($0.y) }.max() ?? hy, torso, ankles.map { (Double($0.x), Double($0.y)) })
+        return (hx, ankles.map { Double($0.y) }.max() ?? hy, torso, ankles.map { (Double($0.x), Double($0.y)) }, sx)
     }
 
     /// A shoe is the other small white thing that can turn at impact. Nothing this near an
@@ -103,13 +103,19 @@ enum BallMeasure {
         }
         guard size.w > 0 else { return Outcome(measured: nil, note: "no pictures round impact") }
         let tapped: (x: Double, y: Double)? = tap.map { (Double($0.x) * size.w, Double($0.y) * size.h) }
+        // Only a ball where this golfer's own can be: in front of them and within a club's
+        // reach. A ball the golfer tapped is theirs wherever it is.
+        let facing = BallFinder.facing(shoulderX: stance.shoulderX * size.w, hipX: stance.hipX * size.w, torso: torsoPixels)
         let found = ground.candidates(widths: BallFinder.ballWidths(torso: torsoPixels), near: tapped) { x, y in
             onBody(x, y, impactTime) || nearFeet(x: x, y: y, ankles: stance.ankles, torso: stance.torso, faceOn: faceOn,
                                                  width: size.w, height: size.h)
+                || (tapped == nil && !BallFinder.ownBall(x: x, y: y, hipX: stance.hipX * size.w, ankleY: stance.ankleY * size.h,
+                                                         torso: torsoPixels, faceOn: faceOn, facing: facing))
         }
         guard !found.isEmpty else {
             let seen = ground.pictures
-            return Outcome(measured: nil, note: "no ball found at rest (\(seen.before) pictures before, \(seen.after) after)")
+            let told = facing == 0 ? "not told" : "told"
+            return Outcome(measured: nil, note: "no ball found at rest where the golfer's own could be (\(seen.before) pictures before, \(seen.after) after, the way the golfer faces \(told))")
         }
 
         // Then the flight, at every picture the clip has. More than one thing on the ground

@@ -789,6 +789,11 @@ real shot can have. What a real phone adds, each tried one at a time:
 | The lens, a tenth out, face-on | nothing to speak of |
 | 60 pictures a second | 60.8 of 62 from 8 pictures; a driver gives fewer |
 | The ball's width in the picture, 2 pixels in 22 (one real clip, two video readers) | speed 7% apart, angles the same |
+| 200 balls lying on the range | nothing |
+| A net 6 m ahead | speed 61.7 of 62, angles right, no curve; 3 m ahead at 60 pictures a second, no numbers |
+| A pale sky, the ball darker than it | measured from below the horizon: 61.6 of 62 |
+| The next golfer striking as we do | nothing |
+| The next golfer striking during our practice swing | read as ours (59 m/s) until the ball had to be in front of our golfer and within reach; now nothing |
 
 So the order of trust is: start direction and its spread (down the line, range mode), then
 launch angle (range mode, which knows the lean and the lens), then speed, and an imported

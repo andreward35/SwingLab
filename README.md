@@ -807,6 +807,25 @@ number. On the three real clips, pointed at nine wrong moments (mid-backswing, a
 shot), no ball was invented. That is nine tries, not proof: a wrong reading from a busy
 picture at 60 a second remains possible, which is one more reason nothing is judged from it.
 
+**A driving range, tried on made-up shots.** The first real clips were not filmed at a
+range, so a range was made up: 200 balls lying on the grass, the next golfer hitting, a net,
+a pale sky. Balls lying still changed nothing (they do not move). A net 6 m ahead still gave
+61.7 of 62 m/s and the right angles from the flight to the net, with no curve claimed; a net
+3 m ahead leaves too few pictures at 60 a second and gives nothing (at 240 it reads). A ball
+darker than a pale sky is lost above the horizon and is measured from the flight below it
+(61.6 of 62). The next golfer's shot, struck at the same moment as ours, did not disturb
+ours. One thing was wrong: during our own practice swing, the next golfer's ball leaving the
+ground behind our golfer was measured as ours (59 m/s for a swing that hit nothing). So a
+ball is now only the golfer's own where theirs can be (`BallFinder.ownBall`): down the line
+in front of them (a golfer bends toward the ball, so the shoulders say which way they face;
+told on 580 of the 585 down-the-line reference swings and never against the hands) and
+between 0.4 and 3.4 torso lengths out from the hips (the real clips' balls were 2.0, 2.3 and
+2.7 out, the driver furthest); face-on within one and a half torso lengths of the hips and
+no higher in the picture than the ankles. A ball the golfer taps is theirs wherever it is.
+The same rule would have thrown out three bits of clutter behind the golfer on the real
+clips. Not made up, so not tried: range mats, bay dividers, floodlights, a neighbour's ball
+flying through our ball's own path.
+
 **Checked on made-up shots** (every build, on Linux, `Tools/swifttest/main.swift`): a 7 iron at
 62 m/s, 14 degrees up, 2 degrees off line read 61.4, 14.3 and 1.97 from pictures; the same for
 its mirror image; a sunlit ball lit on one half; a divot's debris; a bright club head passing

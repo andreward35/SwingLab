@@ -56,6 +56,33 @@ enum BallFinder {
     /// A ball narrower than this in the picture cannot say how far away it is.
     static let leastBallWidth = 6.0
 
+    /// Which way the golfer faces across the picture, down the line: +1 to its right, -1 to
+    /// its left, 0 when it cannot be told. A golfer bends toward the ball, so the shoulders
+    /// are on the ball's side of the hips.
+    static func facing(shoulderX: Double, hipX: Double, torso: Double) -> Double {
+        let lean = (shoulderX - hipX) / max(1, torso)
+        return abs(lean) < 0.12 ? 0 : (lean > 0 ? 1 : -1)
+    }
+
+    /// How far out in front of the hips the golfer's own ball can be, down the line, in
+    /// torso lengths: a driver's was 2.7 out on the first real clips.
+    static let reachDownTheLine = 0.4...3.4
+    /// Face-on the ball is between the feet or just outside the lead one.
+    static let reachFaceOn = 1.5
+
+    /// Whether a ball at (x, y) can be this golfer's own. At a range the next golfer's ball
+    /// can leave the ground at the same moment (and did, in a made-up practice swing, get
+    /// measured as ours): theirs is behind our golfer's back or far out in front. Face-on
+    /// the ball is nearer the camera than the feet, so lower in the picture than the ankles.
+    static func ownBall(x: Double, y: Double, hipX: Double, ankleY: Double, torso: Double, faceOn: Bool, facing: Double) -> Bool {
+        let across = (x - hipX) / max(1, torso)
+        if faceOn {
+            return abs(across) <= reachFaceOn && y >= ankleY - 0.15 * torso
+        }
+        if facing == 0 { return abs(across) <= reachDownTheLine.upperBound }
+        return reachDownTheLine.contains(across * facing)
+    }
+
     /// How wide a ball could look, from the golfer's size: a torso is about half a metre.
     static func ballWidths(torso: Double) -> ClosedRange<Double> {
         let like = torso * BallFlight.ballDiameter / 0.5

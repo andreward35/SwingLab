@@ -46,7 +46,32 @@ struct SyntheticBall {
     var debris = 0
     var seed: UInt64 = 7
 
+    // A driving range, which the first real clips were not.
+    /// Balls lying still out on the grass in front, there before the shot and after it.
+    var rangeBalls = 0
+    /// Somebody else's shot: where their ball rests (metres from the camera), how it leaves
+    /// (as `speed`, `launchAngle` and `startDirection` above) and when it is struck, in
+    /// seconds after ours (negative: before).
+    struct Neighbour {
+        var ball: V3
+        var speed = 60.0
+        var launchAngle = 15.0
+        var startDirection = 0.0
+        var after = -0.25
+    }
+    var neighbour: Neighbour?
+    /// A net this many metres in front of the ball: the ball stops there and drops.
+    var net: Double?
+    /// How bright the ground and what is above the horizon are (0 to 255). An overcast sky
+    /// is nearly as bright as the ball.
+    var groundBrightness = 88.0
+    var skyBrightness = 150.0
+    /// How bright the ball is once it is in the air. Against the sky a ball is seen from
+    /// below, its shaded side, and can be darker than the sky behind it.
+    var ballBrightnessInFlight: Double?
+
     private var path: [(t: Double, p: V3)] = []
+    private var neighbourPath: [(t: Double, p: V3)] = []
 
     init() {}
 
@@ -64,32 +89,76 @@ struct SyntheticBall {
         return V3(cos(up) * sin(side), sin(up), cos(up) * cos(side)) * speed
     }
 
-    /// Works the flight out, a quarter of a thousandth of a second at a time.
-    mutating func fly(for seconds: Double = 1.2) {
-        var p = ball, v = velocity
-        let dt = 0.00025
+    private static let flightStep = 0.00025
+
+    /// One ball's flight, a quarter of a thousandth of a second at a time.
+    private func flown(from start: V3, velocity: V3, lift: Double, sideways: Double, net: Double?, seconds: Double) -> [(t: Double, p: V3)] {
+        var p = start, v = velocity
+        let dt = SyntheticBall.flightStep
         var out: [(t: Double, p: V3)] = [(0, p)]
         var t = 0.0
+        var caught = false
         while t < seconds {
-            let s = v.length
-            let along = V3(v.x, 0, v.z).unit
-            let across = faceOn ? V3(0, 0, 1) : V3(along.z, 0, -along.x)
-            let a = v * (-BallFlight.drag * s) + V3(0, lift - BallFlight.gravity, 0) + across * sideways
+            if !caught, let net, V3(p.x - start.x, 0, p.z - start.z).length >= net {
+                // The net takes the ball's speed; it drops from there.
+                caught = true
+                v = V3(0, 0, 0)
+            }
+            var a = V3(0, -BallFlight.gravity, 0)
+            if !caught {
+                let s = v.length
+                let along = V3(v.x, 0, v.z).unit
+                let across = faceOn ? V3(0, 0, 1) : V3(along.z, 0, -along.x)
+                a = v * (-BallFlight.drag * s) + V3(0, lift - BallFlight.gravity, 0) + across * sideways
+            }
             v = v + a * dt
             p = p + v * dt
+            if p.y < start.y { p.y = start.y; v = V3(0, 0, 0) }
             t += dt
             out.append((t, p))
         }
-        path = out
+        return out
+    }
+
+    /// Works the flight out (and a neighbour's, if there is one).
+    mutating func fly(for seconds: Double = 1.2) {
+        path = flown(from: ball, velocity: velocity, lift: lift, sideways: sideways, net: net, seconds: seconds)
+        neighbourPath = []
+        if let other = neighbour {
+            let up = other.launchAngle * .pi / 180, side = other.startDirection * .pi / 180
+            let v: V3 = faceOn ? V3(towardRight * cos(up) * cos(side), sin(up), cos(up) * sin(side)) * other.speed
+                               : V3(cos(up) * sin(side), sin(up), cos(up) * cos(side)) * other.speed
+            neighbourPath = flown(from: other.ball, velocity: v, lift: 17, sideways: 0, net: net, seconds: seconds + 1)
+        }
+    }
+
+    private func position(on path: [(t: Double, p: V3)], after: Double, rest: V3) -> V3 {
+        guard after > 0, path.count > 1 else { return rest }
+        let dt = SyntheticBall.flightStep
+        let i = min(path.count - 2, Int(after / dt))
+        let f = min(1, max(0, after / dt - Double(i)))
+        return path[i].p + (path[i + 1].p - path[i].p) * f
     }
 
     /// Where the ball is, in the level directions, `after` seconds from the strike.
     func position(after: Double) -> V3 {
-        guard after > 0, path.count > 1 else { return ball }
-        let dt = 0.00025
-        let i = min(path.count - 2, Int(after / dt))
-        let f = min(1, max(0, after / dt - Double(i)))
-        return path[i].p + (path[i + 1].p - path[i].p) * f
+        position(on: path, after: after, rest: ball)
+    }
+
+    /// Where the neighbour's ball is, `after` seconds from our own strike.
+    func neighbourPosition(after: Double) -> V3? {
+        guard let other = neighbour else { return nil }
+        return position(on: neighbourPath, after: after - other.after, rest: other.ball)
+    }
+
+    /// Where the balls lying on the range are, in the level directions: scattered in front,
+    /// from ten metres out to a hundred and fifty.
+    var rangeBallSpots: [V3] {
+        (0..<rangeBalls).map { n in
+            let far = 10 + 140 * abs(grain(n, 17, 5)).truncatingRemainder(dividingBy: 1)
+            let wide = 0.35 * far * grain(n, 29, 3) / 2
+            return faceOn ? V3(ball.x + towardRight * far, ball.y, ball.z + wide) : V3(ball.x + wide, ball.y, ball.z + far)
+        }
     }
 
     /// Where a point lands in the picture and how wide a ball there looks.
@@ -120,7 +189,7 @@ struct SyntheticBall {
     /// pattern that does not move.
     private func ground(_ x: Int, _ y: Int, horizon: Double) -> Double {
         let below = Double(y) > horizon
-        let base = below ? 88.0 : 150.0
+        let base = below ? groundBrightness : skyBrightness
         return base + 10 * sin(Double(x) * 0.013) * cos(Double(y) * 0.009) + 3 * grain(x / 3, y / 3, -1)
     }
 
@@ -145,6 +214,22 @@ struct SyntheticBall {
                 out[y * region.width + x] = Float(ground(x + region.x0, y + region.y0, horizon: horizon))
             }
         }
+        // Balls lying on the range: part of what is behind, in every picture alike.
+        for spot in rangeBallSpots {
+            guard let s = seen(spot) else { continue }
+            let r = max(0.6, s.diameter / 2)
+            let x0 = Int(s.x - r - 1) - region.x0, x1 = Int(s.x + r + 1) - region.x0
+            let y0 = Int(s.y - r - 1) - region.y0, y1 = Int(s.y + r + 1) - region.y0
+            guard x1 >= 0, y1 >= 0, x0 < region.width, y0 < region.height else { continue }
+            for y in max(0, y0)...min(region.height - 1, y1) {
+                for x in max(0, x0)...min(region.width - 1, x1) {
+                    let dx = Double(x + region.x0) + 0.5 - s.x, dy = Double(y + region.y0) + 0.5 - s.y
+                    let edge = min(1, max(0, (r - (dx * dx + dy * dy).squareRoot()) / 1.5 + 0.5))
+                    let i = y * region.width + x
+                    out[i] += (Float(ballBrightness) - out[i]) * Float(edge)
+                }
+            }
+        }
         return out
     }
 
@@ -156,6 +241,7 @@ struct SyntheticBall {
         var cover = [Double](repeating: 0, count: pixels.count)
         var dark = [Double](repeating: 0, count: pixels.count)
         var shade = [Double](repeating: 0, count: pixels.count)
+        var flying = [Double](repeating: 0, count: pixels.count)
         let samples = 8
 
         // A disc drawn into `into`, a share of full for each exposure sample. `part` picks
@@ -196,9 +282,14 @@ struct SyntheticBall {
                 if sunlit {
                     draw(s, into: &cover, part: 1)
                     draw(s, into: &dark, part: -1)
+                } else if moment > 0, ballBrightnessInFlight != nil {
+                    draw(s, into: &flying)
                 } else {
                     draw(s, into: &cover)
                 }
+            }
+            if let other = neighbourPosition(after: moment), let s = seen(other) {
+                draw(s, into: &cover)
             }
             // What impact knocked about lies still afterwards, near where the ball was.
             if debris > 0, moment > 0 {
@@ -220,6 +311,7 @@ struct SyntheticBall {
             if shade[i] > 0 { v += (clubHead - v) * min(1, shade[i]) }
             if dark[i] > 0 { v += (v * 0.7 - v) * min(1, dark[i]) }
             if cover[i] > 0 { v += (ballBrightness - v) * min(1, cover[i]) }
+            if flying[i] > 0, let inFlight = ballBrightnessInFlight { v += (inFlight - v) * min(1, flying[i]) }
             state = state &* 6364136223846793005 &+ 1442695040888963407
             let a = Double((state >> 20) & 0xFFF), b = Double((state >> 32) & 0xFFF)
             let c = Double((state >> 44) & 0xFFF), d = Double(state >> 52)
@@ -236,7 +328,8 @@ struct SyntheticBall {
         let guess = impactGuess ?? impact
         let r = rest
         let torsoPixels = torso ?? r.diameter * 0.5 / BallFlight.ballDiameter
-        let hipX = r.x + golferSide * torsoPixels * 1.2
+        // Down the line the golfer stands to one side of the ball; face-on behind it.
+        let hipX = faceOn ? r.x : r.x + golferSide * torsoPixels * 1.2
         let groundRegion = BallFinder.restRegion(hipX: hipX, ankleY: r.y - 0.1 * torsoPixels, torso: torsoPixels,
                                                  width: width, height: height)
         var first = BallFinder.Rest(impact: guess)
@@ -247,14 +340,23 @@ struct SyntheticBall {
             guard BallFinder.Rest.beforeWindow.contains(dt) || BallFinder.Rest.afterWindow.contains(dt) else { continue }
             first.add(picture(frame: frame, region: groundRegion, backdrop: groundBehind))
         }
-        guard let found = first.find(widths: BallFinder.ballWidths(torso: torsoPixels)) else { return (nil, nil, []) }
-        let region = BallFinder.flightRegion(rest: found, faceOn: faceOn, focal: picture.focal, width: width, height: height)
-        var flight = BallFinder.Flight(rest: found, impact: guess, faceOn: faceOn)
-        let behind = backdrop(region)
-        for frame in from...until {
-            flight.add(picture(frame: frame, region: region, backdrop: behind))
+        // As the app does: the likeliest few things that left the ground, and the ball is
+        // the first of them that something flies away from.
+        let ankleY = faceOn ? r.y - 0.45 * torsoPixels : r.y - 0.1 * torsoPixels
+        let candidates = first.candidates(widths: BallFinder.ballWidths(torso: torsoPixels)) { x, y in
+            !BallFinder.ownBall(x: x, y: y, hipX: hipX, ankleY: ankleY, torso: torsoPixels, faceOn: faceOn, facing: -golferSide)
         }
-        let solved = flight.solve(picture: picture, camera: camera, golferSide: golferSide, scan: scanKnown ? scan : nil)
-        return (found, solved?.launch, solved?.path ?? [])
+        for found in candidates.prefix(3) {
+            let region = BallFinder.flightRegion(rest: found, faceOn: faceOn, focal: picture.focal, width: width, height: height)
+            var flight = BallFinder.Flight(rest: found, impact: guess, faceOn: faceOn)
+            let behind = backdrop(region)
+            for frame in from...until {
+                flight.add(picture(frame: frame, region: region, backdrop: behind))
+            }
+            if let solved = flight.solve(picture: picture, camera: camera, golferSide: golferSide, scan: scanKnown ? scan : nil) {
+                return (found, solved.launch, solved.path)
+            }
+        }
+        return (candidates.first, nil, [])
     }
 }

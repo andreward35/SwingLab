@@ -2370,6 +2370,69 @@ do {
     check(stays.measured(seconds: 0.2, impactGuess: 0.3).rest == nil, "a ball that is still there afterwards (a practice swing) is not a shot")
     let unseen: SyntheticBall = madeUpShot { $0.ballBrightness = 90 }
     check(unseen.measured(seconds: 0.2).launch == nil, "a ball that cannot be told from the ground gives no numbers")
+    // A driving range, which the first real clips were not.
+    let onRange: SyntheticBall = madeUpShot { $0.rangeBalls = 200 }
+    let onRangeLaunch: BallLaunch? = onRange.measured().launch
+    print("  200 balls lying on the range: speed \(fmt(onRangeLaunch?.speed ?? 0, 1)) of 62, start \(fmt(onRangeLaunch?.startDirection ?? 0, 2)) of 2")
+    check(abs((onRangeLaunch?.speed ?? 0) / 62 - 1) < 0.03 && abs((onRangeLaunch?.startDirection ?? 0) - 2) < 0.3,
+          "balls lying on the range change nothing: they do not move")
+    let intoNet: SyntheticBall = madeUpShot { $0.net = 6 }
+    let netLaunch: BallLaunch? = intoNet.measured().launch
+    print("  a net 6 m ahead: speed \(fmt(netLaunch?.speed ?? 0, 1)) of 62, launch \(fmt(netLaunch?.launchAngle ?? 0, 1)) of 14, start \(fmt(netLaunch?.startDirection ?? 0, 2)) of 2, no curve: \(netLaunch?.curve == nil)")
+    check(abs((netLaunch?.speed ?? 0) / 62 - 1) < 0.03 && abs((netLaunch?.launchAngle ?? 0) - 14) < 0.7 && abs((netLaunch?.startDirection ?? 0) - 2) < 0.3,
+          "a ball that stops in a net 6 m ahead is still measured from its flight to the net")
+    check(netLaunch?.curve == nil, "and no curve is read from it: there was not flight enough")
+    let nearNet: SyntheticBall = madeUpShot { $0.net = 3; $0.fps = 60 }
+    check(nearNet.measured().launch == nil, "at 60 pictures a second a net 3 m ahead leaves too few pictures of the ball: no numbers")
+    let overcast: SyntheticBall = madeUpShot { $0.skyBrightness = 225; $0.ballBrightnessInFlight = 185 }
+    let overcastLaunch: BallLaunch? = overcast.measured().launch
+    print("  a pale sky, the ball darker than it: speed \(fmt(overcastLaunch?.speed ?? 0, 1)) of 62, followed for \(fmt(overcastLaunch?.followedFor ?? 0, 2)) s")
+    check(abs((overcastLaunch?.speed ?? 0) / 62 - 1) < 0.03 && abs((overcastLaunch?.startDirection ?? 0) - 2) < 0.3,
+          "a ball lost against a pale sky is measured from its flight below the horizon")
+
+    // The next golfer's ball. Full-size pictures, the camera further back so the next bay
+    // is in them, 60 pictures a second.
+    let bay = BallFlight.V3(0.45, -1.1, 6.5)
+    func nextBay(_ side: Double, hand: Double, practice: Bool) -> SyntheticBall {
+        var shot = SyntheticBall()
+        shot.fps = 60
+        shot.ball = bay
+        shot.golferSide = hand
+        shot.rangeBalls = 200
+        // Theirs is struck at the moment of our own impact, or of our practice swing's.
+        shot.neighbour = SyntheticBall.Neighbour(ball: BallFlight.V3(0.45 + side, -1.1, 6.5), after: practice ? -9.7 : 0)
+        if practice { shot.impact = 10 }
+        shot.fly()
+        return shot
+    }
+    for hand in [1.0, -1.0] {
+        // Behind our golfer's back: the side the golfer stands on.
+        let behind: Double = hand * 1.9
+        let both: SyntheticBall = nextBay(behind, hand: hand, practice: false)
+        let ours = both.measured()
+        let oursSpeed: Double = ours.launch?.speed ?? 0
+        print("  golfer's side \(fmt(hand, 0)), the next golfer strikes with us: ours read \(fmt(oursSpeed, 1)) of 62 from \(fmt(ours.rest?.x ?? 0, 0)) (ours is at \(fmt(both.rest.x, 0)))")
+        check(abs((ours.rest?.x ?? 0) - both.rest.x) < 3 && abs(oursSpeed / 62 - 1) < 0.04, "the next golfer's shot at the same moment does not disturb ours")
+        let waggle: SyntheticBall = nextBay(behind, hand: hand, practice: true)
+        let theirs = waggle.measured(seconds: 0.75, impactGuess: 0.3)
+        print("  golfer's side \(fmt(hand, 0)), our practice swing as the next golfer strikes: \(theirs.launch == nil ? "nothing" : "read \(fmt(theirs.launch?.speed ?? 0, 1))")")
+        check(theirs.launch == nil, "the next golfer's ball, struck during our practice swing, is not measured as ours (it read 59 before the rule)")
+    }
+    // The rule itself: in front of the golfer and within a club's reach.
+    check(BallFinder.facing(shoulderX: 740, hipX: 672, torso: 158) == 1 && BallFinder.facing(shoulderX: 604, hipX: 672, torso: 158) == -1,
+          "a golfer bends toward the ball: the shoulders say which way they face")
+    check(BallFinder.facing(shoulderX: 680, hipX: 672, torso: 158) == 0, "shoulders over the hips say nothing")
+    func own(_ across: Double, facing: Double, faceOn: Bool = false, below: Double = 0.3) -> Bool {
+        BallFinder.ownBall(x: 500 + across * 100, y: 1000 + below * 100, hipX: 500, ankleY: 1000, torso: 100, faceOn: faceOn, facing: facing)
+    }
+    check(own(2.7, facing: 1) && own(-2.7, facing: -1) && own(1.0, facing: 1), "a ball one to three torso lengths in front is the golfer's own, whichever way they face")
+    check(!own(-2.0, facing: 1) && !own(2.0, facing: -1), "a ball behind the golfer's back is not")
+    check(!own(4.0, facing: 1) && !own(-4.0, facing: -1) && !own(0.1, facing: 1), "nor one further out than a driver reaches, nor one between the feet")
+    check(own(-2.0, facing: 0) && !own(4.0, facing: 0), "when the way they face cannot be told, either side is allowed but not further than a driver reaches")
+    check(own(0.8, facing: 0, faceOn: true) && own(-1.2, facing: 0, faceOn: true) && !own(2.5, facing: 0, faceOn: true),
+          "face-on the ball is between the feet or just outside one")
+    check(!own(0.5, facing: 0, faceOn: true, below: -0.6), "face-on a ball higher in the picture than the ankles is further away than the golfer's own")
+
     // Sightings that are not a flight: scattered at random.
     var scattered: [BallSighting] = []
     for i in 0..<12 {
