@@ -873,11 +873,24 @@ line are, against 16% at the old limit).
 Not shown by it: these are professionals' swings with one thing moved, not an amateur's, and
 nobody has heard any of it on a phone at a range.
 
-## On the course: yards, bends, hazards and wind
+## On the course: yards to the green, from a course of your own or a fetched one
 
-Off unless "Course mode" is turned on in Settings, where the golfer types their own GolfKit
-key (golfkit.dev, Grassy's course data; a round costs a few cents from their own balance).
-The home screen then has "On the course".
+Off unless "Course mode" is turned on in Settings. The home screen then has "On the course".
+
+**A course of your own** (the owner's choice for their home courses: no internet, nothing to
+pay). "Add a course": type the name, the tees, and par and yards for each hole from the
+club's scorecard. The first time round, stand in the middle of each green and press "I am on
+the green: mark it" (and on the tee, if the card should move to the hole by itself). From
+then on the card shows yards to the middle of that green from wherever the golfer stands.
+The course is the golfer's own and is kept on the phone until they remove it
+(`OwnCourse`, `CourseShelf`). It has no bends, hazards or wind, and a yardage is only as
+good as the phone's position was when the green was marked. No course is built into the
+app: the only hole-by-hole numbers to hand when this was built were GolfKit's, which its
+terms do not let be stored outside the app that fetched them. The club's own printed card
+could be built in if the owner sends it.
+
+**A fetched course** (optional, only with the golfer's own GolfKit key typed in Settings:
+golfkit.dev, Grassy's course data; fetching costs a few cents from their own balance).
 
 - At the first tee: search for the course by name, pick it, pick the tees. The app fetches
   every hole once (its line from tee to green, the green, any mapped bunkers and water) and
@@ -891,6 +904,8 @@ The home screen then has "On the course".
   reminder. Nothing on the screen is a verdict or advice on what to hit: there are no
   "plays like" yards and no club suggestions (the app's ball numbers have never been
   checked against a launch monitor).
+- A course of the golfer's own never causes anything to be sent; without a key the app
+  cannot contact GolfKit at all.
 - Where the golfer stands never leaves the phone. Every yardage is worked out on the phone
   (`SwingLab/Models/CourseRound.swift`); GolfKit is sent the name searched for, the course
   and tees chosen, and the key (`CourseAsk` is every question there is). The phone is only

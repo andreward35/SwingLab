@@ -12,6 +12,7 @@ struct CourseModeView: View {
     @State private var query = ""
     @State private var confirmEnd = false
     @State private var lastSession: String?
+    @State private var addingOwn = false
 
     private var session: CourseSession { CourseSession.shared }
     private var location: CourseLocation { CourseLocation.shared }
@@ -57,6 +58,11 @@ struct CourseModeView: View {
             }
         }
         .tint(Theme.accent)
+        .sheet(isPresented: $addingOwn) {
+            OwnCourseEditor { name, tee, pars, yards in
+                Task { await session.addOwn(name: name, tee: tee, pars: pars, yards: yards) }
+            }
+        }
         .onAppear {
             // Launch argument used by the automated screenshot run: -showCourse YES.
             if UserDefaults.standard.bool(forKey: "showCourse"), session.round == nil { session.showDemo() }
@@ -107,7 +113,7 @@ struct CourseModeView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(course.round.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                                Text(course.round.tee.title + (course.forGood ? " · kept" : " · held for today's round"))
+                                Text(course.round.tee.title + (course.own == true ? " · your own" : course.forGood ? " · kept" : " · held for today's round"))
                                     .font(.caption).foregroundStyle(Theme.secondaryText)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -124,25 +130,36 @@ struct CourseModeView: View {
                     }
                     .padding(.vertical, 4)
                 }
-                Text("Played from the phone's own copy: nothing is asked of GolfKit but the wind.")
+                Text("Played from the phone's own copy. A course of your own never sends anything anywhere.")
                     .font(.footnote).foregroundStyle(Theme.secondaryText)
             }
             .card()
         }
     }
 
+    private var ownCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("A course of your own").eyebrow()
+            Text("Type in par and yards from the club's scorecard once. Then, the first time round, stand on each green and press Mark. After that the app gives yards to the green from wherever you are, with no internet and nothing to pay.")
+                .font(.subheadline).foregroundStyle(Theme.secondaryText)
+            Button { addingOwn = true } label: {
+                Label("Add a course", systemImage: "plus")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+        }
+        .card()
+    }
+
     @ViewBuilder private var choosing: some View {
         shelfCard
+        ownCard
         if !CourseKey.isSet {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("A GolfKit key is needed").font(.headline).foregroundStyle(Theme.text)
-                Text("Course maps come from GolfKit, which charges a few cents a round to your own account. Add your key in Settings (the gear on the home screen), under On the course.")
-                    .font(.subheadline).foregroundStyle(Theme.secondaryText)
-            }
-            .card()
+            Text("Optional: with a GolfKit key added in Settings, a course can also be fetched ready-mapped, with bends, hazards and wind. That uses the internet and costs a few cents each time.")
+                .font(.footnote).foregroundStyle(Theme.secondaryText)
+                .padding(.horizontal, 4)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Which course").eyebrow()
+                Text("Fetch a mapped course from GolfKit").eyebrow()
                 TextField("Course name", text: $query)
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
@@ -241,18 +258,23 @@ struct CourseModeView: View {
     @ViewBuilder private func playing(_ round: CourseRoundData) -> some View {
         let hole = round.hole(session.holeNumber) ?? round.holes[0]
         let position = session.demoPosition ?? location.position
-        let onCourse = position.flatMap { CourseMaths.holeNumber(at: $0, in: round.holes, current: nil) } != nil
+        let own = OwnCourse.isOwn(round.courseId)
+        // A course of the golfer's own is measured from wherever they are: it may have no
+        // tees marked to measure from instead.
+        let onCourse = own ? position != nil : (position.map { CourseMaths.isAt($0, round) } ?? false)
         let live = onCourse ? position.map { CourseMaths.reading(from: $0, on: hole) } : nil
         let reading = live ?? CourseMaths.readingFromTee(of: hole)
 
         header(round)
-        holeCard(hole, reading: reading, live: live != nil, hasPosition: position != nil)
-        if let reading {
+        holeCard(hole, reading: reading, live: live != nil, hasPosition: position != nil, own: own)
+        if own {
+            markCard(hole, round: round, position: position)
+        } else if let reading {
             aheadCard(hole, reading: reading)
             windCard(reading)
         }
         gameCard
-        footer
+        if own { ownFooter } else { footer }
     }
 
     private func header(_ round: CourseRoundData) -> some View {
@@ -266,9 +288,14 @@ struct CourseModeView: View {
         .padding(.horizontal, 4)
     }
 
-    private func whereLine(live: Bool, hasPosition: Bool) -> String? {
+    private func whereLine(live: Bool, hasPosition: Bool, own: Bool) -> String? {
         if live {
             return session.demoPosition == nil ? CourseMaths.gpsNote(accuracyYards: location.accuracyYards) : nil
+        }
+        if own {
+            return location.state == .refused
+                ? "Location is off for SwingLab. It can be turned on in the Settings app, under SwingLab."
+                : "Waiting for the phone to find where you are."
         }
         if location.state == .refused {
             return "Location is off for SwingLab, so yards are from the tee. It can be turned on in the Settings app, under SwingLab."
@@ -277,7 +304,41 @@ struct CourseModeView: View {
         return "Waiting for the phone to find where you are. Until then, yards are from the tee."
     }
 
-    private func holeCard(_ hole: CourseHole, reading: HoleReading?, live: Bool, hasPosition: Bool) -> some View {
+    /// A course of the golfer's own: the buttons that put this hole's green and tee where
+    /// they are standing.
+    private func markCard(_ hole: CourseHole, round: CourseRoundData, position: GeoPoint?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("This hole on your map").eyebrow()
+            Button {
+                if let position { session.markGreen(at: position, goodTo: location.accuracyYards) }
+            } label: {
+                Label(hole.greenCenter == nil ? "I am on the green: mark it" : "Mark the green again, here",
+                      systemImage: "flag")
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .disabled(position == nil)
+            Button {
+                if let position { session.markTee(at: position, goodTo: location.accuracyYards) }
+            } label: {
+                Label(hole.tee == nil ? "I am on the tee: mark it" : "Mark the tee again, here",
+                      systemImage: "mappin")
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .disabled(position == nil)
+            Text("\(OwnCourse.greensMarked(round)) of \(round.holes.count) greens marked. Stand in the middle of the green when you mark it. Marking the tee as well lets the card move to this hole by itself when you walk on to it.")
+                .font(.footnote).foregroundStyle(Theme.secondaryText)
+        }
+        .card()
+    }
+
+    private var ownFooter: some View {
+        Text("Your own course: typed and marked by you, and kept on this iPhone only. Nothing about it, or about where you are, is sent anywhere. Yards are as good as the phone's position was when you marked the green and is now.")
+            .font(.caption)
+            .foregroundStyle(Theme.secondaryText)
+            .padding(.horizontal, 4)
+    }
+
+    private func holeCard(_ hole: CourseHole, reading: HoleReading?, live: Bool, hasPosition: Bool, own: Bool) -> some View {
         var facts: [String] = []
         if let par = hole.par { facts.append("Par \(par)") }
         if let yards = hole.cardYards { facts.append("\(yards) yards") }
@@ -306,14 +367,16 @@ struct CourseModeView: View {
                 Text(live ? "yards to the middle of the green" : "yards from the tee to the middle of the green")
                     .font(.subheadline).foregroundStyle(Theme.secondaryText)
             } else {
-                Text("The green is not mapped for this hole.")
+                Text(own ? "This green is not marked yet. When you reach it, stand in the middle and press the button below."
+                         : "The green is not mapped for this hole.")
+                    .multilineTextAlignment(.center)
                     .font(.subheadline).foregroundStyle(Theme.secondaryText)
             }
             if let front = reading?.toFront, let back = reading?.toBack {
                 Text("Front \(front) · Back \(back)")
                     .font(.headline.monospacedDigit()).foregroundStyle(Theme.text)
             }
-            if let note = whereLine(live: live, hasPosition: hasPosition) {
+            if let note = whereLine(live: live, hasPosition: hasPosition, own: own) {
                 Text(note).font(.footnote).foregroundStyle(Theme.watch).multilineTextAlignment(.center)
             }
             Toggle("Follow me from hole to hole", isOn: Binding(get: { session.following },
@@ -449,7 +512,7 @@ struct CourseSettingsSection: View {
                         }
                     }
                 } else {
-                    SecureField("Your GolfKit key", text: $typed)
+                    SecureField("GolfKit key (optional)", text: $typed)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button("Save key") {
@@ -476,6 +539,73 @@ struct CourseSettingsSection: View {
     }
 
     private var footerText: some View {
-            Text("Off unless you turn it on. With it on, the app asks GolfKit for the course you pick: its holes, its mapped bunkers and water, and the wind. It sends the name you search for, the course and tees you choose, and your key. It never sends where you are: yards are worked out on this iPhone. Fetching a course costs a few cents from your own GolfKit balance. A course you played is kept on this iPhone where GolfKit's licence allows, otherwise for a day.")
+            Text("Off unless you turn it on. With it on, the home screen has On the course: yards to the green from where you stand, worked out on this iPhone. A course of your own (typed from the club's card, greens marked by standing on them) needs no key and never uses the internet. The GolfKit key is optional: with one, a ready-mapped course can be fetched, which sends GolfKit the name you search for, the course and tees you choose, and the key, never where you are, and costs a few cents from your own GolfKit balance.")
+    }
+}
+
+/// The form for a course of the golfer's own: its name, the tees, and par and yards for each
+/// hole, typed from the club's scorecard.
+struct OwnCourseEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let done: (_ name: String, _ tee: String, _ pars: [Int], _ yards: [Int?]) -> Void
+
+    @State private var name = ""
+    @State private var tee = ""
+    @State private var holes = 18
+    @State private var pars = Array(repeating: 4, count: 18)
+    @State private var yards = Array(repeating: "", count: 18)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Course name", text: $name)
+                        .textInputAutocapitalization(.words)
+                    TextField("Tees (for example White)", text: $tee)
+                        .textInputAutocapitalization(.words)
+                    Picker("Holes", selection: $holes) {
+                        Text("9").tag(9)
+                        Text("18").tag(18)
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text("From the club's own scorecard. Yards can be left empty and filled in another day by adding the course again.")
+                }
+                Section {
+                    ForEach(0..<holes, id: \.self) { index in
+                        HStack(spacing: 12) {
+                            Text("\(index + 1)").font(.subheadline.monospacedDigit().weight(.semibold))
+                                .frame(width: 26, alignment: .leading)
+                            Picker("Par", selection: $pars[index]) {
+                                ForEach(3...6, id: \.self) { Text("Par \($0)").tag($0) }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            Spacer()
+                            TextField("yards", text: $yards[index])
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 80)
+                        }
+                    }
+                } header: {
+                    Text("Each hole")
+                }
+            }
+            .themedList()
+            .navigationTitle("Add a course")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        done(name, tee, Array(pars.prefix(holes)), yards.prefix(holes).map { Int($0.trimmingCharacters(in: .whitespaces)) })
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .tint(Theme.accent)
     }
 }

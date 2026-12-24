@@ -140,15 +140,49 @@ final class CourseSession {
         holeNumber = mine.round.holes[0].number
         following = true
         stage = .playing
-        Diagnostics.note("Course mode: round started from the phone's own copy (\(mine.forGood ? "kept" : "held for the day"))")
+        Diagnostics.note("Course mode: round started from the phone's own copy (\(mine.own == true ? "the golfer's own course" : mine.forGood ? "kept" : "held for the day"))")
         await refreshWind()
     }
 
     /// Fetches the course in play afresh, replacing the phone's copy.
     func fetchAgain() async {
-        guard let current = round, current.courseId != CourseDemo.round.courseId, !busy else { return }
+        guard let current = round, current.courseId != CourseDemo.round.courseId,
+              !OwnCourse.isOwn(current.courseId), !busy else { return }
         picked = GolfKitReply.CourseFound(courseId: GolfKitReply.LooseID(text: current.courseId), name: current.name)
         await start(tee: current.tee, afresh: true)
+    }
+
+    /// Adds a course the golfer typed in themselves and starts a round on it.
+    func addOwn(name: String, tee: String, pars: [Int], yards: [Int?]) async {
+        let made = OwnCourse.make(id: UUID().uuidString, name: name, tee: tee, pars: pars, yards: yards)
+        guard !made.holes.isEmpty else { return }
+        let course = SavedCourse(round: made, savedAt: Date(), forGood: true, own: true)
+        CourseShelf.save(course)
+        readShelf()
+        Diagnostics.note("Course mode: a course of the golfer's own was added, \(made.holes.count) holes")
+        await play(course)
+    }
+
+    private func keepOwn(_ changed: CourseRoundData) {
+        guard var course = saved, course.own == true else { return }
+        course.round = changed
+        round = changed
+        saved = course
+        CourseShelf.save(course)
+    }
+
+    /// Puts the green of the hole on the card where the golfer is standing. Their own courses only.
+    func markGreen(at point: GeoPoint, goodTo accuracy: Double?) {
+        guard let current = round, OwnCourse.isOwn(current.courseId) else { return }
+        keepOwn(OwnCourse.marking(green: point, hole: holeNumber, in: current))
+        Diagnostics.note(String(format: "Course mode: a green was marked, position good to %.0f yards", accuracy ?? -1))
+    }
+
+    /// Puts the tee of the hole on the card where the golfer is standing. Their own courses only.
+    func markTee(at point: GeoPoint, goodTo accuracy: Double?) {
+        guard let current = round, OwnCourse.isOwn(current.courseId) else { return }
+        keepOwn(OwnCourse.marking(tee: point, hole: holeNumber, in: current))
+        Diagnostics.note(String(format: "Course mode: a tee was marked, position good to %.0f yards", accuracy ?? -1))
     }
 
     /// Takes a course off the shelf.
@@ -273,7 +307,10 @@ final class CourseSession {
     }
 
     func refreshWind() async {
-        guard let current = round, current.courseId != CourseDemo.round.courseId, !windBusy else { return }
+        // Only a course fetched from GolfKit, and only with a key: a course of the golfer's
+        // own never causes anything to be sent.
+        guard let current = round, current.courseId != CourseDemo.round.courseId,
+              !OwnCourse.isOwn(current.courseId), CourseKey.isSet, !windBusy else { return }
         windBusy = true
         defer { windBusy = false }
         guard let answer = await put(.wind(course: current.courseId), GolfKitReply.Wind.self) else {

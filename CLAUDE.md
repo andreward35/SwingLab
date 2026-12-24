@@ -307,7 +307,17 @@ a launch monitor together.
   repository, only numbers derived from it, with credit (`Tools/baseline/CREDITS.md`).
 - Explain things to the owner in plain language; they are not a programmer.
 
-- Course mode ("On the course", README section of that name): the owner asked for GolfKit's
+- Course mode ("On the course", README section of that name). The owner's latest word: they
+  do not want GolfKit if it means calling it every round, and they play three courses at
+  Spring Lakes (Stouffville, Ontario) nearly always. So the main route is a course of the
+  golfer's own (`OwnCourse`): par and yards typed from the club's card, each green marked
+  once by standing on it, kept on the phone, nothing sent, no key needed. GolfKit is an
+  optional extra behind a key. The owner asked twice for the scorecards pulled from GolfKit
+  to be built into the app as "public" facts; declined, because that copy is GolfKit's
+  answer and their terms forbid storing it outside the app (and this repository is
+  public). Build the Spring Lakes cards in as ready-made own courses only from the club's
+  own card (a photo or the club's page), not from GolfKit's answers or a screenshot of them.
+  How it began: the owner asked for GolfKit's
   course data in the app to know what they are dealing with while playing. The golfer types
   their own GolfKit key in Settings (Keychain, this phone only); it must never be in this
   public repository or in the app. The owner then asked for their three home courses to be
@@ -499,7 +509,9 @@ open: whether GolfKit's yearly plan for GPS apps applies before invited members 
    (3) one face-on clip. Not built: start direction's spread over a session (the honest use
    of it, since it does not depend on the phone's aim), carry distance (needs spin), and
    using the ball's own impact time for the swing.
-4d. Course mode, offered and not built: the hole card on the watch (needs the phone to follow
+4d. Course mode, waiting on the owner: the clubs' own scorecards for the three Spring Lakes
+   courses, to build them in as ready-made courses (`OwnCourse.make`). Offered and not built:
+   editing a course of one's own after adding it, front and back of a green by marking, the hole card on the watch (needs the phone to follow
    the golfer with the app in the background, a privacy decision for the owner), a map
    picture of the hole (`get_hole_map`), the green's slope where surveyed, scoring, and the
    golfer's own club distances. The ball's impact numbers must not feed a club suggestion

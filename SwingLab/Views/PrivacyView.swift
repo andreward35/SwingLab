@@ -104,13 +104,13 @@ struct PrivacyView: View {
                 fact("Camera only in range mode or while recording",
                      "The camera runs only on the recording screens and stops when you leave them.",
                      "video.fill")
-                fact(courseMode ? "Two places on the internet" : "One internet request",
+                fact("One internet request, unless you add a GolfKit key",
                      "To confirm a new month for the free allowance, the app asks apple.com for the date. Nothing about you or your swings is sent.",
                      "network")
                 fact(courseMode ? "Course mode is on" : "Course mode is off",
                      courseMode
-                     ? "On the course, the app asks GolfKit for the course you pick: its holes, hazards and the wind. It sends the name you search for, the course and tees you choose, and your GolfKit key. It never sends where you are, your swings or anything measured: yards are worked out on this iPhone, and your position is not saved. A course you played is kept on this iPhone only (where GolfKit's licence allows, otherwise for a day), out of backups like your swings."
-                     : "Turned on in Settings, it would ask GolfKit for the course you pick. While it is off, nothing is sent to GolfKit and the app does not ask where you are.",
+                     ? "On the course, the app reads where you are to work out yards to the green, on this iPhone. Where you are is never sent anywhere. The greens and tees you mark on a course of your own are kept on this iPhone only, out of backups like your swings. Only if you add a GolfKit key and fetch a course does the app contact GolfKit: it sends the name you search for, the course and tees you choose, and the key, and keeps that course on this iPhone only as GolfKit's licence allows."
+                     : "Turned on in Settings, it would read where you are, on this iPhone only, to give yards to the green. While it is off the app does not ask where you are, and nothing is sent to anyone.",
                      "flag")
                 fact("Sharing is always your choice",
                      "A clip leaves the app only when you export or share it yourself.",
@@ -130,7 +130,7 @@ struct PrivacyView: View {
                      "The figure in the 3D view is worked out on this iPhone by a body model from Google's MediaPipe project, used under the Apache License 2.0 and rewritten to run here. Nothing is sent to Google or to anyone else.",
                      "figure.stand")
                 fact("Course maps and wind",
-                     "Course mode's holes and hazards come from Grassy, through GolfKit; its wind is a forecast by Open-Meteo.com.",
+                     "A course fetched with a GolfKit key comes from Grassy, through GolfKit; its wind is a forecast by Open-Meteo.com. A course of your own uses neither.",
                      "map")
             } header: {
                 Text("Built with")

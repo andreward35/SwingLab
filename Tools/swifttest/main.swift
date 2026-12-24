@@ -2609,6 +2609,27 @@ do {
     let stored = (try? JSONEncoder().encode(kept)) ?? Data()
     let back = try? JSONDecoder().decode(SavedCourse.self, from: stored)
     check(back == kept && back?.round.holes[0].hazards.count == 2, "a kept course reads back as it was written")
+    // A course of the golfer's own: typed from the club's card, greens marked by standing on them.
+    var mine = OwnCourse.make(id: "abc", name: "  Home  ", tee: "", pars: [4, 9, 3], yards: [380, nil, 0])
+    check(OwnCourse.isOwn(mine.courseId) && !OwnCourse.isOwn(course.courseId), "a course of the golfer's own is told from a fetched one")
+    check(mine.name == "Home" && mine.tee.name == "My tees" && mine.holes.map { $0.par ?? 0 } == [4, 6, 3], "what was typed is tidied: a name trimmed, an empty tee named, a par kept to 3 to 6")
+    check(mine.holes.map { $0.cardYards ?? -1 } == [380, -1, -1] && mine.totalYards == nil && mine.totalPar == 13, "missing yards stay missing, and the total is left out")
+    let stand = CourseDemo.spot(east: 0, north: 0)
+    check(CourseMaths.readingFromTee(of: mine.holes[0]) == nil && CourseMaths.reading(from: stand, on: mine.holes[0]).toCenter == nil, "before a green is marked there is no yardage to show")
+    check(!CourseMaths.isAt(stand, mine), "and the golfer is not yet known to be at the course")
+    mine = OwnCourse.marking(green: CourseDemo.spot(east: 0, north: 160), hole: 1, in: mine)
+    let toMine = CourseMaths.reading(from: stand, on: mine.holes[0])
+    check(near(toMine.toCenter, 160) && abs((toMine.shotBearing ?? -1) - 0) < 0.5 && toMine.hazards.isEmpty && toMine.toCorner == nil, "once marked, the green is 160 yards due north, with nothing else claimed")
+    check(CourseMaths.isAt(stand, mine) && !CourseMaths.isAt(CourseDemo.spot(east: 3000, north: 0), mine), "the golfer is at the course near a marked green, not two miles off")
+    check(OwnCourse.greensMarked(mine) == 1 && CourseMaths.holeNumber(at: stand, in: mine.holes, current: nil) == nil, "a hole with only its green marked has no line to follow")
+    mine = OwnCourse.marking(tee: stand, hole: 1, in: mine)
+    check(CourseMaths.holeNumber(at: CourseDemo.spot(east: 5, north: 80), in: mine.holes, current: nil) == 1 && near(CourseMaths.readingFromTee(of: mine.holes[0])?.toCenter, 160), "with its tee marked too, the card can follow the golfer on to it")
+    check(CourseMaths.isAt(here, course), "a fetched course knows the golfer is on it from its lines")
+    let ownKept = SavedCourse(round: mine, savedAt: then, forGood: true, own: true)
+    check(ownKept.use(now: then.addingTimeInterval(2000 * day)) == .use, "a course of the golfer's own is never fetched again or thrown away")
+    let older = Data(#"{"round":{"courseId":"x","name":"n","tee":{"name":"t"},"holes":[]},"savedAt":0,"forGood":true,"played":[]}"#.utf8)
+    check((try? JSONDecoder().decode(SavedCourse.self, from: older))?.own == nil, "a course saved before own courses existed still reads")
+
     check(kept.fileName == "demo-White-M.json" && CourseKeeping.fileName(course: "../x", tee: CourseTee(name: "Red/Yellow", gender: nil)) == "---x-Red-Yellow-.json", "its file is named from the id and tee, letters and digits only")
 }
 

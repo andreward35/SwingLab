@@ -250,6 +250,15 @@ enum CourseMaths {
         return nearest.number
     }
 
+    /// Whether the golfer is at this course at all: on one of its holes, or within a long
+    /// hole's length of one of its greens (a course of the golfer's own may have no lines).
+    static func isAt(_ position: GeoPoint, _ round: CourseRoundData) -> Bool {
+        if holeNumber(at: position, in: round.holes, current: nil) != nil { return true }
+        return round.holes.contains { hole in
+            hole.greenCenter.map { Geo.yards(position, $0) <= 800 } ?? false
+        }
+    }
+
     /// Everything the card shows for a hole from where the golfer stands.
     static func reading(from position: GeoPoint, on hole: CourseHole) -> HoleReading {
         var out = HoleReading()
@@ -750,12 +759,56 @@ enum CourseKeeping {
     }
 }
 
+/// A course the golfer set up themselves: par and yards typed from the club's card, and each
+/// green (and tee, if they like) marked once by standing on it. Nothing about it comes from
+/// anywhere but the golfer and the phone, and nothing about it is ever sent.
+enum OwnCourse {
+    static let prefix = "own-"
+
+    static func isOwn(_ courseId: String) -> Bool { courseId.hasPrefix(prefix) }
+
+    /// A new course from what was typed. `yards` may have gaps.
+    static func make(id: String, name: String, tee: String, pars: [Int], yards: [Int?]) -> CourseRoundData {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTee = tee.trimmingCharacters(in: .whitespacesAndNewlines)
+        var holes: [CourseHole] = []
+        for (index, par) in pars.enumerated() {
+            let length = index < yards.count ? yards[index] : nil
+            holes.append(CourseHole(number: index + 1, par: min(max(par, 3), 6),
+                                    cardYards: length.flatMap { $0 > 0 && $0 < 1000 ? $0 : nil }))
+        }
+        return CourseRoundData(courseId: prefix + id, name: cleanName.isEmpty ? "My course" : cleanName,
+                               tee: CourseTee(name: cleanTee.isEmpty ? "My tees" : cleanTee, gender: nil), holes: holes)
+    }
+
+    /// The course with one hole's green put where the golfer is standing.
+    static func marking(green point: GeoPoint, hole number: Int, in round: CourseRoundData) -> CourseRoundData {
+        var out = round
+        if let at = out.holes.firstIndex(where: { $0.number == number }) { out.holes[at].greenCenter = point }
+        return out
+    }
+
+    /// The course with one hole's tee put where the golfer is standing.
+    static func marking(tee point: GeoPoint, hole number: Int, in round: CourseRoundData) -> CourseRoundData {
+        var out = round
+        if let at = out.holes.firstIndex(where: { $0.number == number }) { out.holes[at].tee = point }
+        return out
+    }
+
+    /// How many greens have been marked so far.
+    static func greensMarked(_ round: CourseRoundData) -> Int {
+        round.holes.filter { $0.greenCenter != nil }.count
+    }
+}
+
 /// A course on the phone's shelf.
 struct SavedCourse: Equatable, Sendable, Codable, Identifiable {
     var round: CourseRoundData
     var savedAt: Date
     /// False when it is only being held for the round in play.
     var forGood: Bool
+    /// True for a course the golfer typed and marked themselves: theirs, kept until removed.
+    var own: Bool?
     /// When the golfer started a round on it: the record the terms ask for, dates only.
     var played: [Date] = []
 
@@ -766,6 +819,7 @@ struct SavedCourse: Equatable, Sendable, Codable, Identifiable {
 
     /// What to do with it when the golfer picks the course again, or when the app tidies up.
     func use(now: Date) -> Use {
+        if own == true { return .use }
         let age = now.timeIntervalSince(savedAt)
         if forGood { return age > CourseKeeping.refreshAfterDays * 86_400 ? .fetchAgain : .use }
         return age > CourseKeeping.roundHours * 3600 || age < -3600 ? .discard : .use
