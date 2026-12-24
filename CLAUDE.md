@@ -281,8 +281,15 @@ a launch monitor together.
   the first day it looks old enough, only on a later day: the phone's clock can be wrong.
   A swing whose video was removed has an empty `videoFileName`; `VideoStore.delete` refuses an
   empty name because that would be the whole Videos folder.
-- Privacy is paramount: everything stays on the phone. The only network request allowed is the
-  date check to apple.com in `SwingLab/App/AccessStore.swift`; the build fails on any other.
+- Privacy is paramount: everything stays on the phone. Two network requests are allowed: the
+  date check to apple.com in `SwingLab/App/AccessStore.swift`, and course mode's questions to
+  GolfKit in `SwingLab/App/CourseService.swift`, which the owner approved as an exception on
+  three conditions: off unless turned on in Settings, the golfer's position never sent
+  (yardages are worked out on the phone), and nothing from GolfKit saved. The build fails on
+  any other network code, on a position in `CourseService.swift`, and on any file but
+  `SwingLab/Views/CourseMode.swift` using `CourseLocation`. Never add a question to
+  `CourseAsk` that carries a position, and never call GolfKit's own swing analysis (it
+  uploads video and keeps it).
 - Swings (video, measurements, body tracking) are kept out of iCloud and computer backups and
   use the strongest file protection (`SwingLab/App/SwingStore.swift`). The owner accepts that a
   new or erased phone starts empty. No home-made encryption: iOS's own is used, and the app
@@ -299,7 +306,22 @@ a launch monitor together.
   repository, only numbers derived from it, with credit (`Tools/baseline/CREDITS.md`).
 - Explain things to the owner in plain language; they are not a programmer.
 
+- Course mode ("On the course", README section of that name): the owner asked for GolfKit's
+  course data in the app to know what they are dealing with while playing. The golfer types
+  their own GolfKit key in Settings (Keychain, this phone only); it must never be in this
+  public repository or in the app. GolfKit's terms allow showing its data, not keeping it
+  (ids excepted), so the round is held in memory only and no GolfKit answer is written to
+  disk, to Diagnostics or to this repository; tests use a made-up course (`CourseDemo`).
+  The card shows and never advises: no club, no "plays like", no verdict. Left and right
+  there are sides of the hole, the same for either hand, so they are said plainly.
+  The owner plays Spring Lakes (Stouffville, Ontario): thin there (no green fronts or backs,
+  no hazards found mapped on the hole sampled).
+
 ## Secrets and public exposure
+
+- The owner's GolfKit key was pasted into a chat session once and used from there for
+  look-ups. It is not in this repository. Never ask for it in chat: in the cloud it belongs
+  in the environment's network secrets, on the phone in Settings.
 
 - The TestFlight upload key lives only in the repo secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`,
   `ASC_PRIVATE_KEY` and `APPLE_TEAM_ID`, which the owner adds by hand. Never ask for it in chat.
@@ -309,6 +331,17 @@ a launch monitor together.
   workflow runs. Nothing from there is ever copied here.
 - The invite private key must never be committed. It belongs in the repo secret
   `INVITE_PRIVATE_KEY`, which the owner has to add by hand.
+
+Course mode has run nowhere but the Linux tests (sums, wording, reading GolfKit's answers on
+a made-up course) and whatever the Mac build last compiled. Never run: a phone's GPS, the
+location permission prompt, the fetch of 18 holes over a phone signal (three questions a
+hole at once; if GolfKit slows the app down the Diagnostics text says "refused (429
+rate_limited)"), the Keychain for the key, a real hazard outline, and any yardage against a
+rangefinder. In the first Diagnostics text look for "Course mode: round fetched, N of N
+holes, … questions, S s" and "first position after S s, good to N yards". Questions left
+open: whether GolfKit's yearly plan for GPS apps applies before invited members use it
+(`get_licensing`; its description was cut off when read), and the App Store privacy answers
+(the course searched for and chosen go to GolfKit).
 
 ## Open items
 
@@ -450,6 +483,11 @@ a launch monitor together.
    (3) one face-on clip. Not built: start direction's spread over a session (the honest use
    of it, since it does not depend on the phone's aim), carry distance (needs spin), and
    using the ball's own impact time for the swing.
+4d. Course mode, offered and not built: the hole card on the watch (needs the phone to follow
+   the golfer with the app in the background, a privacy decision for the owner), a map
+   picture of the hole (`get_hole_map`), the green's slope where surveyed, scoring, and the
+   golfer's own club distances. The ball's impact numbers must not feed a club suggestion
+   until item 4c's launch-monitor comparison exists.
 5. After real footage exists: label frames (`Tools/label/label.html`) and train a real clubhead
    detector (`Tools/train`).
 5a. Range mode decides "that was a swing" in `SwingLab/Analysis/SwingSpotter.swift` (hands low,

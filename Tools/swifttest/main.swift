@@ -2424,8 +2424,8 @@ do {
 
 print("\n== Course mode: yards, bends, hazards and wind worked out on the phone ==")
 do {
-    let round = CourseDemo.round
-    let one = round.holes[0], two = round.holes[1], three = round.holes[2]
+    let course = CourseDemo.round
+    let one = course.holes[0], two = course.holes[1], three = course.holes[2]
     func near(_ a: Int?, _ b: Int, _ slack: Int = 1) -> Bool { a.map { abs($0 - b) <= slack } ?? false }
 
     // Distance and direction over the ground.
@@ -2477,15 +2477,15 @@ do {
     check(near(CourseMaths.readingFromTee(of: bare)?.toCenter, 150), "a hole with no mapped line is measured tee straight to green")
 
     // Which hole the golfer is on.
-    check(CourseMaths.holeNumber(at: here, in: round.holes, current: nil) == 1, "150 yards up the first is hole 1")
-    check(CourseMaths.holeNumber(at: CourseDemo.spot(east: -150, north: 421), in: round.holes, current: 1) == 2, "on the second tee the card moves to hole 2")
-    // Beside the first green, 20 yards nearer the second hole's line: still on the first.
-    let between = CourseDemo.spot(east: -90, north: 385)
+    check(CourseMaths.holeNumber(at: here, in: course.holes, current: nil) == 1, "150 yards up the first is hole 1")
+    check(CourseMaths.holeNumber(at: CourseDemo.spot(east: -150, north: 421), in: course.holes, current: 1) == 2, "on the second tee the card moves to hole 2")
+    // Beside the first green, some 25 yards nearer the second hole's line: still on the first.
+    let between = CourseDemo.spot(east: -100, north: 400)
     let off1 = CourseMaths.distance(from: between, toLineOf: one) ?? 0, off2 = CourseMaths.distance(from: between, toLineOf: two) ?? 0
     check(off2 < off1 && off1 - off2 < CourseMaths.switchMargin, "a spot a little nearer the next hole (\(fmt(off1, 0)) against \(fmt(off2, 0)) yards)")
-    check(CourseMaths.holeNumber(at: between, in: round.holes, current: 1) == 1, "keeps the golfer on the hole they were playing")
-    check(CourseMaths.holeNumber(at: between, in: round.holes, current: nil) == 2, "and with no hole yet, takes the nearer")
-    check(CourseMaths.holeNumber(at: CourseDemo.spot(east: 2000, north: 2000), in: round.holes, current: 1) == nil, "a mile away is on no hole")
+    check(CourseMaths.holeNumber(at: between, in: course.holes, current: 1) == 1, "keeps the golfer on the hole they were playing")
+    check(CourseMaths.holeNumber(at: between, in: course.holes, current: nil) == 2, "and with no hole yet, takes the nearer")
+    check(CourseMaths.holeNumber(at: CourseDemo.spot(east: 2000, north: 2000), in: course.holes, current: 1) == nil, "a mile away is on no hole")
 
     // Wind against the shot. A shot due north (0 degrees):
     func w(_ speed: Double, from: Double, gust: Double? = nil) -> WindOnShot {
@@ -2579,7 +2579,7 @@ do {
         check(problem == .unreadable(status: 502), "an answer that is not GolfKit's is unreadable, not a crash")
     } else { check(false, "nonsense is not read as an answer") }
     check(GolfKitReply.Problem.noAnswer.message.contains("signal"), "no answer points at the signal")
-    check(round.totalPar == 12 && round.totalYards == 1060, "a round's par and length are the holes' added up")
+    check(course.totalPar == 12 && course.totalYards == 1060, "a round's par and length are the holes' added up")
 }
 
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")

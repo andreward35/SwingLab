@@ -873,11 +873,53 @@ line are, against 16% at the old limit).
 Not shown by it: these are professionals' swings with one thing moved, not an amateur's, and
 nobody has heard any of it on a phone at a range.
 
+## On the course: yards, bends, hazards and wind
+
+Off unless "Course mode" is turned on in Settings, where the golfer types their own GolfKit
+key (golfkit.dev, Grassy's course data; a round costs a few cents from their own balance).
+The home screen then has "On the course".
+
+- At the first tee: search for the course by name, pick it, pick the tees. The app fetches
+  every hole once (its line from tee to green, the green, any mapped bunkers and water) and
+  the wind forecast. After that the yardages need no signal.
+- One card per hole: par and card yards; yards from where the golfer stands to the middle of
+  the green (front and back when the course has them mapped); how far to a bend and which
+  way; each mapped bunker and water ahead as "Bunker, left: 75 to reach, 95 to carry"; the
+  wind against the line of the next shot ("12 mph into, from the left"). The card follows
+  the golfer from hole to hole, or is stepped by hand.
+- "Your game": the miss being worked on and what the last range session kept showing, as a
+  reminder. Nothing on the screen is a verdict or advice on what to hit: there are no
+  "plays like" yards and no club suggestions (the app's ball numbers have never been
+  checked against a launch monitor).
+- Where the golfer stands never leaves the phone. Every yardage is worked out on the phone
+  (`SwingLab/Models/CourseRound.swift`); GolfKit is sent the name searched for, the course
+  and tees chosen, and the key (`CourseAsk` is every question there is). The phone is only
+  asked where it is while the course screen is open with a round under way.
+- Nothing from GolfKit is saved (its terms allow showing, not keeping): the round lives in
+  memory and is gone when the app closes. Only the id of the last course is remembered, for
+  "The course I played last". The key is in the Keychain, for this phone only.
+
+How good it is depends on what is mapped for the course. Spring Lakes (Stouffville, Ontario),
+looked up while building this, has each hole's line and the middle of each green, but no
+front or back of the greens, and no bunkers or water on the hole that was sampled; the card
+says "not mapped" where that is so, never "none".
+
+Checked: the sums, the wording and the reading of GolfKit's answers, on a made-up course in
+the Swift tests (Linux, every push). Not checked anywhere: a phone's GPS on a real course,
+how long the fetch takes on a phone signal, the yardages against a rangefinder, and the
+Keychain. Not built: the watch (a phone in a pocket stops reporting where it is unless the
+app is allowed to follow it in the background, which is a privacy decision of its own),
+a map picture of the hole, and scoring.
+
 ## Privacy
 
 - Video, sound and measurements stay on the phone. There is no server, account, analytics or ads.
-- The only internet request is a date check to apple.com for the monthly allowance. The cloud
-  build fails if any other network code or address appears in the app ("Privacy check" step).
+- With course mode off (as it starts), the only internet request is a date check to
+  apple.com for the monthly allowance. With it on, the app also asks GolfKit about the
+  course the golfer picks, and nothing else: never a position, a swing or a measurement.
+  The cloud build fails if network code or an address appears outside those two files, if
+  the file that talks to GolfKit mentions a position, or if any file but the course screen
+  uses the phone's position ("Privacy check" step).
 - Saved clips and measurements use iOS's strongest file protection (unreadable while the phone
   is locked), and both are left out of iCloud and computer backups. A new or erased phone starts
   empty, so export the clips you want to keep.
