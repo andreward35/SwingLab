@@ -333,7 +333,11 @@ a launch monitor together.
   `INVITE_PRIVATE_KEY`, which the owner has to add by hand.
 
 Course mode has run nowhere but the Linux tests (sums, wording, reading GolfKit's answers on
-a made-up course) and whatever the Mac build last compiled. Never run: a phone's GPS, the
+a made-up course). Its screen, location reader, sender and Settings section
+(`SwingLab/Views/CourseMode.swift`, `SwingLab/App/Course*.swift`) had not been compiled at
+all when this was written: the one Mac build asked for on the branch was never given a
+machine. Run `build.yml` by hand on the branch before trusting them; screenshots 21 and 22
+are the course card on a made-up course and Settings with course mode on. Never run: a phone's GPS, the
 location permission prompt, the fetch of 18 holes over a phone signal (three questions a
 hole at once; if GolfKit slows the app down the Diagnostics text says "refused (429
 rate_limited)"), the Keychain for the key, a real hazard outline, and any yardage against a
