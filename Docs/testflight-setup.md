@@ -4,10 +4,12 @@ TestFlight is Apple's own app for installing test versions. No Mac is needed: th
 signs the app and sends it to Apple, and it then appears in TestFlight on your phone, with the
 Apple Watch app alongside it.
 
-**Status: written before any Apple Developer account existed, so none of the signing or upload
-has ever run.** The cloud build has only rehearsed the part before signing (building the app for
-a real iPhone). Apple's menu names below are from memory and may have moved; if a step doesn't
-match what you see, stop and ask rather than guess.
+**Status: steps 1 to 5 have been done once and Apple took the upload.** Step 6 (installing)
+has not been done yet. Apple's menu names below may have moved; if a step doesn't match what
+you see, stop and ask rather than guess. Two things that tripped the first time: the Team ID
+is under the "Membership details" icon on the account page, and the upload key must be made
+in App Store Connect under Users and Access, Integrations, **Team Keys** (the "Keys" page on
+the developer site, and an "Individual" key, both give a key with no Issuer ID).
 
 Everything here is done in a web browser, on a phone or a PC.
 
@@ -106,15 +108,11 @@ Either way they still get three free analyses a month unless you give them an in
 
 Send the name of the failed step. Likely first-time problems:
 
-- **"No devices" during "Build and sign".** Likely on a brand-new account. Signing may insist
-  that at least one iPhone is registered with the account, and nothing has registered yours.
-  The fix is to add it by hand: developer.apple.com/account, **Certificates, IDs & Profiles**,
-  **Devices**, **+**, and enter a name and the phone's identifier (a long code Apple calls the
-  UDID; on a Windows PC the "Apple Devices" app shows it when you click the phone's serial
-  number). If the error mentions the watch as well, the Apple Watch is added the same way.
-  Then run the build again.
+- **"Your team has no devices".** This stopped the very first run and should not come back:
+  the build no longer signs until it uploads, and that kind of signing needs no registered
+  iPhone.
 - The key's access level was not Admin, so it could not create signing certificates.
 - The app entry in step 2 was not created, or uses a different identifier.
 - The watch app's identifier or its HealthKit permission was not registered automatically.
-- Signing leaves one "development certificate" behind in the account on every run. If Apple
-  starts refusing new ones, old ones need deleting under Certificates, IDs & Profiles.
+- A "failed" email within a minute or two of starting, with no step named, usually means no
+  cloud Mac was free. Try again some hours later.

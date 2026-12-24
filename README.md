@@ -155,7 +155,7 @@ footage, the ball tracer and the 3D view. Those need a real phone and real video
 
 **Without a Mac:** the "Send to TestFlight" job builds, signs and uploads the app from the cloud,
 and it installs through Apple's TestFlight app. It needs a paid Apple Developer account; the
-steps are in `Docs/testflight-setup.md`. Signing and upload have not been run yet.
+steps are in `Docs/testflight-setup.md`. Signing and upload have run once and Apple took the build.
 
 **With a Mac:** needs **Xcode 16 or newer** and an iPhone on **iOS 17 or newer**.
 

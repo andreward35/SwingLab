@@ -33,10 +33,12 @@ feature list by version, and its Accuracy and Privacy sections.
   `.github/workflows/baseline.yml` republishes the numbers (on Linux) when `Tools/baseline/**`
   changes on a `claude/**` branch; it only re-tracks the clips (15 Mac-hours) when
   `Tools/baseline/run.env` has `TRACK=1`.
-- `.github/workflows/testflight.yml` ("Send to TestFlight") builds for real iPhones, signs with
-  the owner's Apple Developer account and uploads. It is run by hand. A push that changes that
-  file on a `claude/**` branch runs only its rehearsal (device build, no signing, no secrets).
-  The owner's steps are in `Docs/testflight-setup.md`.
+- `.github/workflows/testflight.yml` ("Send to TestFlight") builds for real iPhones without
+  signing, then signs for the App Store with the owner's Apple Developer account as it
+  uploads (Apple's cloud-kept distribution certificate; no registered device is needed, and
+  signing at build time is what an account with no devices refuses). It is run by hand. A
+  push that changes that file on a `claude/**` branch runs only its rehearsal (device build,
+  no secrets). The owner's steps are in `Docs/testflight-setup.md`.
 - Apple only accepts uploads built with Xcode 26 or later, so `build.yml` and `testflight.yml`
   pick the newest Xcode 26 on the machine in their first step (its default is older). The
   screenshots are therefore taken on iOS 26. The command-line jobs (`baseline.yml`,
@@ -94,8 +96,8 @@ club list and "End", the spoken summary, the nearly-full warning, the removal of
 with body lines, and the swing line and its marks over real video (where the backside line
 sits is an estimate, `SwingTrace.backsideBehindHips`, and so is where the plane line's ball
 is) and the swing trace picture. The `invite.yml` job has only ever run as far as reporting
-that its secret is missing. Signing and uploading to TestFlight have never run (no Apple
-Developer account yet); only the unsigned device build has.
+that its secret is missing. Signing and uploading to TestFlight have run once and Apple
+took the upload (open item 3a); the app has not yet been installed or opened on a phone.
 
 Three read-throughs of the phone-only code (camera, clips, plumbing) led to fixes that compile
 and pass the cloud build but have never run where they matter: range mode starting again after
@@ -438,13 +440,15 @@ a launch monitor together.
    and range-mode screens need video or a camera, so no screenshot of them exists (the 3D
    body sheet is pictured with a made-up figure and no clip). Nothing has
    been seen on a real phone.
-3a. Owner: enrol in the Apple Developer Program, then follow `Docs/testflight-setup.md`. The
-   first real "Send to TestFlight" run will need fixing; nothing past the device build is tested.
-   Expected first failure: signing may refuse an account with no registered iPhone (the guide's
-   "If it fails" section says how to add one). If that proves awkward for the owner, the
-   alternative is signing with a distribution certificate and App Store profiles made through
-   Apple's API, which needs no devices but is a bigger change to `testflight.yml`.
-   The app identifier is `com.andreward35.swinglab` (changeable until the first upload).
+3a. The owner has an Apple Developer account, the app's identifier and entry exist, the four
+   upload secrets are set, and the first upload reached Apple (build 202612242040, from the
+   working branch, iPhone and watch apps, 29 MB). The first try stopped at "Your team has no
+   devices"; the job now builds unsigned, writes the watch app's HealthKit permission into
+   an ad hoc signature, and lets the upload sign for the App Store. Not seen: what the
+   uploaded watch app's final signature carries (the upload leaves no summary to read; the
+   check before upload passes), so if the watch app cannot start a workout on a real watch,
+   look there first. Next for the owner: add themselves as an internal tester and install
+   (guide, step 6). The app identifier `com.andreward35.swinglab` is now permanent.
 4. Offered, not yet requested: stronger anti-tamper (DeviceCheck plus a small server, App
    Attest). Built after looking at GolfFix: "My miss is…" (`SwingLab/Models/Miss.swift`), tempo in
    four parts with the pause at the top (shown, never graded), and "over the top" graded from
