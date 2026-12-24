@@ -352,12 +352,12 @@ a launch monitor together.
 - The invite private key must never be committed. It belongs in the repo secret
   `INVITE_PRIVATE_KEY`, which the owner has to add by hand.
 
-Course mode has run nowhere but the Linux tests (sums, wording, reading GolfKit's answers on
-a made-up course). Its screen, location reader, sender and Settings section
-(`SwingLab/Views/CourseMode.swift`, `SwingLab/App/Course*.swift`) had not been compiled at
-all when this was written: the one Mac build asked for on the branch was never given a
-machine. Run `build.yml` by hand on the branch before trusting them; screenshots 21 and 22
-are the course card on a made-up course and Settings with course mode on. Never run: a phone's GPS, the
+Course mode has run on Linux (sums, wording, keeping rules, reading GolfKit's answers on a
+made-up course) and through one Mac build of the branch: everything compiles, and
+screenshots 21 and 22 show the hole card on the made-up course and Settings with course
+mode on, both as intended. Compiled but not pictured: the list of courses on the phone,
+the form for a course of one's own and its "mark the green" buttons, and the GolfKit
+search. Never run: a phone's GPS, the
 location permission prompt, the fetch of 18 holes over a phone signal (three questions a
 hole at once; if GolfKit slows the app down the Diagnostics text says "refused (429
 rate_limited)"), the Keychain for the key, a real hazard outline, and any yardage against a
