@@ -71,6 +71,7 @@ struct PrivacyView: View {
     @Environment(\.modelContext) private var context
     @Query private var swings: [Swing]
     @AppStorage("keepClipSound") private var keepSound = false
+    @AppStorage("courseMode") private var courseMode = false
     @State private var confirmDelete = false
 
     private func fact(_ title: String, _ detail: String, _ symbol: String) -> some View {
@@ -103,9 +104,14 @@ struct PrivacyView: View {
                 fact("Camera only in range mode or while recording",
                      "The camera runs only on the recording screens and stops when you leave them.",
                      "video.fill")
-                fact("One internet request",
+                fact(courseMode ? "Two places on the internet" : "One internet request",
                      "To confirm a new month for the free allowance, the app asks apple.com for the date. Nothing about you or your swings is sent.",
                      "network")
+                fact(courseMode ? "Course mode is on" : "Course mode is off",
+                     courseMode
+                     ? "On the course, the app asks GolfKit for the course you pick: its holes, hazards and the wind. It sends the name you search for, the course and tees you choose, and your GolfKit key. It never sends where you are, your swings or anything measured: yards are worked out on this iPhone, and your position is not saved. Nothing from GolfKit is kept after the app closes."
+                     : "Turned on in Settings, it would ask GolfKit for the course you pick. While it is off, nothing is sent to GolfKit and the app does not ask where you are.",
+                     "flag")
                 fact("Sharing is always your choice",
                      "A clip leaves the app only when you export or share it yourself.",
                      "square.and.arrow.up")
@@ -123,6 +129,9 @@ struct PrivacyView: View {
                 fact("The 3D figure's body model",
                      "The figure in the 3D view is worked out on this iPhone by a body model from Google's MediaPipe project, used under the Apache License 2.0 and rewritten to run here. Nothing is sent to Google or to anyone else.",
                      "figure.stand")
+                fact("Course maps and wind",
+                     "Course mode's holes and hazards come from Grassy, through GolfKit; its wind is a forecast by Open-Meteo.com.",
+                     "map")
             } header: {
                 Text("Built with")
             }

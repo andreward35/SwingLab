@@ -65,7 +65,7 @@ jobs:
           fi
           exit $status
 
-      - name: Privacy check (the app may only contact apple.com, and only from one file)
+      - name: Privacy check (apple.com for the date, GolfKit for course mode, one file each, never a position)
         if: always()
         run: Tools/checks.sh privacy
 
@@ -124,6 +124,8 @@ jobs:
           shot 18-3d-body-view -openFirst YES -show3D top
           shot 19-swing-with-remarks -openOldest YES
           shot 20-ball-card -openFirst YES -ballFirst YES
+          shot 21-on-the-course -showCourse YES -startTab 0
+          shot 22-settings-course-mode -showSettings YES -courseMode YES -startTab 0
           echo "===== WHERE SWINGS ARE STORED ====="
           DATA=$(xcrun simctl get_app_container "$UDID" $BUNDLE data)
           for d in "$DATA/Library/Application Support/SwingData" "$DATA/Documents/Videos"; do

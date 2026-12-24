@@ -263,6 +263,9 @@ struct LibraryView: View {
     @State private var showPrivacy = UserDefaults.standard.bool(forKey: "showPrivacy")
     @State private var showSettings = UserDefaults.standard.bool(forKey: "showSettings")
     @State private var showDiagnostics = UserDefaults.standard.bool(forKey: "showDiagnostics")
+    // Course mode is off unless turned on in Settings. -showCourse YES is the screenshot run's.
+    @AppStorage("courseMode") private var courseMode = false
+    @State private var showCourse = UserDefaults.standard.bool(forKey: "showCourse")
 
     @AppStorage("leftHanded") private var leftHanded = false
     @AppStorage("defaultClub") private var defaultClub = "7 Iron"
@@ -460,6 +463,9 @@ struct LibraryView: View {
             .fullScreenCover(isPresented: $showRange) {
                 RangeModeView()
             }
+            .fullScreenCover(isPresented: $showCourse) {
+                CourseModeView()
+            }
             .overlay {
                 if importer.isWorking {
                     ZStack {
@@ -521,6 +527,13 @@ struct LibraryView: View {
                 .buttonStyle(SecondaryButtonStyle())
                 Button { showPicker = true } label: {
                     Label("Import video", systemImage: "photo.on.rectangle")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+
+            if courseMode {
+                Button { showCourse = true } label: {
+                    Label("On the course", systemImage: "flag")
                 }
                 .buttonStyle(SecondaryButtonStyle())
             }
@@ -592,6 +605,8 @@ struct SettingsSheet: View {
                 } footer: {
                     Text("Normally detected from your backswing; the switch is a fallback.")
                 }
+
+                CourseSettingsSection()
 
                 Section {
                     Picker("Keep swing videos", selection: $keepVideoDays) {

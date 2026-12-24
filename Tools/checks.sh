@@ -9,7 +9,7 @@
 #
 # usage: Tools/checks.sh tests            the Swift tests on simulated swings
 #        Tools/checks.sh real-swings      the saved tracking of the reference swings, measured again
-#        Tools/checks.sh privacy          no network code outside the one allowed file
+#        Tools/checks.sh privacy          no network code outside the two allowed files
 #        Tools/checks.sh evaluate-tool <where to put it>
 #        Tools/checks.sh measure-files    the list of files that turn tracking into measurements
 #                                         (Tools/analyze/build.sh builds the video tool from it)
@@ -37,7 +37,7 @@ PURE="$MEASURE
   SwingLab/Models/BodyModelMaths.swift
   SwingLab/Models/BallFlight.swift SwingLab/Analysis/BallFinder.swift SwingLab/Analysis/SyntheticBall.swift
   SwingLab/Models/AccessRules.swift SwingLab/Models/LogBuffer.swift
-  SwingLab/Models/OverlayGeometry.swift SwingLab/Models/Clubs.swift
+  SwingLab/Models/OverlayGeometry.swift SwingLab/Models/Clubs.swift SwingLab/Models/CourseRound.swift
   SwingLabWatch/WristSwingDetector.swift SwingLabWatch/WatchClubs.swift"
 
 evaluate_tool() {
@@ -84,10 +84,26 @@ case "${1:-}" in
     ;;
 
   privacy)
-    bad=$(grep -rnE "URLSession|URLRequest|NWConnection|NWPathMonitor|WKWebView|SFSafariViewController|CFSocket|https?://" SwingLab SwingLabWatch --include='*.swift' | grep -v "^SwingLab/App/AccessStore.swift:" || true)
+    # Two files may talk to the internet, each to one address: the date check, and course
+    # mode's questions to GolfKit (off unless the golfer turns it on).
+    bad=$(grep -rnE "URLSession|URLRequest|NWConnection|NWPathMonitor|WKWebView|SFSafariViewController|CFSocket|https?://" SwingLab SwingLabWatch --include='*.swift' | grep -v "^SwingLab/App/AccessStore.swift:" | grep -v "^SwingLab/App/CourseService.swift:" || true)
     hosts=$(grep -ohE "https?://[A-Za-z0-9./-]+" SwingLab/App/AccessStore.swift | sort -u)
-    echo "network code outside AccessStore.swift: ${bad:-none}"
-    echo "hosts contacted: $hosts"
+    course_hosts=$(grep -ohE "https?://[A-Za-z0-9./-]+" SwingLab/App/CourseService.swift | sort -u)
+    echo "network code outside AccessStore.swift and CourseService.swift: ${bad:-none}"
+    echo "hosts contacted: $hosts $course_hosts"
+    # Where the golfer stands must never be sent. The file that talks to GolfKit may not
+    # mention a position at all, and the only file that reads the phone's position may not
+    # be named anywhere but the course screen.
+    leak=$(grep -nEi "latitude|longitude|CLLocation|CoreLocation|coordinate|GeoPoint|position" SwingLab/App/CourseService.swift || true)
+    readers=$(grep -rlE "CLLocation|CoreLocation" SwingLab SwingLabWatch --include='*.swift' | sort | tr '\n' ' ')
+    users=$(grep -rlE "CourseLocation" SwingLab SwingLabWatch --include='*.swift' | sort | tr '\n' ' ')
+    echo "position in the file that talks to GolfKit: ${leak:-none}"
+    echo "files that read the phone's position: $readers; files that use it: $users"
+    if [ -n "$leak" ] || [ "$course_hosts" != "https://api.golfkit.dev/v1/tools/" ] \
+       || [ "$readers" != "SwingLab/App/CourseLocation.swift " ] \
+       || [ "$users" != "SwingLab/App/CourseLocation.swift SwingLab/Views/CourseMode.swift " ]; then
+      echo "PRIVACY CHECK: FAILED (course mode)"; exit 1
+    fi
     # The privacy labels must be files iOS can read.
     python3 -c 'import plistlib, sys
 for f in sys.argv[1:]:

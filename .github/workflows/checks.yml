@@ -28,6 +28,6 @@ jobs:
         if: always()
         run: Tools/checks.sh real-swings
 
-      - name: Privacy check (the app may only contact apple.com, and only from one file)
+      - name: Privacy check (apple.com for the date, GolfKit for course mode, one file each, never a position)
         if: always()
         run: Tools/checks.sh privacy

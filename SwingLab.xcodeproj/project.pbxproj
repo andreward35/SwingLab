@@ -268,6 +268,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab films your swing and measures it on this iPhone. Video never leaves your phone unless you share it.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "On the course, SwingLab works out your yards to the green on this iPhone. Where you are is never sent anywhere or saved.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab listens for the club striking the ball to time impact, and records your voice when you add a voice-over. Sound stays on this iPhone.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "SwingLab saves a clip or picture to Photos only when you choose Save after pressing Share.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -297,6 +298,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = SwingLab;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SwingLab films your swing and measures it on this iPhone. Video never leaves your phone unless you share it.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "On the course, SwingLab works out your yards to the green on this iPhone. Where you are is never sent anywhere or saved.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SwingLab listens for the club striking the ball to time impact, and records your voice when you add a voice-over. Sound stays on this iPhone.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "SwingLab saves a clip or picture to Photos only when you choose Save after pressing Share.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

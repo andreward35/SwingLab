@@ -1,0 +1,260 @@
+import Foundation
+import Observation
+
+/// One round in course mode: the course that was chosen, its holes and the wind. Held in
+/// memory only, so the round survives closing the course screen but not closing the app:
+/// GolfKit's terms allow its data to be shown, not kept. Only the course's id is remembered,
+/// so the same course can be asked for again with one tap.
+@MainActor
+@Observable
+final class CourseSession {
+    static let shared = CourseSession()
+
+    enum Stage: Equatable {
+        case choosing
+        case loading(done: Int, of: Int)
+        case playing
+    }
+
+    private(set) var stage: Stage = .choosing
+    private(set) var results: [GolfKitReply.CourseFound] = []
+    private(set) var searched = false
+    private(set) var busy = false
+    private(set) var picked: GolfKitReply.CourseFound?
+    private(set) var tees: [CourseTee] = []
+    private(set) var round: CourseRoundData?
+    private(set) var wind: CourseWind?
+    private(set) var windBusy = false
+    private(set) var credits: [String] = []
+    private(set) var spentMicros = 0
+    private(set) var balanceMicros: Int?
+    /// Holes whose map did not arrive.
+    private(set) var missing: [Int] = []
+    /// Set only by the screenshot run: a made-up spot on the made-up course.
+    private(set) var demoPosition: GeoPoint?
+    var message: String?
+    var holeNumber = 1
+    /// Whether the card moves to the hole the golfer walks on to.
+    var following = true
+
+    @ObservationIgnored private var calls = 0
+    @ObservationIgnored private var lastProblem: GolfKitReply.Problem?
+
+    static let lastCourseKey = "courseLastId"
+
+    /// The id of the course played last, if any. An id is all that is kept.
+    var lastCourseId: String? {
+        let id = UserDefaults.standard.string(forKey: Self.lastCourseKey) ?? ""
+        return id.isEmpty ? nil : id
+    }
+
+    private func put<Payload: Decodable & Sendable>(_ ask: CourseAsk, _ type: Payload.Type) async -> Payload? {
+        calls += 1
+        switch await CourseService.send(ask, as: type) {
+        case .success(let answer):
+            spentMicros += answer.costMicros
+            if let balance = answer.balanceMicros { balanceMicros = balance }
+            return answer.payload
+        case .failure(let problem):
+            lastProblem = problem
+            return nil
+        }
+    }
+
+    private func credit(_ terms: GolfKitReply.Terms?) {
+        for line in GolfKitReply.credits(terms) where !credits.contains(line) { credits.append(line) }
+    }
+
+    private var problemText: String {
+        (lastProblem ?? .noAnswer).message
+    }
+
+    func search(_ text: String) async {
+        let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !wanted.isEmpty, !busy else { return }
+        busy = true
+        message = nil
+        picked = nil
+        tees = []
+        defer { busy = false }
+        guard let found = await put(.search(wanted), GolfKitReply.Search.self) else {
+            message = problemText
+            return
+        }
+        credit(found.terms)
+        results = found.results ?? []
+        searched = true
+    }
+
+    /// The golfer picked a course from the list: ask which tees it has.
+    func choose(_ course: GolfKitReply.CourseFound) async {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        picked = course
+        tees = []
+        defer { busy = false }
+        guard let found = await put(.tees(course: course.id), GolfKitReply.Tees.self) else {
+            message = problemText
+            return
+        }
+        credit(found.terms)
+        tees = found.tees ?? []
+        if tees.isEmpty { message = "GolfKit has no tee sets for this course." }
+    }
+
+    /// The course played last time, asked for again by its id.
+    func chooseLast() async {
+        guard let id = lastCourseId, !busy else { return }
+        busy = true
+        message = nil
+        let found = await put(.course(id), GolfKitReply.CourseFound.self)
+        busy = false
+        guard let found else {
+            message = problemText
+            return
+        }
+        await choose(found)
+    }
+
+    private func fetchHole(_ number: Int, course: String, tee: CourseTee) async -> CourseHole? {
+        async let mapped = put(.hole(number, course: course, tee: tee), GolfKitReply.Hole.self)
+        async let sand = put(.bunkers(hole: number, course: course), GolfKitReply.Hazards.self)
+        async let wet = put(.water(hole: number, course: course), GolfKitReply.Hazards.self)
+        let (answer, bunkers, water) = await (mapped, sand, wet)
+        guard let answer else { return nil }
+        credit(answer.terms)
+        credit(bunkers?.terms)
+        credit(water?.terms)
+        var hole = answer.made(number: number)
+        hole.hazards = (bunkers?.made(fallback: .bunker) ?? []) + (water?.made(fallback: .water) ?? [])
+        return hole.playLine.count >= 2 ? hole : nil
+    }
+
+    /// Fetches every hole for the chosen tees, once. After this the yardages need no signal.
+    func start(tee: CourseTee) async {
+        guard let course = picked, !busy else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        let began = Date()
+        calls = 0
+        guard let listed = await put(.holes(course: course.id, tee: tee), GolfKitReply.HoleList.self) else {
+            message = problemText
+            return
+        }
+        credit(listed.terms)
+        let numbers = listed.numbers
+        guard !numbers.isEmpty else {
+            message = "GolfKit has no holes mapped for this course."
+            Diagnostics.note("Course mode: the chosen course has no mapped holes")
+            return
+        }
+        stage = .loading(done: 0, of: numbers.count)
+        var holes: [CourseHole] = []
+        var failed: [Int] = []
+        for (index, number) in numbers.enumerated() {
+            if let hole = await fetchHole(number, course: course.id, tee: tee) {
+                holes.append(hole)
+            } else {
+                failed.append(number)
+            }
+            stage = .loading(done: index + 1, of: numbers.count)
+        }
+        let seconds = Date().timeIntervalSince(began)
+        let withHazards = holes.filter { !$0.hazards.isEmpty }.count
+        Diagnostics.note(String(format: "Course mode: round fetched, %d of %d holes, %d with hazards mapped, %d questions, %.0f s",
+                                holes.count, numbers.count, withHazards, calls, seconds))
+        guard !holes.isEmpty else {
+            stage = .choosing
+            message = problemText
+            return
+        }
+        round = CourseRoundData(courseId: course.id, name: course.name, tee: tee, holes: holes)
+        missing = failed
+        holeNumber = holes[0].number
+        following = true
+        stage = .playing
+        UserDefaults.standard.set(course.id, forKey: Self.lastCourseKey)
+        if !failed.isEmpty {
+            message = "\(failed.count) hole\(failed.count == 1 ? "" : "s") did not arrive. Try again when the phone has a signal."
+        }
+        await refreshWind()
+    }
+
+    /// Asks again for the holes that did not arrive.
+    func fetchMissing() async {
+        guard var current = round, !missing.isEmpty, !busy else { return }
+        busy = true
+        defer { busy = false }
+        var still: [Int] = []
+        for number in missing {
+            if let hole = await fetchHole(number, course: current.courseId, tee: current.tee) {
+                current.holes.append(hole)
+            } else {
+                still.append(number)
+            }
+        }
+        current.holes.sort { $0.number < $1.number }
+        round = current
+        missing = still
+        message = still.isEmpty ? nil : problemText
+        Diagnostics.note("Course mode: asked again for missing holes, \(still.count) still missing")
+    }
+
+    func refreshWind() async {
+        guard let current = round, current.courseId != CourseDemo.round.courseId, !windBusy else { return }
+        windBusy = true
+        defer { windBusy = false }
+        guard let answer = await put(.wind(course: current.courseId), GolfKitReply.Wind.self) else {
+            Diagnostics.note("Course mode: no wind reading")
+            return
+        }
+        credit(answer.terms)
+        if let reading = answer.made { wind = reading }
+    }
+
+    /// Moves the card a hole forward or back, and stops it following the golfer.
+    func step(_ by: Int) {
+        guard let round else { return }
+        let numbers = round.holes.map { $0.number }
+        guard let at = numbers.firstIndex(of: holeNumber) else {
+            holeNumber = numbers.first ?? 1
+            return
+        }
+        let next = min(max(at + by, 0), numbers.count - 1)
+        holeNumber = numbers[next]
+        following = false
+    }
+
+    /// Forgets the round. Nothing of it was saved.
+    func end() {
+        if round != nil {
+            Diagnostics.note("Course mode: round ended, \(spentMicros) millionths of a dollar used")
+        }
+        stage = .choosing
+        round = nil
+        wind = nil
+        results = []
+        searched = false
+        picked = nil
+        tees = []
+        credits = []
+        missing = []
+        message = nil
+        spentMicros = 0
+        demoPosition = nil
+        holeNumber = 1
+        following = true
+    }
+
+    /// The screenshot run's made-up course, with nothing asked of anyone.
+    func showDemo() {
+        round = CourseDemo.round
+        wind = CourseDemo.wind
+        demoPosition = CourseDemo.position
+        holeNumber = 1
+        following = true
+        stage = .playing
+    }
+}

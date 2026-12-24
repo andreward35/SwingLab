@@ -2422,5 +2422,165 @@ do {
     check(asPath?.points.count == 1 && back?.launch == worded, "a measured ball is saved with its launch and still draws as a path")
 }
 
+print("\n== Course mode: yards, bends, hazards and wind worked out on the phone ==")
+do {
+    let round = CourseDemo.round
+    let one = round.holes[0], two = round.holes[1], three = round.holes[2]
+    func near(_ a: Int?, _ b: Int, _ slack: Int = 1) -> Bool { a.map { abs($0 - b) <= slack } ?? false }
+
+    // Distance and direction over the ground.
+    let origin = CourseDemo.spot(east: 0, north: 0)
+    check(abs(Geo.yards(origin, CourseDemo.spot(east: 300, north: 400)) - 500) < 0.5, "300 east and 400 north is 500 yards away")
+    check(abs(Geo.bearing(from: origin, to: CourseDemo.spot(east: 100, north: 0)) - 90) < 0.5, "due east is 90 degrees")
+    check(abs(Geo.bearing(from: origin, to: CourseDemo.spot(east: -100, north: -100)) - 225) < 0.5, "south-west is 225 degrees")
+    let degreeNorth = Geo.yards(GeoPoint(latitude: 43, longitude: -79), GeoPoint(latitude: 44, longitude: -79))
+    check(abs(degreeNorth - 121_600) < 300, "a degree of latitude is about 121,600 yards (\(fmt(degreeNorth, 0)))")
+
+    // From 150 yards up the first fairway.
+    let here = CourseDemo.position
+    let r = CourseMaths.reading(from: here, on: one)
+    print("hole 1 from the fairway: middle \(r.toCenter ?? -1), front \(r.toFront ?? -1), back \(r.toBack ?? -1), \(r.cornerLine ?? "no bend"), off line \(r.offLine)")
+    for h in r.hazards { print("  " + h.line) }
+    check(near(r.toCenter, 234), "middle of the green is 234 yards away")
+    check((r.toFront ?? 0) < (r.toCenter ?? 0) && (r.toCenter ?? 0) < (r.toBack ?? 0), "front is nearer than the middle, back further")
+    check(near(r.toCorner, 100) && r.bendsLeft, "the hole bends left 100 yards ahead")
+    check(r.cornerLine == "Bends left in \(r.toCorner ?? 0) yards", "and the card says so")
+    check(near(r.offLine, 4), "the golfer is 4 yards off the line")
+    check(r.hazards.count == 2, "both hazards are ahead")
+    if r.hazards.count == 2 {
+        check(r.hazards[0].kind == .bunker && r.hazards[0].side == .left, "the bunker is nearer, and left")
+        check(near(r.hazards[0].reach, 75) && near(r.hazards[0].carry, 95), "75 to reach it, 95 to carry it")
+        check(r.hazards[1].kind == .water && r.hazards[1].side == .right, "the water is right of the line into the green")
+        check(r.hazards[0].line.hasPrefix("Bunker, left: ") && r.hazards[0].line.contains("to reach") && r.hazards[0].line.contains("to carry"), "a hazard reads 'Bunker, left: N to reach, N to carry'")
+    }
+    check(abs((r.shotBearing ?? -1) - 357.7) < 1.5, "the next shot is toward the bend, just west of north")
+
+    // Past the bend there is no bend ahead, the bunker is behind, and the shot is at the green.
+    let past = CourseMaths.reading(from: CourseDemo.spot(east: -20, north: 275), on: one)
+    check(past.toCorner == nil && past.cornerLine == nil, "past the bend, no bend is announced")
+    check(past.hazards.count == 1 && past.hazards.first?.kind == .water, "a bunker already passed is not listed")
+    check(abs((past.shotBearing ?? -1) - 313.3) < 2, "the shot is now at the green, north-west")
+
+    // A straight hole, a hazard on the line, a bend the other way.
+    let fromTee = CourseMaths.readingFromTee(of: two)
+    check(near(fromTee?.toCenter, 150) && fromTee?.toCorner == nil, "a straight par 3 is 150 from its tee with no bend")
+    check(fromTee?.toFront == nil && fromTee?.toBack == nil, "front and back are left out when the green's edges are not mapped")
+    check(fromTee?.hazards.first?.side == .middle && (fromTee?.hazards.first?.line.contains("in the line of play") ?? false), "a bunker on the line is 'in the line of play'")
+    let threeTee = CourseMaths.readingFromTee(of: three)
+    check(threeTee?.bendsLeft == false && near(threeTee?.toCorner, 280), "the third bends right 280 yards from its tee")
+    check(threeTee?.hazards.isEmpty == true, "a hole with nothing mapped lists nothing")
+    var kinked = two
+    kinked.line = [CourseDemo.spot(east: -150, north: 420), CourseDemo.spot(east: -10, north: 420), CourseDemo.spot(east: 0, north: 426)]
+    check(CourseMaths.readingFromTee(of: kinked)?.toCorner == nil, "a kink beside the green is not called a bend")
+    var bare = two
+    bare.line = []
+    check(near(CourseMaths.readingFromTee(of: bare)?.toCenter, 150), "a hole with no mapped line is measured tee straight to green")
+
+    // Which hole the golfer is on.
+    check(CourseMaths.holeNumber(at: here, in: round.holes, current: nil) == 1, "150 yards up the first is hole 1")
+    check(CourseMaths.holeNumber(at: CourseDemo.spot(east: -150, north: 421), in: round.holes, current: 1) == 2, "on the second tee the card moves to hole 2")
+    // Beside the first green, 20 yards nearer the second hole's line: still on the first.
+    let between = CourseDemo.spot(east: -90, north: 385)
+    let off1 = CourseMaths.distance(from: between, toLineOf: one) ?? 0, off2 = CourseMaths.distance(from: between, toLineOf: two) ?? 0
+    check(off2 < off1 && off1 - off2 < CourseMaths.switchMargin, "a spot a little nearer the next hole (\(fmt(off1, 0)) against \(fmt(off2, 0)) yards)")
+    check(CourseMaths.holeNumber(at: between, in: round.holes, current: 1) == 1, "keeps the golfer on the hole they were playing")
+    check(CourseMaths.holeNumber(at: between, in: round.holes, current: nil) == 2, "and with no hole yet, takes the nearer")
+    check(CourseMaths.holeNumber(at: CourseDemo.spot(east: 2000, north: 2000), in: round.holes, current: 1) == nil, "a mile away is on no hole")
+
+    // Wind against the shot. A shot due north (0 degrees):
+    func w(_ speed: Double, from: Double, gust: Double? = nil) -> WindOnShot {
+        CourseMaths.wind(CourseWind(speedMph: speed, gustMph: gust, fromDegrees: from, asOf: nil), onShotToward: 0)
+    }
+    check(w(12, from: 0).line == "12 mph into" && abs(w(12, from: 0).against - 12) < 0.01, "wind from dead ahead is 'into'")
+    check(w(12, from: 180).line == "12 mph helping", "wind from behind is 'helping'")
+    check(w(12, from: 90).line == "12 mph across, from the right", "wind from the east on a shot north comes from the right")
+    check(w(12, from: 270).line == "12 mph across, from the left", "and from the west, from the left")
+    check(w(12, from: 315).line == "12 mph into, from the left", "a quartering wind names both")
+    check(w(12, from: 135).line == "12 mph helping, from the right", "behind and to one side names both")
+    check(w(2, from: 90).line == "Calm", "under 3 mph is calm")
+    check(w(12, from: 0, gust: 20).line == "12 mph into, gusts 20" && w(12, from: 0, gust: 14).line == "12 mph into", "gusts are said when well above the wind")
+    check(CourseMaths.wind(CourseWind(speedMph: 10, gustMph: nil, fromDegrees: 90, asOf: nil), onShotToward: 90).line == "10 mph into", "the same wind is 'into' for a shot that faces it")
+
+    // What is said about the phone's own position, and the golfer's game.
+    check(CourseMaths.gpsNote(accuracyYards: 6) == nil, "a good position needs no remark")
+    check((CourseMaths.gpsNote(accuracyYards: 22) ?? "").contains("about 22 yards"), "a middling one says how good")
+    check((CourseMaths.gpsNote(accuracyYards: 80) ?? "").contains("rough"), "a poor one says the yardages are rough")
+    check((CourseMaths.gpsNote(accuracyYards: nil) ?? "").contains("Waiting"), "none yet says it is waiting")
+    let game = CourseMaths.gameLines(choice: .miss(.slice), lastSession: "Hips toward the ball in 6 of 10 swings")
+    check(game.count == 2 && game[0].contains("slice") && game[1].hasPrefix("Your last range session: "), "the miss being worked on and the last session are shown")
+    check(CourseMaths.gameLines(choice: .area(.auto), lastSession: nil).isEmpty, "with neither, nothing is shown")
+    let everything = (r.hazards.map { $0.line } + [r.cornerLine ?? ""] + game + [w(12, from: 315).line]).joined(separator: " ").lowercased()
+    for banned in ["should", "hit a", "club up", "club down", "plays like", "aim "] {
+        check(!everything.contains(banned), "the card gives no advice ('\(banned)')")
+    }
+    check(CourseMaths.costLine(spentMicros: 21_000, balanceMicros: 950_000) == "This round has used about 2.1 cents of your GolfKit balance (95.0 cents left).", "the cost is said in cents")
+
+    // What can be asked of GolfKit: never where the golfer is.
+    let tee = CourseTee(name: "White", gender: "M")
+    let asks: [CourseAsk] = [.search("Made-up Links"), .course("77"), .tees(course: "77"), .holes(course: "77", tee: tee),
+                             .hole(3, course: "77", tee: tee), .bunkers(hole: 3, course: "77"), .water(hole: 3, course: "77"), .wind(course: "77")]
+    check(Set(asks.map { $0.tool }) == ["search_courses", "get_course", "list_tees", "list_holes", "get_hole", "get_bunkers", "get_water", "get_wind"],
+          "the app asks eight kinds of question and no other")
+    for ask in asks {
+        check(Set(ask.fields.keys).isSubset(of: CourseAsk.allowedFields), "\(ask.tool) carries only allowed fields")
+        let sent = (String(data: ask.body, encoding: .utf8) ?? "").lowercased()
+        check(!sent.contains("lat") && !sent.contains("lon") && !sent.contains("position"), "\(ask.tool) carries no position")
+    }
+    check(!CourseAsk.allowedFields.contains("latitude") && !CourseAsk.allowedFields.contains("longitude"), "no question has a field for a position")
+    let holeBody = String(data: CourseAsk.hole(3, course: "77", tee: tee).body, encoding: .utf8) ?? ""
+    check(holeBody.contains("\"hole\":3") && holeBody.contains("\"courseId\":\"77\"") && holeBody.contains("\"gender\":\"M\""), "a hole is asked for by number, course and tee (\(holeBody))")
+
+    // Reading GolfKit's answers (made-up numbers in GolfKit's shapes).
+    func read<T: Decodable & Sendable>(_ type: T.Type, _ json: String, status: Int = 200) -> Result<GolfKitReply.Answer<T>, GolfKitReply.Problem> {
+        GolfKitReply.read(type, from: Data(json.utf8), status: status)
+    }
+    let searchJSON = #"{"data":{"terms":{"version":"1","rule":"x"},"results":[{"id":"12","name":"Made-up Links","city":"Nowhere","state":"CA-ON","country":"CA","access":"Public","holeGeometryAvailable":true},{"id":34,"name":"Other","holeGeometryAvailable":false}]},"usage":{"tool":"search_courses","costMicros":1000,"balanceMicros":998000}}"#
+    if case .success(let found) = read(GolfKitReply.Search.self, searchJSON) {
+        let results = found.payload.results ?? []
+        check(results.count == 2 && results[0].id == "12" && results[1].id == "34", "a search is read, ids as text or as numbers")
+        check(results.first?.detail == "Nowhere, ON, CA · Public", "a course's place and access read on one line (\(results.first?.detail ?? ""))")
+        check(found.costMicros == 1000 && found.balanceMicros == 998_000, "the cost and the balance are read")
+    } else { check(false, "a search answer is read") }
+    let holeJSON = #"{"data":{"courseId":"12","hole":3,"par":5,"teeSet":{"name":"White","gender":"M"},"yards":522,"measuredYards":554,"tee":{"latitude":10.0,"longitude":-30.0},"green":{"front":null,"center":{"latitude":10.004,"longitude":-30.001},"back":null,"depthYards":null},"centerline":[{"latitude":10.0,"longitude":-30.0},{"latitude":10.002,"longitude":-30.0},{"latitude":10.004,"longitude":-30.001}]},"usage":{"costMicros":1000}}"#
+    if case .success(let got) = read(GolfKitReply.Hole.self, holeJSON) {
+        let hole = got.payload.made(number: 3)
+        check(hole.par == 5 && hole.cardYards == 522 && hole.line.count == 3 && hole.greenCenter != nil && hole.greenFront == nil, "a hole is read: par, card yards, line, and a green with only its middle")
+    } else { check(false, "a hole answer is read") }
+    let hazardJSON = #"{"data":{"courseId":"12","hole":3,"features":{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"kind":"bunker","penalty":null},"geometry":{"type":"Polygon","coordinates":[[[-30.0,10.001],[-30.0001,10.001],[-30.0001,10.0011],[-30.0,10.001]]]}},{"type":"Feature","properties":{"kind":"water","penalty":"red"},"geometry":{"type":"MultiPolygon","coordinates":[[[[-30.0,10.002],[-30.0001,10.002],[-30.0001,10.0021],[-30.0,10.002]]],[[[-30.0,10.003],[-30.0001,10.003],[-30.0001,10.0031],[-30.0,10.003]]]]}},{"type":"Feature","properties":{},"geometry":null}]},"count":3},"usage":{"costMicros":1000}}"#
+    if case .success(let got) = read(GolfKitReply.Hazards.self, hazardJSON) {
+        let hazards = got.payload.made(fallback: .bunker)
+        check(hazards.count == 3 && hazards[0].kind == .bunker && hazards[1].kind == .water && hazards[2].kind == .water, "hazards are read: one outline, and two under one name")
+        check(abs((hazards.first?.outline.first?.latitude ?? 0) - 10.001) < 1e-9 && abs((hazards.first?.outline.first?.longitude ?? 0) + 30) < 1e-9, "an outline's pairs are read east first, then north")
+    } else { check(false, "a hazard answer is read") }
+    let emptyJSON = #"{"data":{"courseId":"12","hole":3,"features":{"type":"FeatureCollection","features":[]},"count":0,"charged":false},"usage":{"costMicros":0,"balanceMicros":5}}"#
+    if case .success(let got) = read(GolfKitReply.Hazards.self, emptyJSON) {
+        check(got.payload.made(fallback: .water).isEmpty && got.costMicros == 0, "a hole with nothing mapped reads as no hazards, at no cost")
+    } else { check(false, "an empty hazard answer is read") }
+    let windJSON = #"{"data":{"terms":{"version":"1","weather":{"text":"Weather data by Open-Meteo.com","url":"x"},"odbl":"Map data from OpenStreetMap"},"courseId":"12","current":{"time":"2026-01-01T15:30:00.000Z","localTime":"2026-01-01T10:30-05:00","speedMph":18.7,"gustMph":43.4,"directionFromDeg":222,"directionFrom":"SW"},"hourly":[]},"usage":{"costMicros":1000}}"#
+    if case .success(let got) = read(GolfKitReply.Wind.self, windJSON) {
+        let wind = got.payload.made
+        check(wind?.speedMph == 18.7 && wind?.gustMph == 43.4 && wind?.fromDegrees == 222 && wind?.asOf == "10:30", "the wind is read with the course's own clock time")
+        check(GolfKitReply.credits(got.payload.terms) == ["Map data from OpenStreetMap", "Weather data by Open-Meteo.com"], "credits the terms ask for are read, as a sentence or as an object")
+    } else { check(false, "a wind answer is read") }
+    let listJSON = #"{"data":{"courseId":"12","holes":[{"number":2,"par":4},{"number":1,"par":4},{"number":2}]},"usage":{"costMicros":1000}}"#
+    if case .success(let got) = read(GolfKitReply.HoleList.self, listJSON) {
+        check(got.payload.numbers == [1, 2], "the list of holes is read in order, each once")
+    } else { check(false, "a list of holes is read") }
+    let teesJSON = #"{"data":{"courseId":"12","tees":[{"name":"Blue","gender":"M"},{"name":"Red","gender":"F"},{"name":"Gold"}]},"usage":{"costMicros":1000}}"#
+    if case .success(let got) = read(GolfKitReply.Tees.self, teesJSON) {
+        let tees = got.payload.tees ?? []
+        check(tees.map { $0.title } == ["Blue (men's card)", "Red (women's card)", "Gold"], "tee sets are read and told apart")
+    } else { check(false, "a tee answer is read") }
+    let refusedJSON = #"{"error":{"code":"unauthorized","message":"Send your key","charged":false,"terms":{"version":"1"}}}"#
+    if case .failure(let problem) = read(GolfKitReply.Search.self, refusedJSON, status: 401) {
+        check(problem == .refused(code: "unauthorized", status: 401) && problem.message.contains("key"), "a refused key is said to be the key")
+    } else { check(false, "a refusal is read as one") }
+    if case .failure(let problem) = read(GolfKitReply.Search.self, "<html>busy</html>", status: 502) {
+        check(problem == .unreadable(status: 502), "an answer that is not GolfKit's is unreadable, not a crash")
+    } else { check(false, "nonsense is not read as an answer") }
+    check(GolfKitReply.Problem.noAnswer.message.contains("signal"), "no answer points at the signal")
+    check(round.totalPar == 12 && round.totalYards == 1060, "a round's par and length are the holes' added up")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)
