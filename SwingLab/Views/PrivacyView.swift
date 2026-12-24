@@ -109,7 +109,7 @@ struct PrivacyView: View {
                      "network")
                 fact(courseMode ? "Course mode is on" : "Course mode is off",
                      courseMode
-                     ? "On the course, the app asks GolfKit for the course you pick: its holes, hazards and the wind. It sends the name you search for, the course and tees you choose, and your GolfKit key. It never sends where you are, your swings or anything measured: yards are worked out on this iPhone, and your position is not saved. Nothing from GolfKit is kept after the app closes."
+                     ? "On the course, the app asks GolfKit for the course you pick: its holes, hazards and the wind. It sends the name you search for, the course and tees you choose, and your GolfKit key. It never sends where you are, your swings or anything measured: yards are worked out on this iPhone, and your position is not saved. A course you played is kept on this iPhone only (where GolfKit's licence allows, otherwise for a day), out of backups like your swings."
                      : "Turned on in Settings, it would ask GolfKit for the course you pick. While it is off, nothing is sent to GolfKit and the app does not ask where you are.",
                      "flag")
                 fact("Sharing is always your choice",
@@ -146,13 +146,15 @@ struct PrivacyView: View {
         .themedList()
         .navigationTitle("Privacy")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Delete every swing, video and measurement? This can't be undone.",
+        .confirmationDialog("Delete every swing, video and measurement, and any course kept for course mode? This can't be undone.",
                             isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) {
                 for swing in swings { context.delete(swing) }
                 try? context.save()
                 VideoStore.deleteAll()
                 VideoStore.clearTemporaryFiles()
+                CourseShelf.removeAll()
+                CourseSession.shared.end()
             }
         }
     }

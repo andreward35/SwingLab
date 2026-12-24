@@ -895,9 +895,16 @@ The home screen then has "On the course".
   (`SwingLab/Models/CourseRound.swift`); GolfKit is sent the name searched for, the course
   and tees chosen, and the key (`CourseAsk` is every question there is). The phone is only
   asked where it is while the course screen is open with a round under way.
-- Nothing from GolfKit is saved (its terms allow showing, not keeping): the round lives in
-  memory and is gone when the app closes. Only the id of the last course is remembered, for
-  "The course I played last". The key is in the Keychain, for this phone only.
+- A course the golfer played goes on the phone's own shelf ("On this iPhone" on the course
+  screen), and is played from there with nothing asked of GolfKit but the wind. How long it
+  stays follows GolfKit's terms, which the app reads from the notice on each answer and
+  never decides for itself (`CourseKeeping`): for good where the notice says the course may
+  be kept (a course the golfer chose in the app; fetched afresh after a year), otherwise for
+  a day, so a round in play survives the app closing. The files are on the phone only, out
+  of backups and unreadable while it is locked, like the swings. The owner asked for their
+  three home courses to be built into the app; that is not done, because the terms forbid
+  GolfKit's answers being stored anywhere but the app that fetched them for its golfer, and
+  this repository is public. The key is in the Keychain, for this phone only.
 
 How good it is depends on what is mapped for the course. Spring Lakes (Stouffville, Ontario),
 looked up while building this, has each hole's line and the middle of each green, but no
@@ -905,7 +912,10 @@ front or back of the greens, and no bunkers or water on the hole that was sample
 says "not mapped" where that is so, never "none".
 
 Checked: the sums, the wording and the reading of GolfKit's answers, on a made-up course in
-the Swift tests (Linux, every push). Not checked anywhere: a phone's GPS on a real course,
+the Swift tests (Linux, every push), with the keeping rules. Not checked anywhere: an
+answer whose notice allows keeping (the owner's key was not tied to an app in GolfKit's
+dashboard when this was built, so every notice seen said no, and the fields a "yes" names
+are a guess), a phone's GPS on a real course,
 how long the fetch takes on a phone signal, the yardages against a rangefinder, and the
 Keychain. Not built: the watch (a phone in a pocket stops reporting where it is unless the
 app is allowed to follow it in the background, which is a privacy decision of its own),

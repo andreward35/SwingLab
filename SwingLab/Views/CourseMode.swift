@@ -48,7 +48,7 @@ struct CourseModeView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .confirmationDialog("End this round? The course is forgotten; nothing of it was saved.",
+            .confirmationDialog("End this round?",
                                 isPresented: $confirmEnd, titleVisibility: .visible) {
                 Button("End round", role: .destructive) {
                     session.end()
@@ -60,6 +60,7 @@ struct CourseModeView: View {
         .onAppear {
             // Launch argument used by the automated screenshot run: -showCourse YES.
             if UserDefaults.standard.bool(forKey: "showCourse"), session.round == nil { session.showDemo() }
+            session.readShelf()
             startLocation()
             lastSession = Self.lastSessionLine(swings)
         }
@@ -95,7 +96,43 @@ struct CourseModeView: View {
 
     // MARK: Choosing a course
 
+    @ViewBuilder private var shelfCard: some View {
+        if !session.shelf.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("On this iPhone").eyebrow()
+                ForEach(session.shelf) { course in
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await session.play(course) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(course.round.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                                Text(course.round.tee.title + (course.forGood ? " · kept" : " · held for today's round"))
+                                    .font(.caption).foregroundStyle(Theme.secondaryText)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(session.busy)
+                        Button(role: .destructive) { session.forget(course) } label: {
+                            Image(systemName: "trash").font(.footnote)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.secondaryText)
+                        .accessibilityLabel("Remove this course from the iPhone")
+                    }
+                    .padding(.vertical, 4)
+                }
+                Text("Played from the phone's own copy: nothing is asked of GolfKit but the wind.")
+                    .font(.footnote).foregroundStyle(Theme.secondaryText)
+            }
+            .card()
+        }
+    }
+
     @ViewBuilder private var choosing: some View {
+        shelfCard
         if !CourseKey.isSet {
             VStack(alignment: .leading, spacing: 8) {
                 Text("A GolfKit key is needed").font(.headline).foregroundStyle(Theme.text)
@@ -367,11 +404,26 @@ struct CourseModeView: View {
         if session.demoPosition == nil {
             lines.append(CourseMaths.costLine(spentMicros: session.spentMicros, balanceMicros: session.balanceMicros))
         }
-        lines.append("Nothing from GolfKit is saved: the round is forgotten when the app closes.")
-        return Text(lines.joined(separator: "\n"))
-            .font(.caption)
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.horizontal, 4)
+        if session.demoPosition != nil {
+            lines.append("A made-up course.")
+        } else if let saved = session.saved, saved.forGood {
+            lines.append("This course is kept on this iPhone, as GolfKit's licence allows for a course you chose. It is fetched afresh after a year.")
+        } else if session.saved != nil {
+            lines.append("This course is held on this iPhone for a day, for this round. GolfKit's licence did not mark it as one that may be kept longer, so it is fetched again next time.")
+        } else {
+            lines.append("This course is not on the iPhone: part of it did not arrive.")
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(lines.joined(separator: "\n"))
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+            if session.demoPosition == nil {
+                Button("Fetch this course again") { Task { await session.fetchAgain() } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(session.busy || !CourseKey.isSet)
+            }
+        }
+        .padding(.horizontal, 4)
     }
 }
 
@@ -380,6 +432,7 @@ struct CourseSettingsSection: View {
     @AppStorage("courseMode") private var courseMode = false
     @State private var typed = ""
     @State private var hasKey = CourseKey.isSet
+    @State private var courses = 0
 
     var body: some View {
         Section {
@@ -392,7 +445,6 @@ struct CourseSettingsSection: View {
                         Spacer()
                         Button("Remove", role: .destructive) {
                             CourseKey.clear()
-                            CourseSession.shared.end()
                             hasKey = false
                         }
                     }
@@ -407,11 +459,23 @@ struct CourseSettingsSection: View {
                     }
                     .disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+                if courses > 0 {
+                    Button("Remove the \(courses) course\(courses == 1 ? "" : "s") kept on this iPhone", role: .destructive) {
+                        CourseShelf.removeAll()
+                        CourseSession.shared.end()
+                        courses = 0
+                    }
+                }
             }
         } header: {
             Text("On the course")
         } footer: {
-            Text("Off unless you turn it on. With it on, the app asks GolfKit for the course you pick: its holes, its mapped bunkers and water, and the wind. It sends the name you search for, the course and tees you choose, and your key. It never sends where you are: yards are worked out on this iPhone. A round costs a few cents from your own GolfKit balance, and nothing from GolfKit is saved.")
+            footerText
         }
+        .onAppear { courses = CourseShelf.all().count }
+    }
+
+    private var footerText: some View {
+            Text("Off unless you turn it on. With it on, the app asks GolfKit for the course you pick: its holes, its mapped bunkers and water, and the wind. It sends the name you search for, the course and tees you choose, and your key. It never sends where you are: yards are worked out on this iPhone. Fetching a course costs a few cents from your own GolfKit balance. A course you played is kept on this iPhone where GolfKit's licence allows, otherwise for a day.")
     }
 }

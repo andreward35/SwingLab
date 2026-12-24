@@ -2580,6 +2580,36 @@ do {
     } else { check(false, "nonsense is not read as an answer") }
     check(GolfKitReply.Problem.noAnswer.message.contains("signal"), "no answer points at the signal")
     check(course.totalPar == 12 && course.totalYards == 1060, "a round's par and length are the holes' added up")
+
+    // Keeping a course on the phone: only as each answer's own notice allows.
+    func terms(_ licence: String) -> GolfKitReply.Terms? {
+        let json = "{\"data\":{\"terms\":{\"version\":\"1\"" + licence + "}},\"usage\":{}}"
+        if case .success(let got) = read(GolfKitReply.Hazards.self, json) { return got.payload.terms }
+        return nil
+    }
+    let notRecorded = terms(#","licence":{"inForce":true,"appId":null,"retain":{"allowed":false,"fields":[],"courseShapes":false,"reason":"not_recorded"}}"#)
+    let shapes = terms(#","licence":{"retain":{"allowed":true,"fields":[],"courseShapes":true}}"#)
+    let cardOnly = terms(#","licence":{"retain":{"allowed":true,"fields":["par","yards"],"courseShapes":false}}"#)
+    let byField = terms(#","licence":{"retain":{"allowed":true,"fields":["par","yards","centerline","green","features"],"courseShapes":false}}"#)
+    check(notRecorded?.licence?.retain?.allowed == false, "the notice on an answer is read")
+    check(!CourseKeeping.mayKeepHole(nil) && !CourseKeeping.mayKeepHole(terms("")), "an answer with no notice is not kept")
+    check(!CourseKeeping.mayKeepHole(notRecorded), "nor one whose notice says no")
+    check(CourseKeeping.mayKeepHole(shapes) && CourseKeeping.mayKeepHazards(shapes, count: 2), "one that allows the course's shapes is kept")
+    check(!CourseKeeping.mayKeepHole(cardOnly) && !CourseKeeping.mayKeepHazards(cardOnly, count: 2), "one that allows the card alone does not let the hole's map be kept")
+    check(CourseKeeping.mayKeepHole(byField) && CourseKeeping.mayKeepHazards(byField, count: 1), "one that names the map's fields does")
+    check(CourseKeeping.mayKeepHazards(nil, count: 0), "a hole with no hazards mapped has nothing to keep, so nothing stops it")
+    let day = 86_400.0, then = Date(timeIntervalSince1970: 1_800_000_000)
+    let held = SavedCourse(round: course, savedAt: then, forGood: false)
+    let kept = SavedCourse(round: course, savedAt: then, forGood: true, played: [then])
+    check(held.use(now: then.addingTimeInterval(5 * 3600)) == .use, "a course held for the round is used again five hours on")
+    check(held.use(now: then.addingTimeInterval(25 * 3600)) == .discard, "and thrown away after a day")
+    check(held.use(now: then.addingTimeInterval(-2 * day)) == .discard, "or if the phone's clock has gone backwards")
+    check(kept.use(now: then.addingTimeInterval(200 * day)) == .use, "a course kept for good is used months later")
+    check(kept.use(now: then.addingTimeInterval(366 * day)) == .fetchAgain, "and fetched afresh after a year")
+    let stored = (try? JSONEncoder().encode(kept)) ?? Data()
+    let back = try? JSONDecoder().decode(SavedCourse.self, from: stored)
+    check(back == kept && back?.round.holes[0].hazards.count == 2, "a kept course reads back as it was written")
+    check(kept.fileName == "demo-White-M.json" && CourseKeeping.fileName(course: "../x", tee: CourseTee(name: "Red/Yellow", gender: nil)) == "---x-Red-Yellow-.json", "its file is named from the id and tee, letters and digits only")
 }
 
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")

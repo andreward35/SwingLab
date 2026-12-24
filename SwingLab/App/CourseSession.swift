@@ -1,10 +1,10 @@
 import Foundation
 import Observation
 
-/// One round in course mode: the course that was chosen, its holes and the wind. Held in
-/// memory only, so the round survives closing the course screen but not closing the app:
-/// GolfKit's terms allow its data to be shown, not kept. Only the course's id is remembered,
-/// so the same course can be asked for again with one tap.
+/// One round in course mode: the course that was chosen, its holes and the wind. A fetched
+/// course also goes on the phone's shelf (`CourseShelf`): for good where GolfKit's notice on
+/// its answers allows, otherwise for a day so a round in play survives the app closing.
+/// A course on the shelf is played with no questions asked of GolfKit but the wind.
 @MainActor
 @Observable
 final class CourseSession {
@@ -30,6 +30,10 @@ final class CourseSession {
     private(set) var balanceMicros: Int?
     /// Holes whose map did not arrive.
     private(set) var missing: [Int] = []
+    /// Courses on this iPhone, read when the course screen opens.
+    private(set) var shelf: [SavedCourse] = []
+    /// The shelf's copy of the round in play, when it came from or went on to the shelf.
+    private(set) var saved: SavedCourse?
     /// Set only by the screenshot run: a made-up spot on the made-up course.
     private(set) var demoPosition: GeoPoint?
     var message: String?
@@ -117,7 +121,44 @@ final class CourseSession {
         await choose(found)
     }
 
-    private func fetchHole(_ number: Int, course: String, tee: CourseTee) async -> CourseHole? {
+    /// Reads the shelf again. Called when the course screen opens.
+    func readShelf() {
+        shelf = CourseShelf.all()
+    }
+
+    /// Plays a course from the shelf: nothing is asked of GolfKit but the wind.
+    func play(_ course: SavedCourse) async {
+        guard !busy, !course.round.holes.isEmpty else { return }
+        var mine = course
+        mine.played.append(Date())
+        if mine.played.count > 400 { mine.played.removeFirst(mine.played.count - 400) }
+        CourseShelf.save(mine)
+        saved = mine
+        round = mine.round
+        missing = []
+        message = nil
+        holeNumber = mine.round.holes[0].number
+        following = true
+        stage = .playing
+        Diagnostics.note("Course mode: round started from the phone's own copy (\(mine.forGood ? "kept" : "held for the day"))")
+        await refreshWind()
+    }
+
+    /// Fetches the course in play afresh, replacing the phone's copy.
+    func fetchAgain() async {
+        guard let current = round, current.courseId != CourseDemo.round.courseId, !busy else { return }
+        picked = GolfKitReply.CourseFound(courseId: GolfKitReply.LooseID(text: current.courseId), name: current.name)
+        await start(tee: current.tee, afresh: true)
+    }
+
+    /// Takes a course off the shelf.
+    func forget(_ course: SavedCourse) {
+        CourseShelf.remove(course)
+        if saved?.id == course.id { saved = nil }
+        readShelf()
+    }
+
+    private func fetchHole(_ number: Int, course: String, tee: CourseTee) async -> (hole: CourseHole, keep: Bool)? {
         async let mapped = put(.hole(number, course: course, tee: tee), GolfKitReply.Hole.self)
         async let sand = put(.bunkers(hole: number, course: course), GolfKitReply.Hazards.self)
         async let wet = put(.water(hole: number, course: course), GolfKitReply.Hazards.self)
@@ -127,13 +168,27 @@ final class CourseSession {
         credit(bunkers?.terms)
         credit(water?.terms)
         var hole = answer.made(number: number)
-        hole.hazards = (bunkers?.made(fallback: .bunker) ?? []) + (water?.made(fallback: .water) ?? [])
-        return hole.playLine.count >= 2 ? hole : nil
+        let sandFound = bunkers?.made(fallback: .bunker) ?? []
+        let wetFound = water?.made(fallback: .water) ?? []
+        hole.hazards = sandFound + wetFound
+        guard hole.playLine.count >= 2 else { return nil }
+        // Kept for good only if every answer that went into the hole says it may be, and
+        // none was missing (a hazard answer that never arrived is not "no hazards").
+        let keep = CourseKeeping.mayKeepHole(answer.terms) && bunkers != nil && water != nil
+            && CourseKeeping.mayKeepHazards(bunkers?.terms, count: sandFound.count)
+            && CourseKeeping.mayKeepHazards(water?.terms, count: wetFound.count)
+        return (hole, keep)
     }
 
     /// Fetches every hole for the chosen tees, once. After this the yardages need no signal.
-    func start(tee: CourseTee) async {
+    func start(tee: CourseTee, afresh: Bool = false) async {
         guard let course = picked, !busy else { return }
+        // The phone's own copy, when there is one that is not due to be fetched again.
+        if !afresh, let onShelf = CourseShelf.find(course: course.id, tee: tee), onShelf.use(now: Date()) == .use {
+            await play(onShelf)
+            return
+        }
+        let before = CourseShelf.find(course: course.id, tee: tee)
         busy = true
         message = nil
         defer { busy = false }
@@ -153,9 +208,11 @@ final class CourseSession {
         stage = .loading(done: 0, of: numbers.count)
         var holes: [CourseHole] = []
         var failed: [Int] = []
+        var keepable = 0
         for (index, number) in numbers.enumerated() {
-            if let hole = await fetchHole(number, course: course.id, tee: tee) {
-                holes.append(hole)
+            if let got = await fetchHole(number, course: course.id, tee: tee) {
+                holes.append(got.hole)
+                if got.keep { keepable += 1 }
             } else {
                 failed.append(number)
             }
@@ -166,12 +223,25 @@ final class CourseSession {
         Diagnostics.note(String(format: "Course mode: round fetched, %d of %d holes, %d with hazards mapped, %d questions, %.0f s",
                                 holes.count, numbers.count, withHazards, calls, seconds))
         guard !holes.isEmpty else {
-            stage = .choosing
+            stage = round == nil ? .choosing : .playing
             message = problemText
             return
         }
-        round = CourseRoundData(courseId: course.id, name: course.name, tee: tee, holes: holes)
+        let fetched = CourseRoundData(courseId: course.id, name: course.name, tee: tee, holes: holes)
+        round = fetched
         missing = failed
+        // On to the shelf, if the whole course arrived: for good where every answer allowed
+        // it, otherwise for the day.
+        if failed.isEmpty {
+            let forGood = keepable == holes.count
+            let copy = SavedCourse(round: fetched, savedAt: Date(), forGood: forGood, played: (before?.played ?? []) + [Date()])
+            CourseShelf.save(copy)
+            saved = copy
+            Diagnostics.note("Course mode: course \(forGood ? "kept on the phone" : "held for the day"), \(keepable) of \(holes.count) holes may be kept")
+        } else {
+            saved = nil
+        }
+        readShelf()
         holeNumber = holes[0].number
         following = true
         stage = .playing
@@ -189,8 +259,8 @@ final class CourseSession {
         defer { busy = false }
         var still: [Int] = []
         for number in missing {
-            if let hole = await fetchHole(number, course: current.courseId, tee: current.tee) {
-                current.holes.append(hole)
+            if let got = await fetchHole(number, course: current.courseId, tee: current.tee) {
+                current.holes.append(got.hole)
             } else {
                 still.append(number)
             }
@@ -227,13 +297,14 @@ final class CourseSession {
         following = false
     }
 
-    /// Forgets the round. Nothing of it was saved.
+    /// Ends the round. A course on the shelf stays there.
     func end() {
         if round != nil {
             Diagnostics.note("Course mode: round ended, \(spentMicros) millionths of a dollar used")
         }
         stage = .choosing
         round = nil
+        saved = nil
         wind = nil
         results = []
         searched = false
@@ -246,6 +317,7 @@ final class CourseSession {
         demoPosition = nil
         holeNumber = 1
         following = true
+        readShelf()
     }
 
     /// The screenshot run's made-up course, with nothing asked of anyone.

@@ -10,7 +10,7 @@ import Foundation
 // hand, so they are said plainly. Nothing here is a verdict or a club to hit.
 
 /// A point on the ground.
-struct GeoPoint: Equatable, Sendable, Decodable {
+struct GeoPoint: Equatable, Sendable, Codable {
     var latitude: Double
     var longitude: Double
 }
@@ -53,14 +53,14 @@ enum Geo {
 }
 
 /// A bunker or a stretch of water, as its outline.
-struct CourseHazard: Equatable, Sendable {
-    enum Kind: String, Sendable { case bunker, water }
+struct CourseHazard: Equatable, Sendable, Codable {
+    enum Kind: String, Sendable, Codable { case bunker, water }
     var kind: Kind
     var outline: [GeoPoint]
 }
 
 /// One hole as mapped: where it starts, where the green is and the line it is played along.
-struct CourseHole: Equatable, Sendable {
+struct CourseHole: Equatable, Sendable, Codable {
     var number: Int
     var par: Int?
     /// The length on the chosen tee's scorecard.
@@ -82,7 +82,7 @@ struct CourseHole: Equatable, Sendable {
 }
 
 /// A tee set, as GolfKit names it.
-struct CourseTee: Equatable, Sendable, Decodable, Identifiable {
+struct CourseTee: Equatable, Sendable, Codable, Identifiable {
     var name: String
     var gender: String?
 
@@ -98,8 +98,9 @@ struct CourseTee: Equatable, Sendable, Decodable, Identifiable {
     }
 }
 
-/// A round's worth of course, held in memory while it is played and never saved.
-struct CourseRoundData: Equatable, Sendable {
+/// A round's worth of course. Held in memory while it is played; whether it may also be kept
+/// on the phone is `CourseKeeping`'s business.
+struct CourseRoundData: Equatable, Sendable, Codable {
     var courseId: String
     var name: String
     var tee: CourseTee
@@ -465,16 +466,29 @@ enum GolfKitReply {
         }
     }
 
+    /// What GolfKit says may be kept from one answer (its terms, section 5.6).
+    struct Retain: Decodable, Equatable, Sendable {
+        var allowed: Bool?
+        var fields: [String]?
+        var courseShapes: Bool?
+    }
+
+    struct Licence: Decodable, Equatable, Sendable {
+        var retain: Retain?
+    }
+
     struct Terms: Decodable, Equatable, Sendable {
         var odbl: Credit?
         var weather: Credit?
+        var licence: Licence?
 
-        private enum Keys: String, CodingKey { case odbl, weather }
+        private enum Keys: String, CodingKey { case odbl, weather, licence }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
             odbl = try? container.decode(Credit.self, forKey: .odbl)
             weather = try? container.decode(Credit.self, forKey: .weather)
+            licence = try? container.decode(Licence.self, forKey: .licence)
         }
     }
 
@@ -697,6 +711,64 @@ enum GolfKitReply {
     /// The credits an answer asks to be shown.
     static func credits(_ terms: Terms?) -> [String] {
         [terms?.odbl?.text, terms?.weather?.text].compactMap { $0 }.filter { !$0.isEmpty }
+    }
+}
+
+/// Whether a fetched course may stay on the phone, and for how long.
+///
+/// GolfKit's terms let its answers be shown, and kept only two ways: for up to a day, to
+/// serve the round being played; and for good, where an answer's own notice says so (a
+/// course the golfer picked in the app, and only the parts the notice allows). The app
+/// follows the notice on each answer and never decides for itself. Nothing is fetched in
+/// the background to be kept: a course is only ever fetched because the golfer chose it.
+enum CourseKeeping {
+    /// A course kept for the round in play is thrown away after this long.
+    static let roundHours = 24.0
+    /// A course kept for good is fetched afresh the next time it is chosen once this old.
+    static let refreshAfterDays = 365.0
+
+    /// Whether a hole's answer (its line, tee, green, par and yards) may be kept for good.
+    static func mayKeepHole(_ terms: GolfKitReply.Terms?) -> Bool {
+        guard let retain = terms?.licence?.retain, retain.allowed == true else { return false }
+        if retain.courseShapes == true { return true }
+        let fields = Set(retain.fields ?? [])
+        return fields.isSuperset(of: ["centerline", "green"])
+    }
+
+    /// Whether a hole's bunkers or water may be kept for good. An answer with nothing in it
+    /// has nothing to keep.
+    static func mayKeepHazards(_ terms: GolfKitReply.Terms?, count: Int) -> Bool {
+        if count == 0 { return true }
+        guard let retain = terms?.licence?.retain, retain.allowed == true else { return false }
+        return retain.courseShapes == true || (retain.fields ?? []).contains("features")
+    }
+
+    /// The name a course's file goes by: its id and tee set, letters and digits only.
+    static func fileName(course: String, tee: CourseTee) -> String {
+        let raw = course + "-" + tee.name + "-" + (tee.gender ?? "")
+        return String(raw.map { $0.isLetter || $0.isNumber ? $0 : "-" }) + ".json"
+    }
+}
+
+/// A course on the phone's shelf.
+struct SavedCourse: Equatable, Sendable, Codable, Identifiable {
+    var round: CourseRoundData
+    var savedAt: Date
+    /// False when it is only being held for the round in play.
+    var forGood: Bool
+    /// When the golfer started a round on it: the record the terms ask for, dates only.
+    var played: [Date] = []
+
+    var id: String { fileName }
+    var fileName: String { CourseKeeping.fileName(course: round.courseId, tee: round.tee) }
+
+    enum Use: Equatable { case use, fetchAgain, discard }
+
+    /// What to do with it when the golfer picks the course again, or when the app tidies up.
+    func use(now: Date) -> Use {
+        let age = now.timeIntervalSince(savedAt)
+        if forGood { return age > CourseKeeping.refreshAfterDays * 86_400 ? .fetchAgain : .use }
+        return age > CourseKeeping.roundHours * 3600 || age < -3600 ? .discard : .use
     }
 }
 

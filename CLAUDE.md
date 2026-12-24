@@ -284,8 +284,9 @@ a launch monitor together.
 - Privacy is paramount: everything stays on the phone. Two network requests are allowed: the
   date check to apple.com in `SwingLab/App/AccessStore.swift`, and course mode's questions to
   GolfKit in `SwingLab/App/CourseService.swift`, which the owner approved as an exception on
-  three conditions: off unless turned on in Settings, the golfer's position never sent
-  (yardages are worked out on the phone), and nothing from GolfKit saved. The build fails on
+  these conditions: off unless turned on in Settings, the golfer's position never sent
+  (yardages are worked out on the phone), and GolfKit's answers kept on the phone only, and
+  only as GolfKit's terms allow (below). The build fails on
   any other network code, on a position in `CourseService.swift`, and on any file but
   `SwingLab/Views/CourseMode.swift` using `CourseLocation`. Never add a question to
   `CourseAsk` that carries a position, and never call GolfKit's own swing analysis (it
@@ -309,9 +310,18 @@ a launch monitor together.
 - Course mode ("On the course", README section of that name): the owner asked for GolfKit's
   course data in the app to know what they are dealing with while playing. The golfer types
   their own GolfKit key in Settings (Keychain, this phone only); it must never be in this
-  public repository or in the app. GolfKit's terms allow showing its data, not keeping it
-  (ids excepted), so the round is held in memory only and no GolfKit answer is written to
-  disk, to Diagnostics or to this repository; tests use a made-up course (`CourseDemo`).
+  public repository or in the app. The owner then asked for their three home courses to be
+  pulled once and stored, to stop paying per call. GolfKit's terms (section 5) forbid its
+  answers being stored outside the app that fetched them for its golfer, so nothing from
+  GolfKit goes in this public repository, in Diagnostics, or built into the app; tests use
+  a made-up course (`CourseDemo`). What the terms do allow is built: the app keeps a course
+  the golfer played on the phone (`CourseShelf`, out of backups), for good where the notice
+  on each answer says it may be kept (`terms.licence.retain`, read by `CourseKeeping`),
+  otherwise for a day. Never keep more than the notice allows, and never fetch a course in
+  the background to keep it. Still open with the owner: tying their key to an app in
+  GolfKit's dashboard (every notice seen so far said "not recorded"), replacing the key
+  that was pasted in chat, and whether to type in the clubs' own printed scorecards, which
+  are not GolfKit's to restrict.
   The card shows and never advises: no club, no "plays like", no verdict. Left and right
   there are sides of the hole, the same for either hand, so they are said plainly.
   The owner plays Spring Lakes (Stouffville, Ontario): thin there (no green fronts or backs,
@@ -341,7 +351,9 @@ are the course card on a made-up course and Settings with course mode on. Never 
 location permission prompt, the fetch of 18 holes over a phone signal (three questions a
 hole at once; if GolfKit slows the app down the Diagnostics text says "refused (429
 rate_limited)"), the Keychain for the key, a real hazard outline, and any yardage against a
-rangefinder. In the first Diagnostics text look for "Course mode: round fetched, N of N
+rangefinder, and an answer GolfKit allows to be kept (which fields its notice names is a
+guess in `CourseKeeping`; "Course mode: course kept on the phone" or "held for the day, N of
+N holes may be kept" in the Diagnostics text says which happened). In the first Diagnostics text look for "Course mode: round fetched, N of N
 holes, … questions, S s" and "first position after S s, good to N yards". Questions left
 open: whether GolfKit's yearly plan for GPS apps applies before invited members use it
 (`get_licensing`; its description was cut off when read), and the App Store privacy answers
